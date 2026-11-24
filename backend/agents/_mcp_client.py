@@ -4,10 +4,8 @@ The agents open the MongoDB MCP server as
 ``streamable_http_client(url=..., auth=...)``. mcp 1.x spelled the function
 ``streamablehttp_client`` and takes ``auth``/``headers``/``timeout`` directly;
 mcp 1.27 added ``streamable_http_client``, which takes a ready-made
-``httpx.AsyncClient`` instead, and mcp 2.x keeps only that spelling. An
-earlier shim preferred the new name whenever it existed and then passed
-``auth=`` to it, which raised TypeError in production on 2026-11-10 and
-failed every memory and producer agent run. This wrapper keeps the old
+``httpx.AsyncClient`` instead, and mcp 2.x keeps only that spelling. Passing
+``auth=`` to the new function raises TypeError, so this wrapper keeps the old
 calling convention and adapts to whichever function the installed mcp has.
 """
 

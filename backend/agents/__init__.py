@@ -1,7 +1,7 @@
 """Pocket Producer agent pipeline.
 
 Active agents in the ingest pipeline:
-- Producer (root) → Memory (sub_agent)
+- Producer (root), which calls Memory as an AgentTool
 
 Tagging is not an agent: the capture flow calls Gemini directly
 (api/pipeline/tagging.py) to keep ingest latency down.

@@ -1,4 +1,4 @@
-"""Memory Agent (Grounding layer): real, actively running in the pipeline.
+"""Memory Agent: finds related fragments and classifies their relationships.
 
 Responsibilities:
 - Vector search for similar past fragments (via MongoDB MCP or direct tools)

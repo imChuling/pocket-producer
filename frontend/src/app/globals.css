@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-  /* ── ElevenLabs-inspired light theme ── */
+  /* ── Light theme ── */
 
   /* Colors */
   --color-eggshell: #fdfcfc;
@@ -16,7 +16,7 @@
   --color-slate: #a59f97;
   --color-obsidian: #000000;
 
-  /* Monad-inspired gradient accents */
+  /* Gradient accents */
   --color-atmosphere: #cfdaf5;
   --color-sunset: #ffa773;
   --color-sky-mint: #a0b5eb;

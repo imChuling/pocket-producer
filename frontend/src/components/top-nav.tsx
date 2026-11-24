@@ -8,8 +8,7 @@ import { useNotifications } from "@/hooks/use-notifications";
 import { signOut, signInWithGoogle } from "@/lib/firebase";
 import { Mic, Layers, Dna, LogOut, Bell, Sparkles, Check, Cable } from "lucide-react";
 
-// The session flow comes first; "/" redirects signed-in users there, so the
-// capture (library-building) flow lives at its own route.
+// "/" sends signed-in users to /capture, the first link.
 const navLinks = [
   { href: "/capture", icon: Mic, label: "Capture" },
   { href: "/projects", icon: Layers, label: "Projects" },

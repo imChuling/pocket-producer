@@ -701,10 +701,7 @@ function LandingPage() {
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   CAPTURE DASHBOARD (logged in state): kept consistent with inner pages
-
-   ═══════════════════════════════════════════════════════════════════════ */
+/* Signed-in visitors go straight to /capture; everyone else sees the landing page. */
 export default function HomePage() {
   const { user, loading } = useAuth();
   const router = useRouter();

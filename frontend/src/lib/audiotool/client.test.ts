@@ -68,7 +68,7 @@ describe("createAudiotoolController", () => {
     expect(state.error).toBeNull();
   });
 
-  it("enters error state when authorization is rejected or popup closed", async () => {
+  it("enters the error state when authorization fails", async () => {
     const controller = createAudiotoolController({
       authorize: authorizeWith({
         status: "unauthenticated",

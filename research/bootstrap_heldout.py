@@ -1,8 +1,7 @@
 """Grouped bootstrap CI for held-out fusion−cosine delta.
 
 Resamples at the SOURCE level (pack/user) to respect within-source
-correlation.  Uses saved weights from artifacts/heldout-eval/weights.json
-(no retraining).
+correlation.  Uses the weights saved by run_heldout_eval.py (no retraining).
 
 Pre-registers three wording tiers BEFORE seeing the interval:
   - entirely > 0 → "small but positive held-out gain"
@@ -11,10 +10,10 @@ Pre-registers three wording tiers BEFORE seeing the interval:
 
 Usage:
   backend/.venv/bin/python research/bootstrap_heldout.py \
-    --items research/data/fsld/items_laion-clap-music.jsonl \
-    --split artifacts/heldout-split/split.json \
-    --weights artifacts/heldout-eval/weights.json \
-    --output artifacts/heldout-eval/bootstrap.json
+    --items research/data/fsld/items_laion-clap-music_packonly.jsonl \
+    --split artifacts/heldout-split-packonly/split.json \
+    --weights artifacts/heldout-eval-packonly/weights.json \
+    --output artifacts/heldout-eval-packonly/bootstrap.json
 """
 
 import argparse
@@ -89,7 +88,7 @@ def bootstrap_ci(by_source, neg_type, n_boot, rng):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--items", required=True)
-    parser.add_argument("--split", default="artifacts/heldout-split/split.json")
+    parser.add_argument("--split", required=True)
     parser.add_argument("--weights", default="artifacts/heldout-eval/weights.json")
     parser.add_argument("--chroma", default="research/data/fsld/chroma.jsonl")
     parser.add_argument("--role-prompts", default="research/data/fsld/role_prompts.json")

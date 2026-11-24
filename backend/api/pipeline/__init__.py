@@ -1,6 +1,6 @@
 """Pipeline package: fragment processing, tagging, validation, and agent grouping.
 
-Re-exports preserve backward-compatible ``from .pipeline import X`` usage.
+Re-exports the entry points so callers can write ``from .pipeline import X``.
 """
 
 from .._clients import get_genai_client

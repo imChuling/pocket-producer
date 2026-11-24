@@ -70,7 +70,7 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
 
     duration = float(librosa.get_duration(y=y, sr=sr))
 
-    # --- Core features (existing) ---
+    # --- Core features ---
     tempo_raw, beat_frames = librosa.beat.beat_track(y=y, sr=sr)
     tempo = float(np.mean(tempo_raw))
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
@@ -83,7 +83,7 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
         [float(np.min(active)), float(np.max(active))] if len(active) > 0 else [0.0, 0.0]
     )
 
-    # --- Enriched features (new) ---
+    # --- Texture and dynamics ---
 
     # RMS energy: overall loudness curve, segmented into ~4 equal bins
     # Gives Gemini a sense of dynamic arc (e.g. build-up → drop)
@@ -147,18 +147,18 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
         dynamic_range = 1.0
 
     return {
-        # Core (existing)
+        # Core
         "bpm": round(float(tempo), 1),
         "estimated_key": keys[key_index],
         "estimated_mode": estimated_mode,
         "duration_sec": round(duration, 2),
         "pitch_range": pitch_range,
-        # Enriched (wave 1)
+        # Texture and dynamics
         "energy_mean": rms_mean,
         "energy_curve": energy_curve,
         "brightness": centroid_mean,
         "onset_density": onset_density,
-        # Niche-style discriminators (wave 2)
+        # Style discriminators
         "rhythm_complexity": rhythm_complexity,
         "spectral_flatness": spectral_flatness,
         "dynamic_range": dynamic_range,

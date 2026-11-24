@@ -1,8 +1,8 @@
 """Attach stored audio representations to rank candidates.
 
-Vectors never travel from the browser; the server looks them up scoped to the
-authenticated owner, so a request can never rank against another user's
-representations.
+Candidate vectors are never taken from the request; the server looks them up
+scoped to the authenticated owner, so a request can never rank against another
+user's representations.
 """
 
 from bson import ObjectId

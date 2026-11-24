@@ -1,4 +1,4 @@
-"""Label-compatible metrics (evidence audit J2/J3/J4).
+"""Label-compatible metrics.
 
 Each metric declares the label semantics it needs and refuses anything else:
 pairwise choices yield accuracy/log loss; nDCG needs graded relevance; MRR

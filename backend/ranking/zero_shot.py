@@ -65,8 +65,8 @@ def style_scores(
 ) -> dict[str, float]:
     """Cosine of the fragment against the style prompts.
 
-    Pass `audio_vector` when the caller has already encoded the audio (ingest
-    does, for the stored representation) to avoid a second forward pass.
+    Pass `audio_vector` when the caller has already encoded the audio, to
+    avoid a second forward pass.
     """
     if audio_vector is None:
         audio_vector = adapter.encode_audio(waveform, sample_rate)

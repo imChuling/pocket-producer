@@ -181,13 +181,15 @@ async def reset_projects(
 async def agent_memory_status(request: Request, user_id: str = Depends(verify_firebase_token)):
     return {
         "user_id": user_id,
-        "pipeline": "producer_agent -> memory_agent (sub_agent)",
+        "pipeline": "producer_agent -> memory_agent (AgentTool)",
         "path": "direct Gemini tagging -> Producer Agent -> Memory Agent (vector search + relationship rules) -> project decision",
         "producer_model": os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
         "memory_model": os.environ.get("MEMORY_MODEL", "gemini-3-flash-preview"),
         "mcp_read_tools_enabled": os.environ.get("ENABLE_MCP_MEMORY_TOOLS") != "0",
         "mcp_server_url_configured": bool(os.environ.get("MCP_SERVER_URL")),
-        "skills_loaded": ["rescue-scoring", "musical-knowledge", "refusal-rules", "relationship-rules"],
+        "skills_loaded": [
+            "rescue-scoring", "musical-knowledge", "refusal-rules", "relationship-rules", "music-tagging",
+        ],
     }
 
 
@@ -464,8 +466,8 @@ async def user_resurrect_scan(
 ):
     """Scan for connections between newest fragment and older fragments/projects.
 
-    Unlike the batch job, this runs per-user on demand and uses a gentler time
-    threshold so it works during demos.
+    Unlike the weekly batch job, this runs per-user on demand and uses a
+    shorter time threshold, so a recent library can show a connection.
     """
     db = get_db()
     return await asyncio.to_thread(_resurrect_scan_sync, db, user_id)

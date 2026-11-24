@@ -32,7 +32,7 @@ export type SessionFingerprint = {
   text_intent: string;
   /** Tags of fragments inserted this session; context for the fusion ranker. */
   context_tags?: string[];
-  /** Server-populated when session region audio is available; never set by the browser. */
+  /** Computed by /session-embed from the session's region audio; the browser copies them in. */
   region_audio_embeddings?: number[][] | null;
   /** 12-dim chroma per session region, from the same backend encode call. */
   region_chroma_vectors?: number[][] | null;
@@ -103,8 +103,9 @@ export type ProjectSummary = {
 /**
  * Structural ports over the parts of @audiotool/nexus we use.
  * Narrow on purpose: tests inject fakes, production adapts the real SDK.
- * OAuth tokens live inside the Nexus client only and are never exported
- * or sent to the Pocket Producer backend.
+ * OAuth tokens stay in this browser tab (lib/audiotool/client.ts copies them
+ * once to build the samples client) and are never sent to the Pocket
+ * Producer backend.
  */
 export type NexusDocumentPort = {
   start: () => Promise<void>;

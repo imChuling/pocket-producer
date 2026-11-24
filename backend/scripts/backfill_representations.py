@@ -3,9 +3,9 @@
 Fragments uploaded while CLAP was disabled have no audio_semantic vector;
 fragments uploaded before chroma or beat frames were added lack those. Each
 makes its rankers (fusion, mean-session, role-gap, harmonic-fit, beat-fit)
-silently skip the fragment. This walks every audio fragment and runs the same encoder the
-ingest path uses, which writes both representations and skips fragments that
-are already current.
+silently skip the fragment. This walks every audio fragment and runs the same
+encoder the ingest path uses, which writes all three representations and skips
+fragments that are already current.
 
 Runs from the repo's backend/ directory with .env loaded:
 

@@ -8,7 +8,7 @@ scorers, combinations and statistics are retrieval's own functions, used
 unchanged. No audio is touched.
 
   python -m research.compat_tests.run_assignment \
-    --store /Volumes/Shirlene2/Pocket_Producer/cache/musdb18_v1 \
+    --store /path/to/musdb18_v1 \
     --output artifacts/compat-assignment-musdb18
 """
 
@@ -20,6 +20,7 @@ import sys
 import numpy as np
 
 from . import signals
+from .guardrail import DEFAULT_STORE
 from .run_behavioral import load_store
 from .run_retrieval import (
     COMBINATIONS,
@@ -34,7 +35,6 @@ from .run_retrieval import (
     summarise,
 )
 
-DEFAULT_STORE = pathlib.Path("/Volumes/Shirlene2/Pocket_Producer/cache/musdb18_v1")
 PRIMARY_POOL = "same_role"
 BASELINES = ("fusion5_online", "clap_cos_mean")
 CHALLENGERS = ("classic_grid", "classic_onset", "fusion_plus_classic_onset", "cocola")
@@ -45,8 +45,8 @@ def check_store(store: pathlib.Path) -> None:
     """Stop with a plain message when the store is missing or empty."""
     if not store.is_dir():
         sys.exit(
-            f"Store not found at {store}. The MUSDB18-HQ feature cache lives on an "
-            "external drive; connect it (or pass --store) and run again."
+            f"Store not found at {store}. Pass --store with the MUSDB18-HQ feature "
+            "cache and run again."
         )
     if not any(p for p in store.glob("*.pkl") if not p.name.startswith("._")):
         sys.exit(f"No stored pairs (*.pkl) in {store}; nothing to score.")

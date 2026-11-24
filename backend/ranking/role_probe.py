@@ -16,8 +16,8 @@ ROLE_VOCAB: tuple[str, ...] = (
 
 ROLE_PROMPT_TEMPLATE = "a {role} loop"
 
-# 6-class softmax over CLAP cosines yields max ~0.22; the old 0.25
-# threshold was unreachable, silently disabling the probe.
+# A 6-class softmax over CLAP cosines peaks around 0.22, so the threshold
+# must sit below that or the probe never fires.
 CONFIDENCE_THRESHOLD = 0.18
 
 

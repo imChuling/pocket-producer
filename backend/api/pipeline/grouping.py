@@ -151,6 +151,11 @@ async def _memory_and_project_locked(
     if not result:
         return
 
+    # The Producer's contract (agents/producer.py, "Output") returns decision,
+    # project_id, match_id, reasoning, narrative, connection_types and
+    # next_action. "recommendation", "group_with_ids", "target_project_id" and
+    # "analysis" are not in it; they are read only so off-contract output
+    # still degrades to a decision instead of failing.
     rec = result.get("recommendation", {})
     action = result.get("decision") or rec.get("action") or "no_group"
     group_ids = rec.get("group_with_ids", [])

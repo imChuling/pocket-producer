@@ -71,7 +71,8 @@ def _rate_limit_key(request) -> str:
 limiter = Limiter(key_func=_rate_limit_key)
 
 # ---------------------------------------------------------------------------
-# Concurrent pipeline guard: reject (not queue) when too many are running
+# Concurrent pipeline guard. A full guard answers False at once: uploads poll
+# it and so queue, edits and reanalysis answer 429.
 # ---------------------------------------------------------------------------
 MAX_CONCURRENT_PIPELINES = int(os.environ.get("MAX_CONCURRENT_PIPELINES", "2"))
 _pipeline_count = 0

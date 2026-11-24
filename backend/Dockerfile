@@ -20,10 +20,9 @@ RUN uv pip install --system -r requirements.txt
 # CLAP stack (runtime-gated by POCKET_ENABLE_CLAP): CPU-only torch keeps the
 # image lean; msclap pulls its remaining deps against it. Weights are baked
 # at build time so a fresh instance never downloads them mid-request.
-# Pinned to the trio verified on the dev machine: torchaudio >= 2.9 decodes
-# through torchcodec, and an unpinned install on 2026-11-05 pulled a
-# torchaudio that required torchcodec without installing it, so every CLAP
-# encode at ingest failed with ImportError until 2026-11-10.
+# Pinned as a trio: torchaudio >= 2.9 decodes through torchcodec, and an
+# unpinned install can pull a torchaudio that needs torchcodec without
+# installing it, which breaks every CLAP encode at ingest.
 RUN uv pip install --system --index-url https://download.pytorch.org/whl/cpu \
     --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match \
     "torch==2.13.0" "torchaudio==2.11.0" "torchcodec==0.15.0" \

@@ -70,42 +70,6 @@ def pair_results_by_source(examples, weights_dict, feature_indices_dict):
     return by_source
 
 
-def bootstrap_delta(by_source, baseline_a, baseline_b, neg_types, n_boot, rng):
-    """Source-grouped bootstrap CI for (A - B) accuracy delta."""
-    sources = sorted(by_source.keys())
-    n_src = len(sources)
-
-    diff_by_src = {nt: np.zeros(n_src) for nt in neg_types + ["overall"]}
-    cnt_by_src = {nt: np.zeros(n_src) for nt in neg_types + ["overall"]}
-
-    for i, src in enumerate(sources):
-        for p in by_source[src]:
-            d = p[f"{baseline_a}_win"] - p[f"{baseline_b}_win"]
-            diff_by_src[p["ntype"]][i] += d
-            diff_by_src["overall"][i] += d
-            cnt_by_src[p["ntype"]][i] += 1
-            cnt_by_src["overall"][i] += 1
-
-    result = {}
-    for nt in neg_types + ["overall"]:
-        total = cnt_by_src[nt].sum()
-        if total == 0:
-            result[nt] = {"point_delta": float("nan"), "ci_lo": float("nan"),
-                          "ci_hi": float("nan")}
-            continue
-        point = float(diff_by_src[nt].sum() / total)
-        deltas = np.empty(n_boot)
-        for b in range(n_boot):
-            idx = rng.integers(0, n_src, size=n_src)
-            t = cnt_by_src[nt][idx].sum()
-            deltas[b] = diff_by_src[nt][idx].sum() / t if t > 0 else np.nan
-        lo = float(np.nanpercentile(deltas, 100 * ALPHA / 2))
-        hi = float(np.nanpercentile(deltas, 100 * (1 - ALPHA / 2)))
-        result[nt] = {"point_delta": round(point, 6),
-                      "ci_lo": round(lo, 6), "ci_hi": round(hi, 6)}
-    return result
-
-
 def run_dev_cv(examples, aux):
     """Five random source holdouts on the dev side, three baselines.
 

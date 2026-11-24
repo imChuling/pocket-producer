@@ -6,9 +6,9 @@ deltas to verify that regime-dependent signal contributions replicate.
 
 Usage:
   backend/.venv/bin/python research/loso_heldout.py \
-    --items research/data/fsld/items_laion-clap-music.jsonl \
-    --split artifacts/heldout-split/split.json \
-    --output artifacts/heldout-eval/loso.json
+    --items research/data/fsld/items_laion-clap-music_packonly.jsonl \
+    --split artifacts/heldout-split-packonly/split.json \
+    --output artifacts/heldout-eval-packonly/loso.json
 """
 
 import argparse
@@ -40,7 +40,7 @@ SIGNAL_NAMES = [SIGNALS[i] for i in FUSION_5SIG_IDX]
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--items", required=True)
-    parser.add_argument("--split", default="artifacts/heldout-split/split.json")
+    parser.add_argument("--split", required=True)
     parser.add_argument("--chroma", default="research/data/fsld/chroma.jsonl")
     parser.add_argument("--role-prompts", default="research/data/fsld/role_prompts.json")
     parser.add_argument("--output", default="artifacts/heldout-eval/loso.json")

@@ -1,9 +1,9 @@
 """Exact cosine retrieval over a user's fragment vectors.
 
 Personal libraries are small; exact search is the default until a measured
-Recall@K–latency curve on representative library sizes justifies ANN
-(evidence audit F2). user/deleted are hard permission filters applied before
-scoring: they can never be outranked.
+Recall@K–latency curve on representative library sizes justifies ANN.
+user/deleted are hard permission filters applied before scoring: they can
+never be outranked.
 """
 
 from dataclasses import dataclass, field

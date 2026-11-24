@@ -28,7 +28,7 @@ import numpy as np
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent.parent / "backend"))
 
-from ranking.role_probe import CONFIDENCE_THRESHOLD, RoleProbe  # noqa: F401
+from ranking.role_probe import RoleProbe
 from ranking.weak_pairs import split_sources
 
 from run_fusion import (  # noqa: E402

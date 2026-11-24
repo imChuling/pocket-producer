@@ -108,9 +108,8 @@ def check_corpus(tex, split, eval_data):
     check_in_tex("has_seed_20260810", "20260810", tex)
     check_in_tex("has_source_grouped", "source-grouped", tex)
     check_in_tex("has_fixed_split", "fixed 121-source held-out split", tex)
-    # Round-10 (page-budget pass): 171/981 query counts, 300 epochs, and the
-    # ~75% dev-split detail moved out of the 2-page body into research/README;
-    # they must NOT be asserted against lbd.tex anymore.
+    # The 171/981 query counts, 300 epochs and the ~75% dev-split detail live
+    # in research/README, not in the 2-page body.
     check_not_in_tex("no_981_in_body", "981", tex)
 
 
@@ -134,8 +133,8 @@ def check_devset(tex, fusion, ablation):
     )
     check("§3/hard_tk_diff_-2.1pp_descriptive", -2.1, tk_diff, tol=0.05)
 
-    # Round-9: this backs the tex claim "(negative in all 5 splits)", so a
-    # missing key must fail rather than silently skip the assertion.
+    # This backs the tex claim "(negative in all 5 splits)", so a missing key
+    # must fail rather than silently skip the assertion.
     per_seed = ablation.get("bootstrap_ci_per_seed", {})
     check("§3/per_seed_ci_present", 5, len(per_seed))
     n_neg = sum(
@@ -145,15 +144,14 @@ def check_devset(tex, fusion, ablation):
     )
     check("§3/hard_tk_negative_in_all_5_splits", 5, n_neg)
 
-    # Round-11 (micro-polish): the four absolute dev accuracies were
-    # compressed to the delta "+4.0 \to -0.03\,pp"; they must NOT
-    # reappear in the body (artifact checks above still verify them).
+    # The body reports the delta "+4.0 \to -0.03\,pp", not the four absolute
+    # dev accuracies (artifact checks above still verify them).
     check_not_in_tex("no_abs_accuracy_0.9293", "0.9293", tex)
     check_not_in_tex("no_abs_accuracy_0.9249", "0.9249", tex)
     check_in_tex("has_-0.03pp", "-0.03", tex)
     check_in_tex("has_label_gain_arrow", "+4.0 \\to -0.03", tex)
-    # Round-9: bare "2.1" also matches the held-out LAION "+2.1", so this
-    # anchors on the dev-set sentence to stay attached to the right claim.
+    # Bare "2.1" also matches the held-out LAION "+2.1", so this anchors on
+    # the dev-set sentence to stay attached to the right claim.
     check_in_tex("has_dev_2.1pp", "by 2.1\\,pp", tex)
     check_in_tex("has_dev_2.1_all_splits", "negative in all 5 splits", tex)
     check_in_tex("has_exploratory", "exploratory", tex)
@@ -211,7 +209,7 @@ def check_loso(tex, ablation):
     check_in_tex("has_loso_descriptive", "no CIs, descriptive", tex)
     check_in_tex("has_loso", "eave-one-signal-out", tex)
     # Key's dev-set LOSO must not be sold as significant or as the
-    # deployment rationale (round-7 audit): held-out MS-CLAP flips sign.
+    # deployment rationale: held-out MS-CLAP flips sign.
     check_not_in_tex("no_key_net_harmful", "net harmful", tex)
     check_not_in_tex("no_key_deploy_gloss",
                      "consistent with the deployment decision", tex)
@@ -241,7 +239,7 @@ def check_heldout(tex, laion_corr):
     check_in_tex("has_laion_overall_ci", "[-0.4, +1.6]", tex)
     check_in_tex("has_bootstrap", "bootstrap", tex)
 
-    # Round-9: the "16--17 pp" claim is about the learned fusion only
+    # The "16--17 pp" claim is about the learned fusion only
     # (cosine is frozen, not learned), so bound fusion_vs_rules alone.
     fr = laion_corr["bootstrap"]["fusion_vs_rules"]["overall"]["point_delta"]
     check("§2/laion_fusion_rules_gap_>=16pp", True, fr * 100 >= 16.0)
@@ -280,7 +278,7 @@ def check_msclap_sensitivity(tex, msclap_corr):
                      "representation sensitivity", tex)
     check_in_tex("has_source_weighted_bpr", "source-weighted BPR", tex)
 
-    # Round-8: key LOSO held-out non-replication (hard_similar sign flip)
+    # Key LOSO held-out non-replication (hard_similar sign flip)
     loso = msclap_corr["loso"]
     key_hs_heldout = round(
         (loso["minus-key"]["mean_hard_similar"]
@@ -290,7 +288,7 @@ def check_msclap_sensitivity(tex, msclap_corr):
     check_in_tex("has_key_heldout_-0.12", "-0.12", tex)
     check_in_tex("has_key_nonreplication", "key's", tex)
 
-    # Round-9: rules trails the learned fusion 16--17 pp across the two
+    # Rules trails the learned fusion 16--17 pp across the two
     # configurations of §3.2 (LAION 17.0, MS-CLAP 16.0). Bound fusion only:
     # cosine is frozen, not learned, and its gap (13.4 pp here) is not the claim.
     fr = msclap_corr["bootstrap"]["fusion_vs_rules"]["overall"]["point_delta"]
@@ -339,9 +337,8 @@ def check_factorial(tex, factorial):
 
 
 def check_pilot_removed(tex):
-    """Pilot removed from the 2-page body (review 2026-08-13): raw vote
-    matrix unavailable, so kappa is not independently recomputable.
-    The artifact remains in the repo; the paper must not cite it."""
+    """The human pilot is not in the paper: its raw vote matrix is
+    unavailable, so kappa cannot be recomputed."""
     check_not_in_tex("no_pilot_kappa", "0.294", tex)
     check_not_in_tex("no_pilot_fleiss", "Fleiss", tex)
     check_not_in_tex("no_pilot_divergence", "Pilot divergence", tex)
@@ -393,7 +390,7 @@ def check_removed_claims(tex):
                  "how ranking conclusions change", tex)
     check_not_in_tex("no_not_a_similarity_problem",
                      "not a similarity problem", tex)
-    # Unverified user-utility and over-broad system claims (review 2026-08-13)
+    # Unverified user-utility and over-broad system claims
     check_not_in_tex("no_costs_nothing", "costs the musician nothing", tex)
     check_not_in_tex("no_at_every_step", "at every step", tex)
     check_not_in_tex("no_every_insertion_reversible",
@@ -402,8 +399,8 @@ def check_removed_claims(tex):
                      "every interaction is logged", tex)
     check_not_in_tex("no_test_the_design_stance", "test the design stance", tex)
     check_not_in_tex("no_validate_design", "validate the design", tex)
-    # Ledger rule: body may only assert status=verified claims; S2/S3 are
-    # partial (offline tests done, real-account capture pending)
+    # The body asserts only claims the ledger marks verified; the live-session
+    # claims are not among them.
     check_not_in_tex("no_working_prototype", "working prototype", tex)
     check_not_in_tex("no_live_session_read", "live Audiotool session", tex)
     check_in_tex("has_offline_validation_hedge", "evaluated offline", tex)

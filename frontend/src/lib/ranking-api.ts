@@ -1,8 +1,9 @@
 // Client for the /api/ranking endpoints.
 //
-// Only the session fingerprint and candidate *metadata* are sent; audio
-// bytes stay behind the protected fragment audio route, and no Audiotool
-// OAuth material is ever included.
+// A rank request carries the session fingerprint (including the region
+// embeddings that /session-embed computed from the session audio, see
+// session-audio.ts) and candidate metadata. Candidate audio is not sent: the
+// server reads it by fragment id. No Audiotool OAuth material is included.
 
 import { apiFetch, apiPost } from "@/lib/api";
 import type { Fragment } from "@/types";

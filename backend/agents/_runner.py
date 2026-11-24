@@ -2,7 +2,7 @@
 
 Entry point: group_fragment_with_agents(db, user_id, fragment_id)
 
-Producer (root) delegates to Memory (sub_agent) for relationship discovery,
+Producer (root) calls Memory as an AgentTool for relationship discovery,
 then executes project decisions.
 """
 
@@ -26,9 +26,8 @@ from .producer import producer_agent
 
 logger = logging.getLogger(__name__)
 
-# A grouping run makes about twenty model round trips and was observed to
-# need 149 s; at 150 s the run was cut off after its tools had grouped the
-# fragment but before it returned the narrative, which was then lost.
+# A grouping run makes about twenty model round trips; a shorter limit can cut
+# it off after its tools have grouped the fragment but before the narrative.
 AGENT_TIMEOUT_SECONDS = 240
 
 _runner: Runner | None = None

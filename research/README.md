@@ -196,7 +196,7 @@ python research/export_fusion_weights.py \
 |----------|--------|---------|
 | `artifacts/factorial/factorial.json` | `run_factorial.py` | 2×2 representation × training comparison (dev side only); the representation factor also changes the mined test negatives, and dev negatives cross the split (protocol errata, 2026-11-16) |
 | `artifacts/heldout-eval-packonly/` | `run_heldout_eval.py` | superseded first held-out run (kept for the corrective-disclosure audit trail) |
-| `artifacts/ablation-7sig-packonly/ablation.json` | `run_ablation_7sig.py` | 7-signal LOSO on the pack-only train side; role_gap and harmonic add nothing over fusion-5sig |
+| `artifacts/ablation-7sig-packonly/ablation.json` | `run_ablation_7sig.py` | 7-signal LOSO on the pack-only train side; role_gap and harmonic add nothing over fusion-5sig. Here `delta_overall` is ablated minus full, the opposite sign |
 | `artifacts/standardize-check/` | `run_standardize_check.py` | per-signal standardization before BPR; worse on both LAION and MS-CLAP dev splits, not adopted |
 | `artifacts/keymask-check/keymask_msclap.json` | `run_keymask_check.py` | train/serve key mismatch: serving the shipped weights with key = 0 costs nothing on dev (+0.5 pp overall); retraining with key masked recovers +0.02 pp, so the shipped weights stay. Dev negatives cross the split, as in the factorial errata |
 | `artifacts/heldout-eval-mert/sensitivity.json` | `embed_mert_from_previews.py` + `run_heldout_correction.py --mode mert` | third representation column (MERT-v1-95M from Freesound preview MP3s); fusion advantage persists but the MERT cosine baseline is weaker (0.848 overall) |
@@ -337,7 +337,7 @@ docs/ismir2026/build.sh
 | `artifacts/heldout-split-packonly/split.json` | `make_heldout_split.py` | §3 (605/484/121, seed 20260810) |
 | `artifacts/fusion-packonly/fusion.json` | `run_fusion.py` | §3 dev-set accuracies |
 | `artifacts/fusion-7sig/fusion.json` | `run_fusion.py` (mixed labels) | §4 label sensitivity (+4.0 pp) |
-| `artifacts/ablation-packonly/ablation.json` | `run_ablation.py` | §4 regime dependence (LOSO) |
+| `artifacts/ablation-packonly/ablation.json` | `run_ablation.py` | §4 regime dependence (LOSO); `delta_overall` is full minus ablated, so positive means the signal helps |
 | `artifacts/heldout-eval-correction/sensitivity.json` | `run_heldout_correction.py --mode laion` | Table 1, LAION column |
 | `artifacts/msclap-sensitivity-correction/sensitivity.json` | `run_heldout_correction.py --mode msclap` | Table 1, MS-CLAP sw-BPR column |
 | `artifacts/fusion-deploy/weights.json` | `export_fusion_weights.py` | §2.4 deployment configuration |

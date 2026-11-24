@@ -131,7 +131,7 @@ function Suggestions({
       : ["rules-v1"];
   // Default: the transparent rules baseline. The held-out evaluation
   // showed no stable fusion advantage over simpler rankers, so fusion
-  // stays selectable but does not rank by default (Gate C decision).
+  // stays selectable but does not rank by default.
   const defaultModel = "rules-v1";
   // If the server's model list no longer contains the selection (e.g. a
   // checkpoint was unloaded), requests go out as the guaranteed fallback.

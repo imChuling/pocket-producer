@@ -114,7 +114,7 @@ def find_disagreement_pairs(heldout_examples, w_fusion, w_cosine):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--items", required=True)
-    parser.add_argument("--split", default="artifacts/heldout-split/split.json")
+    parser.add_argument("--split", required=True)
     parser.add_argument("--chroma", default="research/data/fsld/chroma.jsonl")
     parser.add_argument("--role-prompts", default="research/data/fsld/role_prompts.json")
     parser.add_argument("--protocol", default="research/protocol-heldout-v2.md")

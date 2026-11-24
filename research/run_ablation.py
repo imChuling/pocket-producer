@@ -358,6 +358,8 @@ def main():
             vals = [all_ablation[s][cond].get(nt, 0) for s in SEEDS]
             abl_summary[cond][nt + "_mean"] = round(statistics.mean(vals), 4)
         if cond.startswith("minus-"):
+            # delta_overall = full minus ablated: positive means removing the
+            # signal lowers accuracy, i.e. the signal helps.
             delta = round(abl_summary["full-fusion"]["overall_mean"] - abl_summary[cond]["overall_mean"], 4)
             abl_summary[cond]["delta_overall"] = delta
         print(f"  {cond:25s} overall={abl_summary[cond]['overall_mean']:.4f} ± {abl_summary[cond]['overall_std']:.4f}"

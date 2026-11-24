@@ -15,8 +15,9 @@ ensemble is missing / how it aggregates), not pairwise item similarity,
 they require --chroma and --role-prompts from extract_fsld_features.py and
 are skipped (with a warning) when those files are absent.
 
-Model: logistic fusion (5 weights + bias) trained with BPR. Deliberately
-tiny, the claim is signal complementarity, not model capacity.
+Model: one weight per signal, trained with BPR on score differences (a bias
+would cancel, so there is none). Deliberately tiny, the claim is signal
+complementarity, not model capacity.
 
 Honesty guard: "easy" negatives were MINED by tempo/key incompatibility, so
 tempo/key features see the label-construction rule there. Accuracy is
@@ -25,8 +26,8 @@ key both compatible, those features are neutral) and hard_similar.
 
 Usage:
   python research/run_fusion.py \
-    --items research/data/fsld/items.jsonl \
-    --output artifacts/fusion
+    --items research/data/fsld/items_laion-clap-music_packonly_train.jsonl \
+    --output artifacts/fusion-packonly
 """
 
 import argparse

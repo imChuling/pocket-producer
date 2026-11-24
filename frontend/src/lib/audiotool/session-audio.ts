@@ -179,19 +179,6 @@ export async function extractSessionAudio(
     if (endBeat !== null) {
       return { ...EMPTY, selectionNote: "Beat Fit found no sample placed on the opening beat grid." };
     }
-    console.info(
-      "[session-audio] no resolvable sample refs: " +
-        `regions=${regions.length} sampleEntities=${sampleEntities.length} ` +
-        `named=${sampleNameById.size}`,
-    );
-    console.info(
-      "[session-audio] shapes: regionSampleField=",
-      regions[0]?.fields.sample?.value,
-      "sampleEntityId=",
-      sampleEntities[0]?.id,
-      "regionFieldKeys=",
-      Object.keys(regions[0]?.fields ?? {}),
-    );
     return { ...EMPTY };
   }
 

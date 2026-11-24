@@ -157,7 +157,7 @@ async def ready():
 
 
 # ---------------------------------------------------------------------------
-# Ingest: the core ingestion endpoint stays in main.py
+# Ingest
 # ---------------------------------------------------------------------------
 
 _background_tasks: set[asyncio.Task] = set()

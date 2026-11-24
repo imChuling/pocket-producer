@@ -119,7 +119,8 @@ def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
 async def encode_audio_representation(
     db, user_id: str, fragment_id: str, gcs_uri: str
 ) -> str:
-    """Encode one fragment's audio into representations.audio_semantic.
+    """Encode one fragment's audio into its stored representations
+    (audio_semantic, chroma and beat_frames).
 
     Returns "encoded", "skipped" (already current), or "missing".
     """

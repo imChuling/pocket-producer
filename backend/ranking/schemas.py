@@ -1,7 +1,7 @@
 """Stable ranking protocol.
 
-Once frontend integration starts these models may only gain
-backward-compatible fields; renames and removals are breaking.
+These models may only gain backward-compatible fields; renames and removals
+break the frontend and older logged requests.
 """
 
 import math
@@ -68,18 +68,18 @@ class SessionFingerprint(BaseModel):
     recent_entity_ids: list[str] = []
     text_intent: str = ""
     # Tags of fragments recently used in this session; context for the
-    # fusion ranker's tag-overlap signal. Backward-compatible addition.
+    # fusion ranker's tag-overlap signal.
     context_tags: list[str] = []
-    # Audio embeddings of the session's active regions, when available.
-    # Populated server-side once Nexus sample audio is accessible; absent
-    # means mean-session ranking cannot run and must fall back.
+    # Audio embeddings of the session's active regions, computed by
+    # /session-embed from the region audio; absent means mean-session
+    # ranking cannot run and must fall back.
     region_audio_embeddings: list[list[float]] | None = None
     region_chroma_vectors: list[list[float]] | None = None
-    # LLM interpretation of text_intent (user-reviewed). Backward-compatible
-    # addition; absent means intent matching falls back to raw token overlap.
+    # LLM interpretation of text_intent (user-reviewed); absent means intent
+    # matching falls back to raw token overlap.
     parsed_intent: ParsedIntent | None = None
-    # Beat-synchronous chroma and onsets for beat-fit-v1 and logging.
-    # Backward-compatible addition; absent when the tempo is unknown.
+    # Beat-synchronous chroma and onsets for beat-fit-v1 and logging; absent
+    # when the tempo is unknown.
     session_beats: SessionBeats | None = None
 
 
@@ -128,7 +128,7 @@ class RankedCandidate(BaseModel):
     evidence: list[RankEvidence]
     # Signal vector phi(s, x) the score was computed from, when the ranker
     # exposes one; logged with the served list so musician decisions can
-    # later supervise the fusion weights. Backward-compatible addition.
+    # later supervise the fusion weights.
     signals: list[float] | None = None
     # False marks missing/unusable input, distinct from a measured zero.
     signal_available: list[bool] | None = None

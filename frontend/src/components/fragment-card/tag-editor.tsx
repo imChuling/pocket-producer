@@ -70,7 +70,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
       }
       onUpdated?.();
     } catch {
-      // revert on failure could be added here
+      // The local value stays until the next refresh brings back the stored one.
     } finally {
       setSaving(false);
     }
