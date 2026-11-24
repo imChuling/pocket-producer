@@ -36,13 +36,14 @@ export function FragmentNetwork() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const [data, setData] = useState<NetworkData | null>(null);
+  const [error, setError] = useState<string | null>(null);
   const [, setHovered] = useState<string | null>(null);
   const hoveredRef = useRef<string | null>(null);
 
   useEffect(() => {
     apiFetch<NetworkData>("/dna/network")
       .then(setData)
-      .catch(() => {});
+      .catch(() => setError("Could not load the fragment network."));
   }, []);
 
   useEffect(() => {
@@ -265,6 +266,7 @@ export function FragmentNetwork() {
     };
   }, [data]);
 
+  if (error) return <p role="alert" className="text-sm text-gravel">{error}</p>;
   if (!data || data.nodes.length === 0) return null;
 
   return (

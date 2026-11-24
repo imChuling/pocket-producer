@@ -118,7 +118,7 @@ async def reprocess_projects(
     results = await asyncio.gather(*[_process_one(f) for f in fragments])
     processed = sum(1 for r in results if r)
 
-    await debounced_dna_update()
+    await debounced_dna_update(user_id)
 
     return {"message": f"Processed {processed} fragments", "processed": processed}
 
@@ -158,14 +158,10 @@ async def fix_stuck_fragments(
 
 def _reset_projects_sync(db, user_id):
     """Delete all projects and unlink fragments."""
+    from ..pipeline.grouping import UNLINK_PROJECT
+
     deleted = db["projects"].delete_many({"user_id": user_id})
-    db["fragments"].update_many(
-        {"user_id": user_id},
-        {"$unset": {
-            "project_id": "", "project_title": "",
-            "connection_reason": "", "connection_types": "",
-        }},
-    )
+    db["fragments"].update_many({"user_id": user_id}, UNLINK_PROJECT)
     return deleted.deleted_count
 
 
@@ -289,6 +285,9 @@ def _delete_account_sync(db, user_id):
     r_dna = db["user_dna"].delete_many({"user_id": user_id})
     r_settings = db["user_settings"].delete_many({"user_id": user_id})
     r_notifs = db["notifications"].delete_many({"user_id": user_id})
+    r_requests = db["ranking_requests"].delete_many({"user_id": user_id})
+    r_feedback = db["ranking_feedback"].delete_many({"user_id": user_id})
+    r_quota = db["usage_quota"].delete_many({"user_id": user_id})
 
     gcs_deleted = 0
     if gcs_uris:
@@ -307,9 +306,11 @@ def _delete_account_sync(db, user_id):
             logger.exception("GCS cleanup failed")
 
     logger.info(
-        "Account deleted for %s: %d fragments, %d projects, %d dna, %d settings, %d notifications, %d GCS files",
+        "Account deleted for %s: %d fragments, %d projects, %d dna, %d settings, %d notifications, "
+        "%d ranking requests, %d feedback events, %d quota rows, %d GCS files",
         user_id, r_frags.deleted_count, r_projects.deleted_count, r_dna.deleted_count,
-        r_settings.deleted_count, r_notifs.deleted_count, gcs_deleted,
+        r_settings.deleted_count, r_notifs.deleted_count, r_requests.deleted_count,
+        r_feedback.deleted_count, r_quota.deleted_count, gcs_deleted,
     )
     return {
         "deleted": {
@@ -318,6 +319,9 @@ def _delete_account_sync(db, user_id):
             "dna": r_dna.deleted_count,
             "settings": r_settings.deleted_count,
             "notifications": r_notifs.deleted_count,
+            "ranking_requests": r_requests.deleted_count,
+            "ranking_feedback": r_feedback.deleted_count,
+            "usage_quota": r_quota.deleted_count,
             "gcs_audio_files": gcs_deleted,
         }
     }
@@ -326,7 +330,8 @@ def _delete_account_sync(db, user_id):
 @router.delete("/api/account")
 @limiter.limit("1/minute")
 async def delete_account(request: Request, user_id: str = Depends(verify_firebase_token)):
-    """Delete all user data: fragments (+ GCS audio), projects, DNA, settings, notifications."""
+    """Delete all user data: fragments (+ GCS audio), projects, DNA, settings,
+    notifications, ranking logs and usage counters."""
     db = get_db()
     return await asyncio.to_thread(_delete_account_sync, db, user_id)
 

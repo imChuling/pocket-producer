@@ -7,7 +7,7 @@ import { useEffect } from "react";
 import { ArrowRight, Loader2 } from "lucide-react";
 
 export default function LoginPage() {
-  const { user, loading } = useAuth();
+  const { user, loading, error } = useAuth();
   const router = useRouter();
 
   useEffect(() => {
@@ -51,6 +51,11 @@ export default function LoginPage() {
         <p className="text-sm text-gravel mb-3">
           Sign in to access your creative memory.
         </p>
+        {error && (
+          <p role="alert" className="mb-3 max-w-sm text-center text-sm text-red-600">
+            {error}
+          </p>
+        )}
         <p className="mb-14 max-w-sm text-center text-xs text-slate">
           Because of deployment limits this demo scales to zero when idle:
           after a quiet period the first visit waits one to two minutes while

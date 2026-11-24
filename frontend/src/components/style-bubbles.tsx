@@ -91,7 +91,7 @@ export function StyleBubbles({ styles }: StyleBubblesProps) {
         const mode = b.modes[m];
         r += mode.amp * b.r * Math.cos(modeN * (angle - mode.phase));
       }
-      return Math.max(r * 0.65, r);
+      return r;
     }
 
     function getPoints(b: Bubble): [number, number][] {

@@ -93,8 +93,8 @@ export default function PrivacyPage() {
             <ul className="list-disc pl-5 space-y-1">
               <li><strong>Delete individual fragments</strong>: available from any fragment card</li>
               <li><strong>Delete your entire account</strong>: contact us to request deletion; this permanently
-                removes all your fragments, projects, DNA data, notification history, settings, and
-                audio files from our systems</li>
+                removes all your fragments, projects, DNA data, notification history, settings,
+                suggestion and feedback logs, usage counters, and audio files from our systems</li>
               <li><strong>Data portability</strong>: contact us to request an export of your data</li>
             </ul>
             <p>

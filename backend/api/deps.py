@@ -30,6 +30,17 @@ ALLOWED_AUDIO_CONTENT_TYPES = {
     "audio/flac",
     "audio/aac",
 }
+AUDIO_MIME_BY_EXTENSION = {
+    "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4",
+    "webm": "audio/webm", "ogg": "audio/ogg", "flac": "audio/flac",
+    "aac": "audio/aac", "opus": "audio/opus",
+}
+
+
+def audio_mime_type(path: str, default: str) -> str:
+    """Content type for a stored audio file, from its extension."""
+    ext = path.rsplit(".", 1)[-1].lower() if "." in path else ""
+    return AUDIO_MIME_BY_EXTENSION.get(ext, default)
 PROMPT_INJECTION_RE = re.compile(
     r"(ignore (all )?(previous|prior|above) instructions|"
     r"system prompt|developer message|act as|jailbreak|"

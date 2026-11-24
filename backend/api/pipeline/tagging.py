@@ -10,6 +10,7 @@ from pathlib import Path
 from google.genai import types
 
 from .._clients import get_genai_client
+from ..deps import audio_mime_type
 from ._parse import try_parse_agent_json
 
 logger = logging.getLogger(__name__)
@@ -90,13 +91,7 @@ def _load_tagging_skill_context(audio: bool = False) -> str:
 # ---------------------------------------------------------------------------
 
 def _guess_audio_mime_type(gcs_uri: str) -> str:
-    ext = gcs_uri.rsplit(".", 1)[-1].lower() if "." in gcs_uri else ""
-    mime_map = {
-        "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4",
-        "webm": "audio/webm", "ogg": "audio/ogg", "flac": "audio/flac",
-        "aac": "audio/aac", "opus": "audio/opus",
-    }
-    return mime_map.get(ext, "audio/webm")
+    return audio_mime_type(gcs_uri, "audio/webm")
 
 
 # ---------------------------------------------------------------------------

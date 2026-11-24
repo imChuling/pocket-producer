@@ -105,7 +105,7 @@ export function ProjectIntelligence({ fragments }: Props) {
         ? `${Math.round(analysis.bpmMedian)} BPM`
         : analysis.tempoCoherence === "close"
         ? `~${Math.round(analysis.bpmMedian)} BPM`
-        : `${Math.round(analysis.bpmMin!)}--${Math.round(analysis.bpmMax!)} BPM`;
+        : `${Math.round(analysis.bpmMin!)}–${Math.round(analysis.bpmMax!)} BPM`;
     signals.push({
       icon: Gauge,
       label: "Tempo",

@@ -8,6 +8,14 @@ from bson import ObjectId
 
 logger = logging.getLogger(__name__)
 
+# Fields a fragment carries while it belongs to a project; all of them go when
+# it leaves one.
+PROJECT_LINK_FIELDS = (
+    "project_id", "project_title", "connection_reason", "connection_types",
+    "agent_narrative", "grouping_decided_by", "grouping_decision",
+)
+UNLINK_PROJECT = {"$unset": dict.fromkeys(PROJECT_LINK_FIELDS, "")}
+
 
 def _set_step(db, fragment_id: str, user_id: str, step: str):
     db["fragments"].update_one(
@@ -73,17 +81,19 @@ async def _memory_and_project_locked(
     if old_project_id:
         logger.info("Fragment %s removing from project %s for re-evaluation", fragment_id, old_project_id)
         db["fragments"].update_one(
-            {"_id": ObjectId(fragment_id), "user_id": user_id},
-            {"$unset": {"project_id": "", "project_title": "", "connection_reason": "", "connection_types": "", "agent_narrative": "",
-                        "grouping_decided_by": "", "grouping_decision": ""}},
+            {"_id": ObjectId(fragment_id), "user_id": user_id}, UNLINK_PROJECT,
         )
+        if ObjectId.is_valid(old_project_id):
+            db["projects"].update_one(
+                {"_id": ObjectId(old_project_id), "user_id": user_id},
+                {"$pull": {"fragment_ids": fragment_id}},
+            )
         remaining = db["fragments"].count_documents({"user_id": user_id, "project_id": old_project_id})
         if remaining < 2:
             db["projects"].delete_one({"_id": ObjectId(old_project_id), "user_id": user_id})
             if remaining == 1:
                 db["fragments"].update_many(
-                    {"user_id": user_id, "project_id": old_project_id},
-                    {"$unset": {"project_id": "", "project_title": "", "connection_reason": "", "connection_types": "", "agent_narrative": ""}},
+                    {"user_id": user_id, "project_id": old_project_id}, UNLINK_PROJECT,
                 )
             logger.info("Dissolved project %s (only %d fragments left)", old_project_id, remaining)
 
@@ -159,8 +169,7 @@ async def _memory_and_project_locked(
             for pid in bridge_pids:
                 db["projects"].delete_one({"_id": ObjectId(pid), "user_id": user_id})
                 db["fragments"].update_many(
-                    {"user_id": user_id, "project_id": pid},
-                    {"$unset": {"project_id": "", "project_title": "", "connection_reason": "", "connection_types": "", "agent_narrative": ""}},
+                    {"user_id": user_id, "project_id": pid}, UNLINK_PROJECT,
                 )
             group_ids = list(all_fids)
             logger.info("Bridge: merged %d projects → %d fragments", len(bridge_pids), len(group_ids))

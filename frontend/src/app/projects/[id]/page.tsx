@@ -111,7 +111,7 @@ export default function ProjectDetailPage({
   const { id } = use(params);
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const { project, loading, refresh } = useProjectDetail(id);
+  const { project, loading, error, refresh } = useProjectDetail(id);
 
   useEffect(() => {
     if (!authLoading && !user) router.replace("/login");
@@ -124,7 +124,11 @@ export default function ProjectDetailPage({
   }
 
   if (!project) {
-    return <div className="py-8 text-sm text-gravel">Project not found.</div>;
+    return (
+      <div role={error ? "alert" : undefined} className="py-8 text-sm text-gravel">
+        {error ?? "Project not found."}
+      </div>
+    );
   }
 
   return (

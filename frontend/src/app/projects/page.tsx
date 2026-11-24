@@ -11,7 +11,7 @@ import { ProjectCard } from "@/components/project-card";
 export default function ProjectsPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
-  const { projects, loading, refresh } = useProjects();
+  const { projects, loading, error, refresh } = useProjects();
   const [scanning, setScanning] = useState(false);
   const [scanResult, setScanResult] = useState<string | null>(null);
   const [resetting, setResetting] = useState(false);
@@ -104,6 +104,8 @@ export default function ProjectsPage() {
 
         {loading ? (
           <div className="text-sm text-slate">Loading...</div>
+        ) : error && projects.length === 0 ? (
+          <div role="alert" className="text-sm text-gravel">{error}</div>
         ) : projects.length === 0 ? (
           <div className="text-center py-20 space-y-3 animate-fade-in">
             <div className="mx-auto w-16 h-16 rounded-full flex items-center justify-center mb-4 morph-blob" style={{ background: "linear-gradient(135deg, rgba(160,181,235,0.3), rgba(255,148,115,0.15), rgba(226,193,97,0.1))" }}>

@@ -12,6 +12,7 @@ from ..analysis_status import analysis_stalled
 from ..auth import verify_firebase_token
 from ..deps import (
     acquire_pipeline_slot,
+    audio_mime_type,
     debounced_dna_update,
     get_db,
     limiter,
@@ -687,12 +688,7 @@ async def gcs_audio_response(
     if not file_size:
         raise HTTPException(status_code=404, detail="Audio file not found in storage")
 
-    ext = blob_name.rsplit(".", 1)[-1].lower() if "." in blob_name else ""
-    content_types = {
-        "mp3": "audio/mpeg", "wav": "audio/wav", "m4a": "audio/mp4",
-        "webm": "audio/webm", "ogg": "audio/ogg", "flac": "audio/flac",
-    }
-    content_type = content_types.get(ext, "audio/mpeg")
+    content_type = audio_mime_type(blob_name, "audio/mpeg")
 
     if range:
         range_start, range_end = parse_byte_range(range, file_size)

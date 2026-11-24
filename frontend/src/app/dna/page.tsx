@@ -25,11 +25,13 @@ function CreativePersonality({ dna }: { dna: DNAData }) {
 
   const archetype = (() => {
     const e = topEmotion.toLowerCase();
-    if (["melancholy", "sad", "nostalgic", "longing"].some(w => e.includes(w))) return "The Poet";
-    if (["energetic", "excited", "powerful", "intense"].some(w => e.includes(w))) return "The Firestarter";
+    // Stems, so both the tagging vocabulary (nostalgia, power, tension) and
+    // free-form adjectives match.
+    if (["melancholy", "sad", "nostalg", "longing"].some(w => e.includes(w))) return "The Poet";
+    if (["energetic", "excited", "power", "intense"].some(w => e.includes(w))) return "The Firestarter";
     if (["calm", "peaceful", "serene", "dreamy"].some(w => e.includes(w))) return "The Dreamer";
     if (["happy", "joyful", "playful", "uplifting"].some(w => e.includes(w))) return "The Optimist";
-    if (["dark", "aggressive", "angry", "tense"].some(w => e.includes(w))) return "The Rebel";
+    if (["dark", "aggressive", "angry", "tens"].some(w => e.includes(w))) return "The Rebel";
     return "The Explorer";
   })();
 
@@ -422,6 +424,7 @@ export default function DNAPage() {
   const router = useRouter();
   const [dna, setDna] = useState<DNAData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!authLoading && !user) router.replace("/login");
@@ -435,7 +438,7 @@ export default function DNAPage() {
           setDna(data as unknown as DNAData);
         }
       })
-      .catch(() => {})
+      .catch(() => setLoadError("Could not load your Creative DNA."))
       .finally(() => setLoading(false));
   }, [user]);
 
@@ -460,8 +463,8 @@ export default function DNAPage() {
                 background: "linear-gradient(135deg, rgba(160,181,235,0.4), rgba(255,148,115,0.2), rgba(226,193,97,0.2))",
               }}
             />
-            <p className="text-sm text-gravel text-center">
-              Not enough data yet. Keep capturing fragments!
+            <p role={loadError ? "alert" : undefined} className="text-sm text-gravel text-center">
+              {loadError ?? "Not enough data yet. Keep capturing fragments!"}
             </p>
           </div>
         </div>

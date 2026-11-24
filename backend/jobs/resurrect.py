@@ -64,6 +64,13 @@ def run():
             sleeping_project_ids = {str(p["_id"]) for p in user_sleeping}
             for match in results:
                 if match.get("project_id") and match["project_id"] in sleeping_project_ids:
+                    already_sent = notifications.find_one({
+                        "user_id": frag["user_id"],
+                        "new_fragment_id": str(frag["_id"]),
+                        "sleeping_project_id": match["project_id"],
+                    })
+                    if already_sent:
+                        continue
                     notifications.insert_one(
                         {
                             "user_id": frag["user_id"],

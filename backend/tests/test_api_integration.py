@@ -473,6 +473,19 @@ class TestCrossRoute:
         flags = {f["text"]: f["analysis_stalled"] for f in resp.json()["fragments"]}
         assert flags == {"running": False, "stopped": True, "finished": False}
 
+    def test_account_deletion_removes_ranking_logs_and_quota(self, client):
+        for collection in ("ranking_requests", "ranking_feedback", "usage_quota"):
+            _stub_db[collection].insert_one({"user_id": FAKE_USER_ID, "request_id": "r1"})
+            _stub_db[collection].insert_one({"user_id": "someone-else", "request_id": "r2"})
+
+        resp = client.delete("/api/account", headers={"Authorization": "Bearer fake"})
+        assert resp.status_code == 200
+        deleted = resp.json()["deleted"]
+        counts = [deleted[name] for name in ("ranking_requests", "ranking_feedback", "usage_quota")]
+        assert counts == [1, 1, 1]
+        for collection in ("ranking_requests", "ranking_feedback", "usage_quota"):
+            assert [d["user_id"] for d in _stub_db[collection].find({})] == ["someone-else"]
+
     def test_reset_projects_clears_associations(self, client):
 
         _stub_db["projects"].insert_one({
@@ -487,6 +500,8 @@ class TestCrossRoute:
             "project_title": "Rain Song",
             "connection_reason": "thematic match",
             "connection_types": ["related_theme"],
+            "agent_narrative": "These belong together.",
+            "grouping_decided_by": "llm",
             "tags": [],
             "status": "ready",
             "created_at": datetime.now(UTC),
@@ -499,6 +514,7 @@ class TestCrossRoute:
         frag = _stub_db["fragments"].find_one({"user_id": FAKE_USER_ID})
         assert "project_id" not in frag
         assert "connection_reason" not in frag
+        assert "agent_narrative" not in frag and "grouping_decided_by" not in frag
 
         resp = client.get("/api/projects", headers={"Authorization": "Bearer fake"})
         assert resp.json()["projects"] == []

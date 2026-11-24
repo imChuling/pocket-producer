@@ -2,6 +2,9 @@ import { getIdToken } from "./firebase";
 
 const API_BASE = "/api";
 
+/** A 429: retrying straight away would only spend more of the allowance. */
+class RateLimitError extends Error {}
+
 async function authHeaders(): Promise<HeadersInit> {
   const token = await getIdToken();
   if (!token) throw new Error("Not authenticated. Please sign in again");
@@ -31,7 +34,7 @@ export async function apiFetch<T>(
           } catch {
             // not JSON
           }
-          throw new Error(detail || "Too many requests. Please wait a moment and try again.");
+          throw new RateLimitError(detail || "Too many requests. Please wait a moment and try again.");
         }
         if (attempt === 0 && res.status >= 500) {
           await new Promise((r) => setTimeout(r, 1000));
@@ -43,7 +46,7 @@ export async function apiFetch<T>(
       return res.json();
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (attempt === 0 && !lastError.message.startsWith("API ")) {
+      if (attempt === 0 && !(e instanceof RateLimitError) && !lastError.message.startsWith("API ")) {
         await new Promise((r) => setTimeout(r, 1000));
         continue;
       }

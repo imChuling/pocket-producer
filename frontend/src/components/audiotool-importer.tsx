@@ -18,13 +18,12 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
   const [importing, setImporting] = useState(false);
   const [statusMessage, setStatus] = useState<string | null>(null);
   const [connectOpened, setConnectOpened] = useState(false);
-  // The "connect in the new tab" hint is derived, so it clears itself the
-  // moment the hook reports a live connection; no polling, no stale closure.
+  // This tab does not learn about a connection made in the other one.
   const connectHint =
     connectOpened &&
     audiotool.status !== "connected" &&
     audiotool.status !== "project-open"
-      ? "Connect in the new tab, then come back here."
+      ? "Connect in the new tab, then reload this page."
       : null;
   const status = statusMessage ?? connectHint;
   const [importedProjects, setImportedProjects] = useState<Set<string>>(

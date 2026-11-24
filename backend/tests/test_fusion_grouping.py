@@ -331,3 +331,34 @@ def test_temporal_proximity_mixes_naive_and_aware_datetimes():
     aware = datetime(2026, 11, 10, 20, 0, 0, tzinfo=UTC)
     assert _temporal_proximity(naive, aware) == _temporal_proximity(aware, naive) == 0.5
     assert _temporal_proximity(naive, "2026-11-17T20:00:00Z") == 1.0
+
+
+def test_regrouping_takes_the_fragment_out_of_its_old_project(monkeypatch):
+    import agents
+    from api.pipeline import grouping
+
+    monkeypatch.delenv("POCKET_GROUPING_MODE", raising=False)
+
+    async def agent_path(db, user_id, fragment_id):
+        return None
+
+    monkeypatch.setattr(agents, "group_fragment_with_agents", agent_path)
+    project_id = str(ObjectId())
+    source = fragment_doc(project=project_id)
+    fragments = Collection([source])
+    fragments.count_documents = lambda flt: 2
+
+    class Projects:
+        updates = []
+
+        def update_one(self, flt, update):
+            self.updates.append((flt, update))
+
+        def find_one(self, flt, projection=None):
+            return {"rescue_score": 50}
+
+    projects = Projects()
+    db = {"fragments": fragments, "projects": projects}
+    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), None, 0.0))
+    pull = {"$pull": {"fragment_ids": str(source["_id"])}}
+    assert projects.updates == [({"_id": ObjectId(project_id), "user_id": "u1"}, pull)]
