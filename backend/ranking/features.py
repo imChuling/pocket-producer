@@ -90,7 +90,7 @@ def key_match(
 ) -> float:
     """Score key compatibility.
 
-    mode (protocol-key-audit-v1):
+    mode:
       exact:    1.0 iff same tonic+mode (current default)
       relative: + 1.0 for relative major/minor (e.g. C major = A minor)
       fifth:    + relative, and 0.5 for tonic a perfect fifth apart

@@ -29,11 +29,9 @@ interface FragmentCardProps {
   fragment: Fragment;
   onDeleted?: () => void;
   onUpdated?: () => void;
-  readOnly?: boolean;
-  onReadOnlyAction?: () => void;
 }
 
-export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadOnlyAction }: FragmentCardProps) {
+export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardProps) {
   const [deleting, setDeleting] = useState(false);
   const [reanalyzing, setReanalyzing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -106,7 +104,6 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function handleDelete() {
-    if (readOnly) { onReadOnlyAction?.(); return; }
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -121,7 +118,6 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
   const [reanalyzeError, setReanalyzeError] = useState<string | null>(null);
 
   async function handleReanalyze() {
-    if (readOnly) { onReadOnlyAction?.(); return; }
     setReanalyzing(true);
     setReanalyzeError(null);
     try {
@@ -158,14 +154,12 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
   }
 
   function startEditing() {
-    if (readOnly) { onReadOnlyAction?.(); return; }
     setEditTitle(displayTitle);
     setEditing(true);
     setTimeout(() => inputRef.current?.select(), 0);
   }
 
   async function saveTitle() {
-    if (readOnly) { setEditing(false); onReadOnlyAction?.(); return; }
     const trimmed = editTitle.trim();
     if (!trimmed || trimmed === displayTitle) {
       setEditing(false);
@@ -261,7 +255,6 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
           onSaveTitle={saveTitle}
           onCancelEditing={() => setEditing(false)}
           inputRef={inputRef}
-          demo={readOnly}
         />
         {fragment.text && (
           <p className="text-sm text-gravel/80 leading-relaxed mt-2 whitespace-pre-line italic">
@@ -273,8 +266,6 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
         <TextContent
           fragment={fragment}
           onUpdated={onUpdated}
-          readOnly={readOnly}
-          onReadOnlyAction={onReadOnlyAction}
         />
       ) : (
         <div className="flex items-center gap-2">
@@ -284,15 +275,8 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
       )}
       </div>
 
-      {/* Tags, notes and comments; a read-only card answers every click with its notice */}
-      <div
-        className="space-y-3"
-        onClickCapture={readOnly ? (e) => {
-          e.preventDefault();
-          e.stopPropagation();
-          onReadOnlyAction?.();
-        } : undefined}
-      >
+      {/* Tags, notes and comments */}
+      <div className="space-y-3">
         <TagEditor fragment={fragment} onUpdated={onUpdated} />
         <NotesEditor fragmentId={fragment._id} notes={fragment.notes} onUpdated={onUpdated} />
         <CommentsEditor fragmentId={fragment._id} comments={fragment.comments} onUpdated={onUpdated} />
@@ -353,7 +337,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, readOnly, onReadO
       <div className="text-xs text-slate flex items-center gap-1.5">
         {fragment.project_id && fragment.project_title && (
           <Link
-            href={`${readOnly ? "/demo/projects" : "/projects"}/${fragment.project_id}`}
+            href={`/projects/${fragment.project_id}`}
             className="text-obsidian hover:text-gravel transition-colors"
           >
             &rarr; {fragment.project_title}

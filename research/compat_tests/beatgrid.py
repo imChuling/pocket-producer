@@ -183,21 +183,3 @@ def beat_sync_onsets(
     shows up in the slot that starts there (the envelope responds a frame later).
     """
     return pool_onsets(frames(audio, sample_rate), grid, subdivisions)
-
-
-def _chord_templates() -> np.ndarray:
-    templates = np.zeros((24, 12), dtype=np.float64)
-    for root in range(12):
-        templates[root, [root, (root + 4) % 12, (root + 7) % 12]] = 1.0
-        templates[12 + root, [root, (root + 3) % 12, (root + 7) % 12]] = 1.0
-    return templates / np.linalg.norm(templates, axis=1, keepdims=True)
-
-
-CHORD_TEMPLATES = _chord_templates()
-
-
-def chord_posteriors(beat_chroma: np.ndarray) -> np.ndarray:
-    """Per-beat weights over 24 triads (0-11 major C..B, 12-23 minor C..B), rows sum to 1."""
-    scores = np.clip(np.asarray(beat_chroma, dtype=np.float64) @ CHORD_TEMPLATES.T, 0.0, None)
-    totals = scores.sum(axis=1, keepdims=True)
-    return np.divide(scores, totals, out=np.zeros_like(scores), where=totals > 0)

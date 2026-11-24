@@ -4,9 +4,9 @@ Track 1: retrain 5-signal fusion on the TRAIN split, evaluate pairwise
 accuracy on the HELD-OUT split.  Negative pools for pair construction are
 restricted to items within each split; no leakage.
 
-Track 2 prep: identify disagreement pairs (fusion correct + cosine wrong,
-or vice versa) on hard_similar negatives from the held-out evaluation.
-These pairs feed the human A/B study.
+It also lists the held-out hard_similar pairs on which fusion and cosine
+disagree and writes them to track2_pairs.json for inspection; the eval
+report records only their counts.
 
 Usage (pack-only, protocol-heldout-v2):
   python research/run_heldout_eval.py \

@@ -377,16 +377,12 @@ as the recording from last week"). Notes are:
 Notes give the agent human context that pure AI analysis cannot infer,
 improving project grouping accuracy.
 
-### Why Not a Full 3-Agent Pipeline?
+### Tagging is not an agent
 
-The original design had Catcher → Memory → Producer. In practice, running
-Catcher as a full agent added ~3-5s of overhead without improving tag quality
-(Gemini multimodal with skill context produces equivalent results). The live
-pipeline uses a direct Gemini call for tagging and only runs the
-Producer → Memory pipeline as real ADK agents.
-
-The Catcher role is therefore not an agent in the codebase; its tagging
-responsibilities live in `backend/api/pipeline/` (Phase 2).
+Tagging is a direct Gemini call with the `music-tagging` skill as context, in
+`backend/api/pipeline/` (Phase 2); a separate tagging agent added several
+seconds per fragment without better tags. Only Producer and Memory run as ADK
+agents.
 
 ---
 
@@ -479,15 +475,6 @@ recommendations to the Producer Agent.
   }
 }
 ```
-
-### Catcher (perception layer)
-
-The original design had a third agent, Catcher, owning tagging and feature
-extraction. It no longer exists as an agent: the live pipeline calls Gemini
-directly with the `music-tagging` skill as system context (Phase 2 above),
-which produced equivalent tags about 3x faster. The three-step
-Catcher → Memory → Producer decision flow survives only as an offline
-live-data script in `backend/evals/producer_decision_check.py`.
 
 ### Relationship Classification
 
@@ -811,7 +798,6 @@ The frontend runs separately with `pnpm dev`.
 | `/projects` | Project list sorted by Rescue Score |
 | `/projects/[id]` | Project detail with member fragments |
 | `/dna` | Creative DNA: emotion radar, theme bar, hourly heatmap |
-| `/figure` | Fixture page used to render the paper's UI figure (dev builds only) |
 | `/login` | Firebase Google sign-in |
 | `/privacy` | Privacy notice |
 
@@ -859,8 +845,8 @@ The frontend runs separately with `pnpm dev`.
 ### Authentication
 - Firebase Auth issues ID tokens on the frontend
 - Backend verifies tokens via `firebase_admin.auth.verify_id_token()`
-- Every endpoint that touches user data requires a valid token. `/health`,
-  `/ready` and the read-only `/api/demo/*` routes are public
+- Every endpoint that touches user data requires a valid token. `/health`
+  and `/ready` are public
 
 ### User Isolation
 - All MongoDB queries include `user_id` filter

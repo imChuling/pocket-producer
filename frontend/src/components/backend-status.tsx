@@ -3,8 +3,8 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
-// The backend scales to zero between visitors (a deployment-cost choice, see
-// docs/MAINTAINING.md), so the first visit after a quiet period waits while
+// The backend scales to zero between visitors (a deployment-cost choice), so
+// the first visit after a quiet period waits while
 // the container starts and loads the audio model. This banner says so, and
 // tracks /ready until the backend answers that it is up; then it disappears.
 
@@ -38,16 +38,9 @@ async function probe(): Promise<Phase> {
 
 // Pages that never call the backend on load. Probing /ready from them would
 // start an instance (billed for at least 15 minutes) for every visitor and
-// crawler; the demo reads static snapshots and wakes the backend only to play audio.
+// crawler.
 export function isPublicPath(pathname: string | null): boolean {
-  if (!pathname) return false;
-  return (
-    pathname === "/" ||
-    pathname === "/privacy" ||
-    pathname === "/figure" ||
-    pathname === "/demo" ||
-    pathname.startsWith("/demo/")
-  );
+  return pathname === "/" || pathname === "/privacy";
 }
 
 export function BackendStatus() {

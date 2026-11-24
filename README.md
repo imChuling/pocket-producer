@@ -93,7 +93,7 @@ evidence is shown, and the reversible insert.
 
 More detail: [ARCHITECTURE.md](ARCHITECTURE.md), [MODEL_CARD.md](MODEL_CARD.md),
 [VERIFICATION.md](VERIFICATION.md). The patch to the Nexus SDK in
-`frontend/patches/` is explained in [docs/nexus-bug-report.md](docs/nexus-bug-report.md).
+`frontend/patches/` is explained in [docs/nexus-patch.md](docs/nexus-patch.md).
 
 ## Evaluation
 
@@ -176,7 +176,7 @@ pnpm run dev                 # http://127.0.0.1:3000 (Audiotool rejects localhos
 ```
 
 Deployment goes through `backend/deploy/deploy.sh` (Cloud Run) and
-`vercel --prod` (frontend); see [docs/MAINTAINING.md](docs/MAINTAINING.md).
+`vercel --prod` (frontend).
 
 ## Reproducing the paper
 

@@ -35,7 +35,7 @@ OUT_PNG = ROOT / "docs" / "ismir2026" / "assets" / "heldout-sensitivity.png"
 OUT_GRAY = ROOT / "docs" / "ismir2026" / "assets" / "heldout-sensitivity-gray.png"
 
 PDF_METADATA = {"CreationDate": None, "Producer": None, "Creator": None}
-SVG_METADATA = {"Creator": "SciPilot figure renderer"}
+SVG_METADATA = {"Creator": "Pocket Producer research figures"}
 REGIMES = ["easy", "hard_tempo_key", "hard_similar"]
 LABELS = ["easy", "tempo-key", "similar"]
 COLORS = {"LAION-CLAP": "#477DC0", "MS-CLAP + sw-BPR": "#ED9B69"}

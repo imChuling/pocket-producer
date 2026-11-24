@@ -67,7 +67,7 @@ describe("BackendStatus", () => {
     expect(screen.getByRole("status").textContent).toMatch(/starting now/);
   });
 
-  it.each(["/", "/privacy", "/demo", "/demo/capture", "/demo/projects/abc"])(
+  it.each(["/", "/privacy"])(
     "never probes the backend from the public page %s",
     async (path) => {
       pathname.current = path;
@@ -82,10 +82,10 @@ describe("BackendStatus", () => {
     },
   );
 
-  it("treats only the landing, privacy, figure and demo pages as public", () => {
+  it("treats only the landing and privacy pages as public", () => {
     expect(isPublicPath("/login")).toBe(false);
     expect(isPublicPath("/capture")).toBe(false);
-    expect(isPublicPath("/demonstration")).toBe(false);
+    expect(isPublicPath("/privacy/x")).toBe(false);
     expect(isPublicPath(null)).toBe(false);
   });
 });

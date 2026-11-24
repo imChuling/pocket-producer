@@ -140,7 +140,7 @@ tempo the helper returns no grid; malformed API input is rejected.
 | Existing-fragment frame backfill | Script exists; not run on production |
 | Five-signal feedback training | Offline research workflow, tested artifact-to-loader-to-score; not automatic online learning |
 | Seven-signal feedback training | Research only; artifact marked nondeployable, distinct identity; online five-signal loader refuses it |
-| Demo / cost changes | Daily LLM quota and scale to zero are deployed; the read-only demo account is built but switched off |
+| Cost controls | Daily LLM quota and scale to zero are deployed |
 
 The behavioural guardrail first checks its inputs: non-empty unique pairs,
 perturbations that apply, finite scores, at least two tracks and usable

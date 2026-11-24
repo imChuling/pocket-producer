@@ -103,18 +103,6 @@ def test_beat_chroma_top_three_pitch_classes(audio, grid):
     assert hits / len(rows) >= 0.8
 
 
-def test_chord_posteriors_pick_the_chord(audio, grid):
-    posteriors = beatgrid.chord_posteriors(beatgrid.beat_sync_chroma(audio, SR, grid))
-    assert posteriors.shape[1] == 24
-    rows = _inside_beats(grid)
-    hits = 0
-    for i in rows:
-        k = _true_beat((grid.beat_times[i] + grid.beat_times[i + 1]) / 2)
-        hits += int(np.argmax(posteriors[i])) == CHORDS[k // 4][2]
-        assert np.isclose(posteriors[i].sum(), 1.0)
-    assert hits / len(rows) >= 0.8
-
-
 def test_onsets_peak_at_the_start_of_each_beat(audio, grid):
     subdivisions = 4
     onsets = beatgrid.beat_sync_onsets(audio, SR, grid, subdivisions=subdivisions)
@@ -131,7 +119,6 @@ def test_silence(grid):
     assert beatgrid.estimate_grid(silent, SR) is None
     assert not beatgrid.beat_sync_chroma(silent, SR, grid).any()
     assert not beatgrid.beat_sync_onsets(silent, SR, grid).any()
-    assert not beatgrid.chord_posteriors(np.zeros((3, 12))).any()
 
 
 def test_a_grid_can_cut_other_audio(audio, grid):

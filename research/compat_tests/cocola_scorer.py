@@ -1,10 +1,10 @@
 """COCOLA coherence as a scorer for the behavioural tests.
 
 Loads the COCOLA_HP_v1 checkpoint from a sibling checkout of the COCOLA
-repository and exposes it as embed + score, following
-research/cocola_heldout_eval.py: 16 kHz mono input, the first five seconds
-of the clip (zero-padded if shorter), harmonic/percussive mel features,
-encoder + layer norm + tanh, and the model's bilinear pairwise similarity.
+repository and exposes it as embed + score: 16 kHz mono input, the first
+five seconds of the clip (zero-padded if shorter), harmonic/percussive mel
+features, encoder + layer norm + tanh, and the model's bilinear pairwise
+similarity.
 """
 
 import pathlib
