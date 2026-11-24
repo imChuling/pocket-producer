@@ -36,7 +36,7 @@ structured metadata that downstream agents use for search and relationship
 discovery.
 
 **Consumer**: Gemini multimodal tagging pipeline (loaded as system context)
-and Catcher Agent (loaded via ADK SkillToolset).
+and Producer Agent (loaded via ADK SkillToolset).
 
 **Structure**:
 
@@ -207,7 +207,7 @@ structure gap, dormant project, new project, score increase, coherence drop.
 **Purpose**: Define when and how agents should stop, refuse, request user input,
 or escalate. Shared across all agents to ensure consistent boundary behavior.
 
-**Consumer**: All agents (Catcher, Memory, Producer; loaded via ADK SkillToolset).
+**Consumer**: Both agents (Memory, Producer; loaded via ADK SkillToolset).
 
 **Structure**:
 
@@ -257,16 +257,13 @@ tools=[get_skill_toolset(["relationship-rules", "musical-knowledge", "refusal-ru
 
 # Producer Agent
 tools=[get_skill_toolset(["rescue-scoring", "musical-knowledge", "refusal-rules", "music-tagging"]), ...]
-
-# Catcher Agent
-tools=[get_skill_toolset(["music-tagging", "refusal-rules"]), ...]
 ```
 
 ### Direct Path (Tagging Pipeline)
 
 For the fast capture path, `music-tagging` skill files are read directly and
 injected as Gemini system context (`_load_tagging_skill_context` in
-`api/pipeline.py`). This includes SKILL.md, all reference documents, and a
+`api/pipeline/tagging.py`). This includes SKILL.md, all reference documents, and a
 selection of 3 worked examples from `tagging-examples.json`.
 
 The result is cached after first load, so subsequent tagging calls pay no

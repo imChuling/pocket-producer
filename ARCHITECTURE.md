@@ -111,7 +111,7 @@ With `POCKET_ENABLE_CLAP=1` and the fusion weights present, this checkout regist
 Evidence codes are a closed set on `RankEvidence`: `tempo_match`,
 `key_match`, `track_gap`, `intent_match`, `novelty`, `recency`,
 `model_signal`, `role_gap_fill`, `harmonic_fit`, `timbral_match`,
-`tag_overlap`.
+`tag_overlap`, `beat_harmony`, `beat_rhythm`.
 
 ### Representation contract (`backend/ranking/representations.py`)
 
@@ -201,7 +201,8 @@ fragment would stay in `processing`. After 20 minutes from
 the card shows it as failed, with reanalysis available. `/api/fix-stuck` saves
 that state as `error`.
 
-Rate limit: 12 requests/minute per IP.
+Rate limit: 60 requests/minute per user, plus the daily LLM allowance (see
+Rate limits and quota).
 
 ### Phase 2: Tagging (background, ~2s for text, ~15s for audio)
 
@@ -792,7 +793,7 @@ The frontend runs separately with `pnpm dev`.
 
 | Route | Purpose |
 |---|---|
-| `/` | Landing page; signed-in users are redirected to `/audiotool` |
+| `/` | Landing page; signed-in users are redirected to `/capture` |
 | `/audiotool` | Session flow: connect, session summary, suggestions, preview, insert, undo |
 | `/capture` | Capture: audio recorder, text input, file dropzone, Audiotool import, fragment feed |
 | `/projects` | Project list sorted by Rescue Score |

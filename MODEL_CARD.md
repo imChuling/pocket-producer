@@ -4,15 +4,17 @@
 
 The live default is `rules-v1`. `fusion-5sig-v1` and `beat-fit-v1` are
 deployed and can be chosen in the panel; the deployed fusion scores five
-signals. Beat Fit only scores fragments uploaded since it shipped, because
-older fragments have not been backfilled with beat frames. The
-capacity-ladder models described below are research models and are not
-deployed. Training from logged feedback exists only as an offline prototype;
-its seven-signal variant is research-only and the online loader refuses it.
-Beat Fit compares accents on the beats where both parts
-sound. A rhythm value measured for just one candidate appears on its card
-but cannot move it ahead of another. The reported retrieval scores use the
-earlier full-window measure. See the [design notes](research/design-online-signals.md).
+signals. The capacity-ladder models described below are research models and
+are not deployed. Training from logged feedback exists only as an offline
+prototype; its seven-signal variant is research-only and the online loader
+refuses it.
+
+Beat Fit compares harmony beat by beat and accents on the beats where both
+parts sound. A rhythm value measured for just one candidate appears on its
+card but cannot move it ahead of another. It scores only fragments that have
+stored beat frames; older fragments have not been backfilled. The reported
+retrieval scores use the earlier full-window rhythm measure. See the
+[design notes](research/design-online-signals.md).
 
 None of the experiments measure whether musicians prefer the suggestions or
 whether the tool helps them create; they use perturbed stems, stem retrieval
@@ -93,12 +95,12 @@ Revision pinning: every stored vector carries `model_id`, `revision` (sha256 of 
 
 No human evaluation is part of the results: every reported result uses proxy labels (pack co-membership) or controlled perturbations.
 
-The only check now wired into code is narrower: when fusion weights are refit from logged feedback, the new weights must pass the behavioural guardrail (`research/compat_tests/guardrail.py`), or `research/finetune_from_feedback.py` writes no weights. It covers that one flow only, not other models or deployment paths, and it does not stand in for human preference data.
+When fusion weights are refit from logged feedback, the new weights must pass the behavioural guardrail (`research/compat_tests/guardrail.py`), or `research/finetune_from_feedback.py` writes no weights. The guardrail covers that one flow only, not other models or deployment paths, and it does not stand in for human preference data.
 
 ## Evaluation
 
 - **Metric**: pairwise accuracy (fraction of pairs where the model ranks the preferred candidate higher). All results below use weak labels; no human pairwise labels are in them.
-- **Grouping**: the harness can group pairs by hashed participant so one person's labels would not dominate; it serves logged feedback, and no reported result uses it
+- **Participant grouping**: for logged feedback, the harness can group pairs by hashed participant so one person's decisions do not dominate; no reported result uses it
 - **Label-type enforcement**: code raises `ValueError` if labels are not `pairwise`
 - **Skips**: a model that cannot score an example (missing embeddings, no session context) skips it, and skips are counted rather than scored as zero
 

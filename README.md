@@ -10,7 +10,8 @@ fragments by how well they could fit it, shows the measurements behind each
 suggestion, and lets you preview a fragment, insert it and undo the insert.
 
 - **Video** of preview, insert and undo in the DAW:
-  [youtu.be/i8HUDhZYcdE](https://youtu.be/i8HUDhZYcdE)
+  [youtu.be/i8HUDhZYcdE](https://youtu.be/i8HUDhZYcdE). The video predates
+  the shared-beat rhythm measurement and the Undo that keeps copied regions.
 - **Reproduction guide:** [docs/portfolio/REPRODUCE.md](docs/portfolio/REPRODUCE.md)
 - **Paper:** *Pocket Producer: Session-Conditioned Retrieval as User-Controlled
   Proposal*, ISMIR 2026 Late-Breaking Demo ([CITATION.cff](CITATION.cff))
@@ -31,9 +32,6 @@ open project's tempo, its track types, the samples placed on the timeline
 compare candidates with the sound of the session get those samples, embedded
 with MS-CLAP on the server. The default ranker does not use them, so nothing
 is sent for it.
-
-The descriptions below cover the current source. The linked demo predates the
-shared-beat rhythm measurement and the update that preserves copied regions on Undo.
 
 **Ranking.** Nine rankers can be chosen in the panel: `rules-v1`,
 `recency-v1`, `mean-session-v1`, `text-only-v1`, `audio-cosine-v1`,

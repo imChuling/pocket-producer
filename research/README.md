@@ -312,7 +312,9 @@ produced before that change and are kept as-is.
 
 ## Verification
 
-Number consistency check (151 assertions, paper ↔ artifacts):
+Number consistency check (paper ↔ artifacts). The paper source is not in
+this repository, so here it runs the 47 artifact checks and skips the checks
+against the paper's TeX:
 
 ```bash
 python research/check_paper_numbers.py
@@ -322,12 +324,6 @@ Unit tests (signal functions):
 
 ```bash
 python -m pytest backend/tests/ranking -q
-```
-
-Build the paper (runs the number check first):
-
-```bash
-docs/ismir2026/build.sh
 ```
 
 ## Artifact inventory (paper-facing)
@@ -341,12 +337,15 @@ docs/ismir2026/build.sh
 | `artifacts/heldout-eval-correction/sensitivity.json` | `run_heldout_correction.py --mode laion` | Table 1, LAION column |
 | `artifacts/msclap-sensitivity-correction/sensitivity.json` | `run_heldout_correction.py --mode msclap` | Table 1, MS-CLAP sw-BPR column |
 | `artifacts/fusion-deploy/weights.json` | `export_fusion_weights.py` | §2.4 deployment configuration |
+| `artifacts/heldout-eval/` | `run_heldout_eval.py`, `bootstrap_heldout.py`, `loso_heldout.py` (mixed labels) | Superseded by `artifacts/heldout-eval-packonly/`; kept for the audit trail |
+| `artifacts/msclap-sensitivity/` | `run_msclap_sensitivity.py` | Superseded by `artifacts/msclap-sensitivity-correction/`; kept for the audit trail |
 
 
 ### Corrections and current status
 
-The two frozen v1 protocols carry dated errata at the end; read them with
-the results files, which were updated to match. The raw result JSON and the
+The behavioural and retrieval v1 protocols carry dated errata at the end
+(the factorial and MS-CLAP sensitivity protocols have their own); read them
+with the results files, which were updated to match. The raw result JSON and the
 frozen scorer definitions did not change. Three corrections matter most.
 `COCOLA_HP_v1` was trained on MoisesDB, Slakh2100 and CocoChorales, not
 MUSDB18-HQ, and nobody has checked its training files for overlap. The

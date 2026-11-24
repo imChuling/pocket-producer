@@ -1,7 +1,7 @@
 # Design: beat-synchronous signals online
 
-The deployed `beat-fit-v1` is selectable. Since 2026-11-21 it measures onsets
-on shared sounding beats and selects samples from the opening window.
+`beat-fit-v1` is deployed and selectable. It measures onsets on shared
+sounding beats and selects samples from the opening window.
 
 ## Goal
 
@@ -135,8 +135,8 @@ tempo the helper returns no grid; malformed API input is rejected.
 | Capability | State |
 |---|---|
 | Five-signal fusion and reversible DAW insert | Deployed; fusion is selectable, `rules-v1` is the default |
-| Beat-fit, frame ingest, bounded grid, availability/evidence fixes | Deployed; `beat-fit-v1` is selectable |
-| Shared-beat onset scoring and selection of opening samples before the cap | Deployed 2026-11-21; synthetic regression tests only, no retrieval or listener evaluation |
+| Beat-fit scoring, beat-frame ingest, bounded grid, availability masks and evidence | Deployed; `beat-fit-v1` is selectable |
+| Shared-beat onset scoring and selection of opening samples before the cap | Deployed; synthetic regression tests only, no retrieval or listener evaluation |
 | Existing-fragment frame backfill | Script exists; not run on production |
 | Five-signal feedback training | Offline research workflow, tested artifact-to-loader-to-score; not automatic online learning |
 | Seven-signal feedback training | Research only; artifact marked nondeployable, distinct identity; online five-signal loader refuses it |
