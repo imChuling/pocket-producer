@@ -108,8 +108,8 @@ class LadderRankerAdapter:
         region_tokens[:n] = context[:n]
         mask[:n] = False
 
-        scorable: list[tuple[int, FragmentCandidate, torch.Tensor]] = []
-        for idx, candidate in enumerate(request.candidates):
+        scorable: list[tuple[FragmentCandidate, torch.Tensor]] = []
+        for candidate in request.candidates:
             if not candidate.audio_embedding:
                 continue
             if len(candidate.audio_embedding) != self._config.input_dim:
@@ -117,7 +117,7 @@ class LadderRankerAdapter:
             vector = torch.tensor(candidate.audio_embedding, dtype=torch.float32)
             if not torch.isfinite(vector).all():
                 continue
-            scorable.append((idx, candidate, vector))
+            scorable.append((candidate, vector))
 
         if not scorable:
             # An empty success would silently hide the rules ranker, which
@@ -127,7 +127,7 @@ class LadderRankerAdapter:
                 f"{len(request.candidates)} candidates (no usable audio embeddings)"
             )
 
-        candidate_batch = torch.stack([s[2] for s in scorable])
+        candidate_batch = torch.stack([vector for _, vector in scorable])
         batch_size = candidate_batch.shape[0]
         structured = torch.zeros(batch_size, self._config.structured_dim)
 
@@ -140,7 +140,7 @@ class LadderRankerAdapter:
             )
 
         scored: list[tuple[float, FragmentCandidate]] = []
-        for i, (_, candidate, _) in enumerate(scorable):
+        for i, (candidate, _) in enumerate(scorable):
             scored.append((float(scores[i]), candidate))
 
         scored.sort(key=lambda pair: pair[0], reverse=True)

@@ -138,7 +138,7 @@ async def process_fragment_background(
 
         if not tag_result and features:
             logger.info("Gemini failed, building fallback tags from librosa features")
-            tag_result = build_fallback_tags(features, text)
+            tag_result = build_fallback_tags(features)
 
         transcript = None
         if tag_result and tag_result.get("transcript"):
@@ -190,7 +190,7 @@ async def process_fragment_background(
             for key in ("tags", "emotions", "themes", "style"):
                 if key in tag_result and isinstance(tag_result[key], list):
                     final_update[key] = tag_result[key]
-            for key in ("key", "bpm", "suggestion", "structure_hint", "potential", "transcript"):
+            for key in ("key", "bpm", "suggestion", "structure_hint", "potential"):
                 if tag_result.get(key):
                     final_update[key] = tag_result[key]
         if features:
@@ -228,7 +228,7 @@ async def process_fragment_background(
             for _retry in range(3):
                 try:
                     await memory_and_project(
-                        db, user_id, fragment_id, embedding, tag_result, t0,
+                        db, user_id, fragment_id, embedding, t0,
                         skip_if_grouped=True,
                     )
                     break

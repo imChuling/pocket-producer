@@ -3,7 +3,7 @@
 import { useCallback, useState } from "react";
 import { Cable, ChevronDown, FolderOpen, Loader2, Check } from "lucide-react";
 import { useAudiotool } from "@/hooks/use-audiotool";
-import { listImportableSampleNames } from "@/lib/audiotool/import-project";
+import { AUDIOTOOL_PROVENANCE, listImportableSampleNames } from "@/lib/audiotool/import-project";
 import { mixSamplesToWav } from "@/lib/audiotool/mix-samples";
 import { getIdToken } from "@/lib/firebase";
 import { linkAudiotoolInsert } from "@/lib/api";
@@ -95,7 +95,7 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
       formData.append("file", mixed, `${display}.wav`);
       formData.append(
         "text",
-        `Imported from Audiotool project "${display}".`,
+        `${AUDIOTOOL_PROVENANCE} project "${display}".`,
       );
       const token = await getIdToken();
       if (!token) throw new Error("Not signed in");

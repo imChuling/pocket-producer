@@ -26,7 +26,7 @@ function NextActionCard({
 }: {
   projectId: string;
   action: NextAction;
-  onUpdate: (newAction: NextAction | null, newScore?: number | null) => void;
+  onUpdate: () => void;
 }) {
   const [busy, setBusy] = useState<"done" | "skip" | null>(null);
   const [current, setCurrent] = useState(action);
@@ -34,13 +34,13 @@ function NextActionCard({
   async function handleDone() {
     setBusy("done");
     try {
-      const res = await apiPost<{
-        new_action: NextAction | null;
-        rescue_score: number | null;
-      }>(`/projects/${projectId}/complete-action`, { note: "" });
+      const res = await apiPost<{ new_action: NextAction | null }>(
+        `/projects/${projectId}/complete-action`,
+        { note: "" },
+      );
       const next = res.new_action ?? null;
       setCurrent(next ?? { action: "All caught up!", estimated_time: "" });
-      onUpdate(next, res.rescue_score);
+      onUpdate();
     } catch {
       /* silent */
     } finally {
@@ -57,7 +57,7 @@ function NextActionCard({
       );
       const next = res.new_action ?? { action: "All caught up!", estimated_time: "" };
       setCurrent(next);
-      onUpdate(res.new_action ?? null);
+      onUpdate();
     } catch {
       /* silent */
     } finally {
@@ -187,11 +187,7 @@ export default function ProjectDetailPage({
               )}
 
               <div data-tour="intelligence">
-                <ProjectIntelligence
-                  fragments={project.fragments}
-                  connectionReasons={project.connection_reasons}
-                  connectionTypes={project.connection_types}
-                />
+                <ProjectIntelligence fragments={project.fragments} />
               </div>
 
               {(project.connection_reasons ?? []).length > 0 && (
@@ -225,7 +221,7 @@ export default function ProjectDetailPage({
                   <NextActionCard
                     projectId={project._id}
                     action={project.next_action}
-                    onUpdate={() => refresh()}
+                    onUpdate={refresh}
                   />
                 </div>
               )}

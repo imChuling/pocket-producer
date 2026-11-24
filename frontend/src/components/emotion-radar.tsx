@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { easeOutCubic } from "@/lib/format";
 
 interface EmotionRadarProps {
   emotions: Record<string, number>;
@@ -184,6 +185,3 @@ export function EmotionRadar({ emotions }: EmotionRadarProps) {
   );
 }
 
-function easeOutCubic(t: number) {
-  return 1 - Math.pow(1 - t, 3);
-}

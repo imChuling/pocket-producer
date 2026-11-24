@@ -9,16 +9,10 @@ const NODE_COLORS: Record<string, string> = {
   text: "#e2c161",
 };
 
-const EMOTION_ACCENTS = [
-  "#6b85c2", "#ffa773", "#d4855a", "#8fa3d0", "#c4a44e", "#b8c8e8",
-];
-
 interface SimNode {
   id: string;
   title: string;
   type: "audio" | "text";
-  emotions: string[];
-  projectId?: string;
   x: number;
   y: number;
   vx: number;
@@ -29,7 +23,6 @@ interface SimNode {
 interface SimEdge {
   source: string;
   target: string;
-  projectTitle: string;
 }
 
 export function FragmentNetwork() {
@@ -78,8 +71,6 @@ export function FragmentNetwork() {
         id: n.id,
         title: n.title,
         type: n.type,
-        emotions: n.emotions,
-        projectId: n.project_id,
         x: cx + Math.cos(angle) * spread * (0.5 + Math.random() * 0.5),
         y: cy + Math.sin(angle) * spread * (0.5 + Math.random() * 0.5),
         vx: 0,
@@ -91,19 +82,9 @@ export function FragmentNetwork() {
     const edges: SimEdge[] = data.edges.map((e) => ({
       source: e.source,
       target: e.target,
-      projectTitle: e.project_title,
     }));
 
     const nodeMap = new Map(nodes.map((n) => [n.id, n]));
-    const projectColors = new Map<string, string>();
-    let colorIdx = 0;
-    for (const e of data.edges) {
-      if (!projectColors.has(e.project_id)) {
-        projectColors.set(e.project_id, EMOTION_ACCENTS[colorIdx % EMOTION_ACCENTS.length]);
-        colorIdx++;
-      }
-    }
-
     let frame = 0;
     let rafId = 0;
     const totalFrames = 200;

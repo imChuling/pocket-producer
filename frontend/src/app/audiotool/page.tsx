@@ -6,10 +6,7 @@ import { useRouter } from "next/navigation";
 import { FolderOpen, Loader2, Unplug } from "lucide-react";
 
 import { ConnectionPanel } from "@/components/audiotool/connection-panel";
-import {
-  ContinuationPanel,
-  type PanelFeedback,
-} from "@/components/audiotool/continuation-panel";
+import { ContinuationPanel } from "@/components/audiotool/continuation-panel";
 import { useAudiotool } from "@/hooks/use-audiotool";
 import { useAuth } from "@/hooks/use-auth";
 import { useFragments } from "@/hooks/use-fragments";
@@ -33,6 +30,7 @@ import {
   requestRecommendations,
   sendFeedbackQueued,
   toCandidates,
+  type FeedbackPayload,
 } from "@/lib/ranking-api";
 import type { Fragment } from "@/types";
 import type { NexusDocumentPort, ParsedIntent } from "@/types/audiotool";
@@ -75,13 +73,7 @@ export default function AudiotoolPage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 space-y-6">
-      {audiotool.status === "idle" || audiotool.status === "authorizing" ? (
-        <ConnectionPanel
-          status={audiotool.status}
-          error={audiotool.error}
-          onConnect={() => void audiotool.connect()}
-        />
-      ) : audiotool.status === "error" ? (
+      {audiotool.status === "idle" || audiotool.status === "authorizing" || audiotool.status === "error" ? (
         <ConnectionPanel
           status={audiotool.status}
           error={audiotool.error}
@@ -102,7 +94,7 @@ export default function AudiotoolPage() {
           {audiotool.projects.length === 0 ? (
             <p className="rounded-xl border border-chalk bg-powder p-6 text-center text-sm text-slate">
               No Audiotool projects found for this account yet. Create one in
-              Audiotool, then reconnect.
+              Audiotool, then reload this page.
             </p>
           ) : (
             <ul className="space-y-2">
@@ -167,7 +159,7 @@ function OpenSession({
   const [lastInsert, setLastInsert] = useState<{
     receipt: InsertReceipt;
     document: NexusDocumentPort;
-    feedback: PanelFeedback;
+    feedback: FeedbackPayload;
     mirrorLink: Promise<unknown>;
     title: string;
   } | null>(null);
@@ -283,7 +275,7 @@ function OpenSession({
   }, [releasePreview]);
 
   const insertFragment = useCallback(
-    async (fragment: Fragment, feedback: PanelFeedback) => {
+    async (fragment: Fragment, feedback: FeedbackPayload) => {
       if (mutationInFlight.current) throw new Error("An Audiotool edit is in progress.");
       mutationInFlight.current = true;
       setMutation("insert");
@@ -321,7 +313,8 @@ function OpenSession({
           },
           {
             audioBlob,
-            playheadSeconds: fingerprint?.playhead_seconds ?? 0,
+            // The playhead is not read from Nexus; inserts start at the top.
+            playheadSeconds: 0,
             projectBpm: fingerprint?.bpm ?? null,
           },
         );
@@ -559,24 +552,43 @@ function OpenSession({
       )}
       {undoError && <p role="alert" className="text-sm text-red-600">{undoError}</p>}
       {(before || nextCursor) && (
-        <nav aria-label="Library pages" className="flex items-center gap-4 text-sm">
-          <span>Ranking sketches on page {cursors.length + 1}</span>
+        <nav aria-label="Library pages" className="flex items-center gap-4 text-sm text-slate">
+          <span>Ranking fragments on page {cursors.length + 1}</span>
           {before && (
-            <button type="button" disabled={importing !== null} onClick={() => setCursors(cursors.slice(0, -1))}>
-              Newer sketches
+            <button
+              type="button"
+              disabled={importing !== null}
+              onClick={() => setCursors(cursors.slice(0, -1))}
+              className="text-obsidian underline underline-offset-2 hover:text-gravel disabled:opacity-60"
+            >
+              Newer fragments
             </button>
           )}
           {nextCursor && (
-            <button type="button" disabled={importing !== null} onClick={() => setCursors([...cursors, nextCursor])}>
-              Older sketches
+            <button
+              type="button"
+              disabled={importing !== null}
+              onClick={() => setCursors([...cursors, nextCursor])}
+              className="text-obsidian underline underline-offset-2 hover:text-gravel disabled:opacity-60"
+            >
+              Older fragments
             </button>
           )}
         </nav>
       )}
       {libraryError && (
-        <p role="alert">{libraryError} <button type="button" onClick={() => void refresh()}>Retry</button></p>
+        <p role="alert" className="text-sm text-red-600">
+          {libraryError}{" "}
+          <button
+            type="button"
+            onClick={() => void refresh()}
+            className="underline underline-offset-2 hover:text-red-800"
+          >
+            Retry
+          </button>
+        </p>
       )}
-      {loading && <p role="status">Loading sketches…</p>}
+      {loading && <p role="status" className="text-sm text-slate">Loading fragments…</p>}
       {previewError && <p role="alert" className="text-sm text-red-600">{previewError}</p>}
       <ContinuationPanel
         libraryPage={before}

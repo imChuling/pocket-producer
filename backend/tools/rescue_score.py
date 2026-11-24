@@ -38,7 +38,7 @@ def compute_rescue_score(
 
     score = richness + structure + coherence + freshness
     tier = _tier(score)
-    explanation = _explanation(score, tier, richness, structure, coherence, freshness, fragments)
+    explanation = _explanation(tier, structure, freshness, fragments)
 
     return {
         "project_id": project_id,
@@ -161,11 +161,8 @@ def _tier(score: int) -> str:
 
 
 def _explanation(
-    score: int,
     tier: str,
-    richness: int,
     structure: int,
-    coherence: int,
     freshness: int,
     fragments: list[dict],
 ) -> str:

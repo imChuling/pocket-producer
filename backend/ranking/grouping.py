@@ -69,7 +69,7 @@ MAX_CANDIDATES = 500
 
 
 def resolve_artifact(path: str | Path) -> Path:
-    """Locate an artifact the way ranking/service.py does.
+    """Locate an artifact file.
 
     Tried as given (relative to the working directory, which is backend/ in
     the container), then relative to the repository root.

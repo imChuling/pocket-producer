@@ -258,7 +258,6 @@ function adaptAuthenticated(
       }
       return all;
     },
-    logout: () => result.logout(),
   };
 }
 

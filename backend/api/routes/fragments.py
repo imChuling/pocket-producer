@@ -198,33 +198,7 @@ async def update_fragment_notes(
         raise HTTPException(status_code=404, detail="Fragment not found")
 
     if cleaned_notes:
-        frag = await asyncio.to_thread(
-            db["fragments"].find_one,
-            {"_id": oid, "user_id": user_id},
-            {"embedding": 1, "emotions": 1, "themes": 1, "tags": 1},
-        )
-        if frag and frag.get("embedding"):
-            import time
-
-            from ..pipeline import memory_and_project
-            tag_for_project = {
-                "emotions": frag.get("emotions", []),
-                "themes": frag.get("themes", []),
-                "tags": frag.get("tags", []),
-            }
-
-            async def _reeval():
-                try:
-                    await memory_and_project(
-                        db, user_id, str(oid), frag["embedding"], tag_for_project, time.monotonic(),
-                    )
-                    await debounced_dna_update(user_id)
-                except Exception:
-                    logger.exception("Project re-evaluation after notes failed for %s", fragment_id)
-
-            task = asyncio.create_task(_reeval())
-            _background_tasks.add(task)
-            task.add_done_callback(lambda t: _background_tasks.discard(t))
+        await _schedule_project_reeval(db, user_id, oid, str(oid))
 
     return {"updated": True}
 
@@ -234,14 +208,14 @@ class CommentRequest(BaseModel):
 
 
 MAX_COMMENTS_PER_FRAGMENT = 50
+MAX_COMMENT_CHARS = 2000
 
 
 async def _schedule_project_reeval(db, user_id: str, oid: ObjectId, fragment_id: str) -> None:
-    """Re-run memory/project grouping in the background after intent changed."""
+    """Re-run memory/project grouping in the background after the creator's
+    notes or comments changed what the fragment is about."""
     frag = await asyncio.to_thread(
-        db["fragments"].find_one,
-        {"_id": oid, "user_id": user_id},
-        {"embedding": 1, "emotions": 1, "themes": 1, "tags": 1},
+        db["fragments"].find_one, {"_id": oid, "user_id": user_id}, {"embedding": 1},
     )
     if not frag or not frag.get("embedding"):
         return
@@ -249,20 +223,12 @@ async def _schedule_project_reeval(db, user_id: str, oid: ObjectId, fragment_id:
 
     from ..pipeline import memory_and_project
 
-    tag_for_project = {
-        "emotions": frag.get("emotions", []),
-        "themes": frag.get("themes", []),
-        "tags": frag.get("tags", []),
-    }
-
     async def _reeval():
         try:
-            await memory_and_project(
-                db, user_id, fragment_id, frag["embedding"], tag_for_project, time.monotonic(),
-            )
+            await memory_and_project(db, user_id, fragment_id, frag["embedding"], time.monotonic())
             await debounced_dna_update(user_id)
         except Exception:
-            logger.exception("Project re-evaluation after comment failed for %s", fragment_id)
+            logger.exception("Project re-evaluation failed for %s", fragment_id)
 
     task = asyncio.create_task(_reeval())
     _background_tasks.add(task)
@@ -282,8 +248,8 @@ async def add_fragment_comment(
     trimmed = body.text.strip()
     if not trimmed:
         raise HTTPException(status_code=400, detail="Comment text is empty")
-    if len(trimmed) > 2000:
-        raise HTTPException(status_code=400, detail="Comment too long (max 2000 chars)")
+    if len(trimmed) > MAX_COMMENT_CHARS:
+        raise HTTPException(status_code=400, detail=f"Comment too long (max {MAX_COMMENT_CHARS} chars)")
 
     fragment = await asyncio.to_thread(
         db["fragments"].find_one,
@@ -593,7 +559,7 @@ async def _analyze_edited_text(user_id, fragment_id, new_text, tagger, revision,
 
     if complete:
         try:
-            await memory_and_project(db, user_id, fragment_id, embedding, tags, time.monotonic())
+            await memory_and_project(db, user_id, fragment_id, embedding, time.monotonic())
         except Exception:
             logger.exception("Project grouping after text edit failed for %s", fragment_id)
     await debounced_dna_update(user_id)
@@ -674,7 +640,7 @@ def parse_byte_range(header: str, size: int) -> tuple[int, int]:
 
 
 async def gcs_audio_response(
-    gcs_uri: str, range: str | None, cache_control: str = "private, max-age=3600"
+    gcs_uri: str, range: str | None
 ):
     from fastapi.responses import StreamingResponse
 
@@ -714,7 +680,7 @@ async def gcs_audio_response(
                 "Content-Range": f"bytes {range_start}-{range_end}/{file_size}",
                 "Accept-Ranges": "bytes",
                 "Content-Length": str(content_length),
-                "Cache-Control": cache_control,
+                "Cache-Control": "private, max-age=3600",
             },
         )
 
@@ -729,7 +695,7 @@ async def gcs_audio_response(
         headers={
             "Accept-Ranges": "bytes",
             "Content-Length": str(file_size),
-            "Cache-Control": cache_control,
+            "Cache-Control": "private, max-age=3600",
         },
     )
 

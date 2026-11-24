@@ -26,7 +26,7 @@ def _set_step(db, fragment_id: str, user_id: str, step: str):
 
 async def memory_and_project(
     db, user_id: str, fragment_id: str,
-    embedding: list[float], tag_result: dict | None, t0: float,
+    embedding: list[float], t0: float,
     skip_if_grouped: bool = False,
 ):
     if not embedding:
@@ -39,7 +39,7 @@ async def memory_and_project(
     async with user_lock:
         token = HYBRID.set(None)
         try:
-            await _memory_and_project_locked(db, user_id, fragment_id, tag_result, t0, skip_if_grouped)
+            await _memory_and_project_locked(db, user_id, fragment_id, t0, skip_if_grouped)
             hybrid = HYBRID.get()
             if hybrid is not None:
                 await asyncio.to_thread(record_hybrid_outcome, db, user_id, fragment_id, hybrid)
@@ -48,7 +48,7 @@ async def memory_and_project(
 
 
 async def _memory_and_project_locked(
-    db, user_id: str, fragment_id: str, tag_result: dict | None, t0: float,
+    db, user_id: str, fragment_id: str, t0: float,
     skip_if_grouped: bool = False,
 ):
     import time

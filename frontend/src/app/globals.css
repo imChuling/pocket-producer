@@ -189,19 +189,6 @@
   from { width: 0%; }
 }
 
-/* Waveform bars animation */
-@keyframes waveform-1 { 0%, 100% { height: 8px; } 50% { height: 20px; } }
-@keyframes waveform-2 { 0%, 100% { height: 14px; } 50% { height: 28px; } }
-@keyframes waveform-3 { 0%, 100% { height: 10px; } 50% { height: 24px; } }
-@keyframes waveform-4 { 0%, 100% { height: 16px; } 50% { height: 12px; } }
-@keyframes waveform-5 { 0%, 100% { height: 12px; } 50% { height: 22px; } }
-
-/* Slide up from bottom */
-@keyframes slide-up {
-  from { transform: translateY(100%); opacity: 0; }
-  to   { transform: translateY(0); opacity: 1; }
-}
-
 /* ── Utility classes ── */
 
 .animate-page-enter {
@@ -220,42 +207,8 @@
   animation: pulse-ring 1.8s cubic-bezier(0.4, 0, 0.6, 1) infinite;
 }
 
-.animate-breathe {
-  animation: breathe 2s ease-in-out infinite;
-}
-
 .animate-bar-fill {
   animation: bar-fill 700ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-.animate-slide-up {
-  animation: slide-up 350ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
-/* Waveform bar classes */
-.waveform-bar {
-  width: 3px;
-  border-radius: 9999px;
-  background: #000000;
-}
-.waveform-bar-1 { animation: waveform-1 0.8s ease-in-out infinite; }
-.waveform-bar-2 { animation: waveform-2 0.7s ease-in-out infinite 0.1s; }
-.waveform-bar-3 { animation: waveform-3 0.9s ease-in-out infinite 0.2s; }
-.waveform-bar-4 { animation: waveform-4 0.75s ease-in-out infinite 0.15s; }
-.waveform-bar-5 { animation: waveform-5 0.85s ease-in-out infinite 0.05s; }
-
-/* Card interaction */
-.card-interactive {
-  transition: transform 200ms cubic-bezier(0.16, 1, 0.3, 1),
-              box-shadow 200ms cubic-bezier(0.16, 1, 0.3, 1);
-}
-.card-interactive:hover {
-  transform: translateY(-2px);
-  box-shadow: rgba(0, 0, 0, 0.4) 0px 0px 1px 0px,
-              rgba(0, 0, 0, 0.06) 0px 4px 8px 0px;
-}
-.card-interactive:active {
-  transform: translateY(0);
 }
 
 /* Button press */
@@ -282,12 +235,7 @@
               rgba(0, 0, 0, 0.04) 0px 2px 4px 0px;
 }
 
-/* Inset shadow for white-on-eggshell surfaces */
-.shadow-inset {
-  box-shadow: rgba(0, 0, 0, 0.075) 0px 0px 0px 0.5px inset;
-}
-
-/* ── Floating gradient orbs ── */
+/* ── Floating motion for the ambient mesh ── */
 @keyframes float-1 {
   0%, 100% { transform: translate(0, 0) scale(1); }
   33% { transform: translate(30px, -40px) scale(1.05); }
@@ -297,37 +245,6 @@
   0%, 100% { transform: translate(0, 0) scale(1); }
   33% { transform: translate(-40px, 30px) scale(0.95); }
   66% { transform: translate(25px, -25px) scale(1.08); }
-}
-@keyframes float-3 {
-  0%, 100% { transform: translate(0, 0) scale(1); }
-  33% { transform: translate(20px, 35px) scale(1.03); }
-  66% { transform: translate(-35px, -15px) scale(0.97); }
-}
-
-.orb {
-  position: absolute;
-  border-radius: 50%;
-  filter: blur(80px);
-  pointer-events: none;
-  will-change: transform;
-}
-.orb-1 {
-  width: 400px;
-  height: 400px;
-  background: linear-gradient(135deg, rgba(160, 181, 235, 0.35), rgba(167, 252, 205, 0.2));
-  animation: float-1 12s ease-in-out infinite;
-}
-.orb-2 {
-  width: 350px;
-  height: 350px;
-  background: linear-gradient(135deg, rgba(255, 148, 115, 0.25), rgba(160, 181, 235, 0.2));
-  animation: float-2 15s ease-in-out infinite;
-}
-.orb-3 {
-  width: 300px;
-  height: 300px;
-  background: linear-gradient(135deg, rgba(226, 193, 97, 0.2), rgba(255, 148, 115, 0.15));
-  animation: float-3 18s ease-in-out infinite;
 }
 
 /* Gradient shift for feature cards */
@@ -339,21 +256,6 @@
 .bg-gradient-animate {
   background-size: 200% 200%;
   animation: gradient-shift 8s ease-in-out infinite;
-}
-
-/* Scroll reveal */
-@keyframes reveal-up {
-  from {
-    opacity: 0;
-    transform: translateY(40px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-.animate-reveal {
-  animation: reveal-up 600ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* ── Ambient gradient mesh for app pages ── */
@@ -435,19 +337,6 @@
   }
 }
 
-/* ── Glow pulse for recording area ── */
-@keyframes glow-pulse {
-  0%, 100% {
-    box-shadow: 0 0 40px rgba(160,181,235,0.15), 0 0 80px rgba(160,181,235,0.05);
-  }
-  50% {
-    box-shadow: 0 0 60px rgba(160,181,235,0.25), 0 0 120px rgba(160,181,235,0.1);
-  }
-}
-.glow-container {
-  animation: glow-pulse 4s ease-in-out infinite;
-}
-
 /* ── Chart / bar draw-in animation ── */
 @keyframes draw-in {
   from {
@@ -460,9 +349,6 @@
     transform: scaleX(1);
     transform-origin: left;
   }
-}
-.animate-draw-in {
-  animation: draw-in 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 
 /* ── Gradient border glow ── */
@@ -534,15 +420,6 @@
   will-change: border-radius;
 }
 
-/* ── Score bar gradient fill ── */
-@keyframes gradient-bar-fill {
-  from { width: 0%; opacity: 0; }
-  to { opacity: 1; }
-}
-.animate-gradient-bar {
-  animation: gradient-bar-fill 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
-}
-
 /* ── Heatmap cell entrance ── */
 @keyframes cell-rise {
   from {
@@ -592,19 +469,6 @@
 }
 .btn-gradient:hover::before {
   opacity: 1;
-}
-
-/* ── DNA section card: frosted glass with warm tint ── */
-.dna-card {
-  background: rgba(255,255,255,0.55);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  border: 1px solid rgba(255,255,255,0.6);
-}
-
-/* ── Warm gradient divider ── */
-.divider-warm {
-  background: linear-gradient(90deg, transparent, rgba(160,181,235,0.3), rgba(255,148,115,0.2), rgba(226,193,97,0.15), transparent);
 }
 
 /* ── Accessibility ── */

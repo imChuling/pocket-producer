@@ -219,7 +219,7 @@ describe("ContinuationPanel", () => {
     );
   });
 
-  it("ranks beyond the first three and lets the musician restore skipped sketches", async () => {
+  it("ranks beyond the first three and lets the musician restore skipped fragments", async () => {
     const fragments = ["A", "B", "C", "D"].map(id => fragment(id, id));
     const rank = vi.fn(async (limit: number, _model: string, skipped = new Set<string>()) =>
       response(fragments.map(f => f._id).filter(id => !skipped.has(id)).slice(0, limit)),
@@ -233,9 +233,9 @@ describe("ContinuationPanel", () => {
     expect(screen.queryByRole("heading", { name: "A" })).toBeNull();
     expect(screen.getByRole("heading", { name: "D" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Skip" }));
-    expect(screen.getByText(/skipped every playable sketch on this page/i)).toBeInTheDocument();
+    expect(screen.getByText(/skipped every playable fragment on this page/i)).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Suggest 3 again" })).toBeDisabled();
-    await userEvent.click(screen.getByRole("button", { name: "Include skipped sketches" }));
+    await userEvent.click(screen.getByRole("button", { name: "Include skipped fragments" }));
     expect(screen.getByRole("heading", { name: "A" })).toBeInTheDocument();
     expect(rank).toHaveBeenLastCalledWith(3, "rules-v1", new Set());
   });
@@ -261,13 +261,13 @@ describe("ContinuationPanel", () => {
     expect(screen.getByText("Night bass")).toBeInTheDocument();
   });
 
-  it("shows when a library page has no playable sketches", () => {
+  it("shows when a library page has no playable fragments", () => {
     setup({ fragments: [{ ...fragment("f1", "Draft"), type: "text" }] });
-    expect(screen.getByText(/no playable sketches on this page/i)).toBeInTheDocument();
+    expect(screen.getByText(/no playable fragments on this page/i)).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Suggest 3" })).toBeNull();
   });
 
-  it("treats a partly playable page as exhausted after its last playable sketch is skipped", async () => {
+  it("treats a partly playable page as exhausted after its last playable fragment is skipped", async () => {
     setup({
       fragments: [fragment("f1", "Bass"), { ...fragment("f2", "Lyrics"), type: "text" }],
       requestRecommendations: async () => response(["f1"]),
@@ -275,7 +275,7 @@ describe("ContinuationPanel", () => {
     await userEvent.click(screen.getByRole("button", { name: "Suggest 3" }));
     await userEvent.click(screen.getByRole("button", { name: "Skip" }));
     expect(screen.getByRole("button", { name: "Suggest 3 again" })).toBeDisabled();
-    expect(screen.getByText(/skipped every playable sketch/i)).toBeInTheDocument();
+    expect(screen.getByText(/skipped every playable fragment/i)).toBeInTheDocument();
   });
 
   it("keeps skips when a reading arrives and starts a new round when the musician edits it", async () => {

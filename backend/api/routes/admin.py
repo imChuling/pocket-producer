@@ -103,13 +103,8 @@ async def reprocess_projects(
         embedding = frag.get("embedding")
         if not embedding:
             return False
-        tag_result = {
-            "emotions": frag.get("emotions", []),
-            "themes": frag.get("themes", []),
-            "tags": frag.get("tags", []),
-        }
         try:
-            await memory_and_project(db, user_id, frag_id, embedding, tag_result, t0)
+            await memory_and_project(db, user_id, frag_id, embedding, t0)
             return True
         except Exception:
             logger.exception("Reprocess failed for %s", frag_id)

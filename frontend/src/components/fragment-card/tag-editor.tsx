@@ -45,7 +45,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
   const [saving, setSaving] = useState(false);
   const newTagRef = useRef<HTMLInputElement | null>(null);
 
-  const allTags = [...localEmotions, ...localTags].slice(0, 6);
+  const hasTags = localEmotions.length > 0 || localTags.length > 0;
   const structureLabel = localStructure
     ?.replace("_candidate", "")
     .replace("_", " ");
@@ -121,7 +121,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
     saveField("structure_hint", next);
   }
 
-  if (!allTags.length && !structureLabel && !localPotential && !localStyle?.length) {
+  if (!hasTags && !structureLabel && !localPotential && !localStyle?.length) {
     return null;
   }
 

@@ -14,11 +14,6 @@ import type {
   SessionFingerprint,
 } from "@/types/audiotool";
 
-type FragmentWithFeatures = Fragment & {
-  audio_features?: { duration_sec?: number; tempo_bpm?: number };
-  upload?: { duration_sec?: number };
-};
-
 export type CandidatePayload = {
   fragment_id: string;
   duration_seconds: number;
@@ -35,7 +30,7 @@ export type CandidatePayload = {
  */
 export function toCandidates(fragments: Fragment[]): CandidatePayload[] {
   const candidates: CandidatePayload[] = [];
-  for (const fragment of fragments as FragmentWithFeatures[]) {
+  for (const fragment of fragments) {
     if (fragment.type !== "audio" || !fragment.audio_url) continue;
     const duration =
       fragment.audio_features?.duration_sec ?? fragment.upload?.duration_sec;

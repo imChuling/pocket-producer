@@ -5,16 +5,7 @@ import { Loader2, Pencil, Check, History, Trash2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { apiFetch, apiPost } from "@/lib/api";
 import type { Fragment, EditHistoryEntry } from "@/types";
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
-}
+import { timeAgo } from "@/lib/format";
 
 interface TextContentProps {
   fragment: Fragment;

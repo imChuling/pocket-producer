@@ -11,6 +11,7 @@ import { StyleBubbles } from "@/components/style-bubbles";
 import { ThemeBar } from "@/components/theme-bar";
 import { HourlyHeatmap } from "@/components/hourly-heatmap";
 import type { DNAData } from "@/types";
+import { easeOutCubic } from "@/lib/format";
 
 const STRUCTURE_COLORS = ["#a0b5eb", "#d4a06a", "#c4a44e", "#8fa3d0", "#b8c8e8", "#96a8c8"];
 
@@ -618,6 +619,3 @@ export default function DNAPage() {
   );
 }
 
-function easeOutCubic(t: number) {
-  return 1 - Math.pow(1 - t, 3);
-}

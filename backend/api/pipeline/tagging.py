@@ -286,7 +286,7 @@ ONLY output the JSON object. No markdown wrapping, no explanation outside the JS
 # Fallback tags from librosa features
 # ---------------------------------------------------------------------------
 
-def build_fallback_tags(features: dict, text: str | None = None) -> dict:
+def build_fallback_tags(features: dict) -> dict:
     tags = []
     if features.get("bpm"):
         tags.append("beat sketch")

@@ -5,8 +5,11 @@ import { apiFetch } from "@/lib/api";
 import { shouldPoll } from "@/lib/idle";
 import { useAuth } from "./use-auth";
 import type { Fragment } from "@/types";
+import { isAnalysisRunning } from "@/lib/analysis-status";
 
 const POLL_INTERVAL = 10_000;
+// The largest page the fragment list endpoint serves.
+const PAGE_SIZE = 200;
 const EMPTY_FRAGMENTS: Fragment[] = [];
 
 type FragmentPage = { fragments: Fragment[]; next_cursor?: string | null };
@@ -28,7 +31,7 @@ export function useFragments(before: string | null = null) {
     if (!user) return;
     const request = Symbol();
     latestRequest.current = request;
-    const query = new URLSearchParams({ limit: "200" });
+    const query = new URLSearchParams({ limit: String(PAGE_SIZE) });
     if (before) query.set("before", before);
     try {
       const page = await apiFetch<FragmentPage>(`/fragments?${query}`);
@@ -38,7 +41,7 @@ export function useFragments(before: string | null = null) {
         setLoaded((previous) => ({
           scope,
           page: previous?.scope === scope ? previous.page : { fragments: [] },
-          error: "Could not load your sketches.",
+          error: "Could not load your fragments.",
         }));
       }
     }
@@ -57,9 +60,7 @@ export function useFragments(before: string | null = null) {
 
   // Auto-poll while any fragment can still finish processing
   useEffect(() => {
-    const hasProcessing = fragments.some((fragment) => fragment.status === "processing" &&
-      !fragment.analysis_stalled &&
-      fragment.pipeline_step !== "done" && fragment.pipeline_step !== "error");
+    const hasProcessing = fragments.some(isAnalysisRunning);
 
     if (hasProcessing) {
       if (!timerRef.current) {

@@ -7,6 +7,9 @@
 
 import type { NexusDocumentPort, NexusSamplesPort } from "@/types/audiotool";
 
+/** Start of the note on every fragment imported from Audiotool; the card looks for it. */
+export const AUDIOTOOL_PROVENANCE = "Imported from Audiotool";
+
 type EntityLike = {
   id: string;
   entityType: string;
@@ -140,7 +143,7 @@ export async function importProjectAsFragments(
       formData.append("file", wavBlob, `${shortName}.wav`);
       formData.append(
         "text",
-        `Imported from Audiotool project "${options.projectDisplayName}" ` +
+        `${AUDIOTOOL_PROVENANCE} project "${options.projectDisplayName}" ` +
           `(sample ${shortName}).`,
       );
       const response = await postWithRetry("/api/ingest", formData, options);

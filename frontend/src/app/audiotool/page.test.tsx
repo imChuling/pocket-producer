@@ -26,7 +26,7 @@ const sketch = {
   _id: "f", user_id: "musician", type: "audio", title: "Sketch",
   tags: ["brass"], emotions: [], themes: [], audio_url: "/audio/f",
   upload: { duration_sec: 2 }, created_at: "2026-01-01T00:00:00Z",
-} satisfies Fragment & { upload: { duration_sec: number } };
+} satisfies Fragment;
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: env.user, loading: false }) }));
@@ -150,7 +150,7 @@ it("can rank an older library page without combining scores from different pools
     ? { fragments: [older], next_cursor: null }
     : { fragments: [sketch], next_cursor: "older-page" });
   render(<AudiotoolPage />);
-  fireEvent.click(await screen.findByRole("button", { name: /older sketches/i }));
+  fireEvent.click(await screen.findByRole("button", { name: /older fragments/i }));
   fireEvent.click(await suggest());
   expect(await screen.findByText("Older sketch")).toBeInTheDocument();
   expect(env.rank.mock.lastCall?.[0].candidates.map((c: { fragment_id: string }) => c.fragment_id)).toEqual(["older"]);
@@ -199,7 +199,7 @@ it("keeps the chosen ranker and count but clears previous results when paging", 
   await screen.findByText("Sketch");
   fireEvent.change(screen.getByRole("combobox"), { target: { value: "text-only-v1" } });
   fireEvent.click(screen.getByRole("radio", { name: "Explore" }));
-  fireEvent.click(screen.getByRole("button", { name: "Older sketches" }));
+  fireEvent.click(screen.getByRole("button", { name: "Older fragments" }));
   const rankPage = await screen.findByRole("button", { name: "Explore 6" });
   // Adjacent pages deliberately contain the same ID. Ranks belong to one pool.
   expect(screen.queryByText("Sketch")).toBeNull();
@@ -214,7 +214,7 @@ it("does not reparse a reviewed intent after the library page changes", async ()
   await suggest();
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "in E minor" } });
   fireEvent.click(await screen.findByRole("button", { name: "Remove e minor" }, { timeout: 3000 }));
-  fireEvent.click(screen.getByRole("button", { name: "Older sketches" }));
+  fireEvent.click(screen.getByRole("button", { name: "Older fragments" }));
   await suggest();
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 950)); });
   fireEvent.click(await suggest());
@@ -352,7 +352,7 @@ it("stops a playing preview on pagination and drops its pending replacement on u
   fireEvent.click(await suggest());
   fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
   await waitFor(() => expect(env.play).toHaveBeenCalledOnce());
-  fireEvent.click(screen.getByRole("button", { name: "Older sketches" }));
+  fireEvent.click(screen.getByRole("button", { name: "Older fragments" }));
   await suggest();
   expect(env.pause).toHaveBeenCalledOnce();
   expect(revoke).toHaveBeenCalledOnce();

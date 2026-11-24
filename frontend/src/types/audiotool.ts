@@ -112,7 +112,6 @@ export type NexusDocumentPort = {
   stop: () => Promise<void>;
   /** Entity query surface of the real SyncedDocument; optional in fakes. */
   queryEntities?: unknown;
-  dawUrl?: string;
 };
 
 export type NexusSamplesPort = {
@@ -133,7 +132,6 @@ export type NexusClientPort = {
   open: (project: string) => Promise<NexusDocumentPort>;
   listProjects: () => Promise<ProjectSummary[]>;
   samples?: NexusSamplesPort;
-  logout?: () => void;
 };
 
 export type NexusAuthResult =

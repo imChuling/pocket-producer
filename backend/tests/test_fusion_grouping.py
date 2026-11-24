@@ -295,7 +295,7 @@ def test_default_mode_runs_the_agent_path_unchanged(monkeypatch):
     monkeypatch.setattr(fg, "group_by_fusion", fusion_path)
     source = fragment_doc()
     db = {"fragments": Collection([source])}
-    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), None, 0.0))
+    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), 0.0))
     assert seen == ["agent"]
 
 
@@ -318,7 +318,7 @@ def test_fusion_mode_skips_the_agent_path_when_settled(monkeypatch):
     monkeypatch.setattr(fg, "group_by_fusion", fusion_path)
     source = fragment_doc()
     db = {"fragments": Collection([source])}
-    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), None, 0.0))
+    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), 0.0))
     assert seen == ["fusion"]
 
 
@@ -359,6 +359,6 @@ def test_regrouping_takes_the_fragment_out_of_its_old_project(monkeypatch):
 
     projects = Projects()
     db = {"fragments": fragments, "projects": projects}
-    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), None, 0.0))
+    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), 0.0))
     pull = {"$pull": {"fragment_ids": str(source["_id"])}}
     assert projects.updates == [({"_id": ObjectId(project_id), "user_id": "u1"}, pull)]

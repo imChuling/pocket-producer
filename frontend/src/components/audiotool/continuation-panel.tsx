@@ -14,8 +14,6 @@ import type {
   SessionFingerprint,
 } from "@/types/audiotool";
 
-export type PanelFeedback = FeedbackPayload;
-
 type PanelStatus = "idle" | "loading" | "ready" | "error";
 
 type Intensity = "nudge" | "suggest" | "explore";
@@ -70,8 +68,8 @@ type PanelProps = {
   parsedIntent?: ParsedIntent | null;
   onParsedIntentChange?: (parsed: ParsedIntent | null) => void;
   onPreview: (fragment: Fragment) => Promise<void> | void;
-  onInsert: (fragment: Fragment, feedback: PanelFeedback) => Promise<string | void>;
-  onFeedback: (feedback: PanelFeedback) => void;
+  onInsert: (fragment: Fragment, feedback: FeedbackPayload) => Promise<string | void>;
+  onFeedback: (feedback: FeedbackPayload) => void;
 };
 
 export function ContinuationPanel(props: PanelProps) {
@@ -166,7 +164,7 @@ function Suggestions({
   function feedbackFor(
     fragmentId: string,
     event: RecommendationEvent,
-  ): PanelFeedback | null {
+  ): FeedbackPayload | null {
     if (!response) return null;
     const position = response.candidates.findIndex(
       (candidate) => candidate.fragment_id === fragmentId,
@@ -206,7 +204,7 @@ function Suggestions({
     );
   }
   if (playable.length === 0) {
-    return <p className="text-sm text-slate">No playable sketches on this page.</p>;
+    return <p className="text-sm text-slate">No playable fragments on this page.</p>;
   }
 
   return (
@@ -270,7 +268,7 @@ function Suggestions({
             }}
             className="text-sm text-slate underline underline-offset-2 hover:text-gravel disabled:opacity-60"
           >
-            Include skipped sketches
+            Include skipped fragments
           </button>
         )}
         {response &&
@@ -308,7 +306,7 @@ function Suggestions({
       {(allSkipped || (status === "ready" && visibleCandidates.length === 0)) && (
         <p role="status" className="text-sm text-slate">
           {allSkipped
-            ? "You’ve skipped every playable sketch on this page."
+            ? "You’ve skipped every playable fragment on this page."
             : response?.candidates.length
               ? "Ask again for more suggestions."
               : "No suggestions available on this page."}

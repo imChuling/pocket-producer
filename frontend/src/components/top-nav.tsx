@@ -7,6 +7,7 @@ import { useAuth } from "@/hooks/use-auth";
 import { useNotifications } from "@/hooks/use-notifications";
 import { signOut, signInWithGoogle } from "@/lib/firebase";
 import { Mic, Layers, Dna, LogOut, Bell, Sparkles, Check, Cable } from "lucide-react";
+import { timeAgo } from "@/lib/format";
 
 // "/" sends signed-in users to /capture, the first link.
 const navLinks = [
@@ -16,15 +17,8 @@ const navLinks = [
   { href: "/audiotool", icon: Cable, label: "Session" },
 ] as const;
 
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "just now";
-  if (mins < 60) return `${mins}m ago`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h ago`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d ago`;
+function notificationAge(dateStr: string): string {
+  return Date.now() - new Date(dateStr).getTime() < 60000 ? "just now" : `${timeAgo(dateStr)} ago`;
 }
 
 export function TopNav() {
@@ -178,7 +172,7 @@ export function TopNav() {
                                 </p>
                                 <div className="flex items-center gap-2 mt-1">
                                   <span className="text-[10px] text-slate">
-                                    {timeAgo(n.created_at)}
+                                    {notificationAge(n.created_at)}
                                   </span>
                                   <span className="text-[10px] text-slate">
                                     · {Math.round(n.similarity_score * 100)}% match

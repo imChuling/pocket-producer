@@ -13,6 +13,7 @@ import { AudiotoolImporter } from "@/components/audiotool-importer";
 import { FragmentCard } from "@/components/fragment-card";
 import { MatchModeSelector } from "@/components/match-mode-selector";
 import { GuidedTour } from "@/components/guided-tour";
+import { isAnalysisRunning } from "@/lib/analysis-status";
 
 // Capture is the library-building flow: record, type, drop audio, or import
 // from Audiotool. The session flow at /audiotool ranks what is captured here.
@@ -34,9 +35,10 @@ function CaptureDashboard() {
   const [submitting, setSubmitting] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
 
-  const completedCount = fragments.filter((fragment) => fragment.status === "processing" &&
-    (fragment.pipeline_step === "done" || fragment.pipeline_step === "error" ||
-      Boolean(fragment.analysis_stalled))).length;
+  // Finished or stopped on the server, but the stored status still says processing.
+  const settledCount = fragments.filter(
+    (fragment) => fragment.status === "processing" && !isAnalysisRunning(fragment),
+  ).length;
 
   const reconcileStatus = useCallback(async () => {
     try {
@@ -214,12 +216,12 @@ function CaptureDashboard() {
                     {fragments.length}
                   </span>
                 </div>
-                {completedCount > 0 && (
+                {settledCount > 0 && (
                   <button
                     onClick={reconcileStatus}
                     className="text-xs text-gravel hover:text-obsidian transition-colors"
                   >
-                    Refresh analysis status for {completedCount} fragment{completedCount > 1 ? "s" : ""}
+                    Refresh analysis status for {settledCount} fragment{settledCount > 1 ? "s" : ""}
                   </button>
                 )}
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">

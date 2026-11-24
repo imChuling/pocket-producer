@@ -1,3 +1,4 @@
+import asyncio
 import logging
 
 from bson import ObjectId
@@ -11,10 +12,7 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/notifications", tags=["notifications"])
 
 
-@router.get("")
-@limiter.limit("30/minute")
-async def list_notifications(request: Request, user_id: str = Depends(verify_firebase_token)):
-    db = get_db()
+def _list_notifications_sync(db, user_id: str) -> dict:
     notifications = list(
         db["notifications"]
         .find({"user_id": user_id})
@@ -34,6 +32,12 @@ async def list_notifications(request: Request, user_id: str = Depends(verify_fir
     return {"notifications": notifications, "unread_count": unread}
 
 
+@router.get("")
+@limiter.limit("30/minute")
+async def list_notifications(request: Request, user_id: str = Depends(verify_firebase_token)):
+    return await asyncio.to_thread(_list_notifications_sync, get_db(), user_id)
+
+
 @router.post("/{notification_id}/read")
 @limiter.limit("60/minute")
 async def mark_notification_read(
@@ -41,8 +45,8 @@ async def mark_notification_read(
 ):
     db = get_db()
     oid = parse_object_id(notification_id, "notification_id")
-    result = db["notifications"].update_one(
-        {"_id": oid, "user_id": user_id}, {"$set": {"read": True}}
+    result = await asyncio.to_thread(
+        db["notifications"].update_one, {"_id": oid, "user_id": user_id}, {"$set": {"read": True}},
     )
     if result.matched_count == 0:
         raise HTTPException(status_code=404, detail="Notification not found")
@@ -55,7 +59,9 @@ async def mark_all_notifications_read(
     request: Request, user_id: str = Depends(verify_firebase_token)
 ):
     db = get_db()
-    db["notifications"].update_many(
-        {"user_id": user_id, "read": False}, {"$set": {"read": True}}
+    await asyncio.to_thread(
+        db["notifications"].update_many,
+        {"user_id": user_id, "read": False},
+        {"$set": {"read": True}},
     )
     return {"updated": True}

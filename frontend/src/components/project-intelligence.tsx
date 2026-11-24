@@ -6,8 +6,6 @@ import type { Fragment } from "@/types";
 
 interface Props {
   fragments: Fragment[];
-  connectionReasons?: string[];
-  connectionTypes?: string[];
 }
 
 function modeName(key: string): string {

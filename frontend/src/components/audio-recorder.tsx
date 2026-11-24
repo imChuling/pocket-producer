@@ -2,14 +2,10 @@
 
 import { useState, useRef, useCallback, useEffect } from "react";
 import { MAX_AUDIO_FILE_SIZE, MAX_RECORDING_DURATION_SEC } from "@/lib/constants";
+import { formatSize } from "@/lib/format";
 
 const MAX_FILE_SIZE = MAX_AUDIO_FILE_SIZE;
 const MAX_DURATION = MAX_RECORDING_DURATION_SEC;
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
 
 function getSupportedMimeType(): string {
   const types = [

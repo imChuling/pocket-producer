@@ -5,11 +5,7 @@ import { useDropzone } from "react-dropzone";
 import { Upload, Check, Loader2 } from "lucide-react";
 import { MAX_AUDIO_FILE_SIZE } from "@/lib/constants";
 import { validateAudioDuration } from "@/lib/audio-validation";
-
-function formatSize(bytes: number): string {
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
+import { formatSize } from "@/lib/format";
 
 interface FileDropzoneProps {
   onFile: (file: File) => void;

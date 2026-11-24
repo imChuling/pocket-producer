@@ -2,6 +2,7 @@
 
 import logging
 import uuid
+from pathlib import Path
 
 from ranking.baselines import RulesRanker
 from ranking.registry import FALLBACK_MODEL_ID, RankerRegistry
@@ -101,16 +102,11 @@ def default_service() -> RankingService:
 
     registry.register(BeatFitRanker())
 
-    from pathlib import Path as _Path
+    from ranking.grouping import resolve_artifact
 
-    fusion_weights = _Path(
-        os.environ.get(
-            "POCKET_FUSION_WEIGHTS", "artifacts/fusion-deploy/weights.json"
-        )
+    fusion_weights = resolve_artifact(
+        os.environ.get("POCKET_FUSION_WEIGHTS", "artifacts/fusion-deploy/weights.json")
     )
-    if not fusion_weights.is_file() and not fusion_weights.is_absolute():
-        # Fall back to repo-root-relative when running from backend/.
-        fusion_weights = _Path(__file__).resolve().parents[2] / fusion_weights
 
     if fusion_weights.is_file():
         from ranking.fusion_ranker import FusionRanker, load_weights
@@ -130,8 +126,6 @@ def default_service() -> RankingService:
 
     ladder_dir = os.environ.get("POCKET_LADDER_DIR", "")
     if ladder_dir:
-        from pathlib import Path
-
         from ranking.ladder_adapter import LadderRankerAdapter
 
         base = Path(ladder_dir)

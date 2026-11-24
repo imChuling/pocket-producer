@@ -30,7 +30,10 @@ def inspect_upload_sync(file_obj, filename: str | None, content_type: str | None
                     break
                 total += len(chunk)
                 if total > MAX_AUDIO_BYTES:
-                    raise HTTPException(status_code=413, detail="Audio file must be 10 MB or smaller")
+                    raise HTTPException(
+                        status_code=413,
+                        detail=f"Audio file must be {MAX_AUDIO_BYTES // (1024 * 1024)} MB or smaller",
+                    )
                 tmp.write(chunk)
 
         if total == 0:
@@ -44,7 +47,10 @@ def inspect_upload_sync(file_obj, filename: str | None, content_type: str | None
         )
         duration = float(librosa.get_duration(y=y, sr=sr))
         if duration > MAX_AUDIO_DURATION_SEC:
-            raise HTTPException(status_code=413, detail="Audio must be 5 minutes or shorter")
+            raise HTTPException(
+                status_code=413,
+                detail=f"Audio must be {MAX_AUDIO_DURATION_SEC // 60} minutes or shorter",
+            )
 
         return {"size_bytes": total, "duration_sec": round(duration, 2)}
     finally:

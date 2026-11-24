@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { easeOutCubic } from "@/lib/format";
 
 interface HourlyHeatmapProps {
   distribution: Record<string, number>;
@@ -157,6 +158,3 @@ export function HourlyHeatmap({ distribution }: HourlyHeatmapProps) {
   );
 }
 
-function easeOutCubic(t: number) {
-  return 1 - Math.pow(1 - t, 3);
-}

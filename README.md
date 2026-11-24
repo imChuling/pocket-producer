@@ -49,11 +49,11 @@ that original measurement. Audiotool supplies no project key, so the rankers
 can use a key you specify in the intent. Beat Fit needs stored beat frames
 for each candidate.
 
-**Trying a suggestion.** The panel ranks up to 200 sketches from the current
-library page. Choose **Older sketches** to try the same settings on earlier
-recordings. Skip a sketch and the next round draws from the ones you haven't
-skipped for this intent. Each suggestion lists its evidence. Insert places the recording
-at the start of the timeline. If you copy that region to a later bar and then
+**Trying a suggestion.** The panel ranks up to 200 fragments from the current
+library page. Choose **Older fragments** to try the same settings on earlier
+recordings. Skip a fragment and the next round draws from the ones you haven't
+skipped for this intent. Each suggestion lists its evidence. Insert places the
+recording at the start of the timeline. If you copy that region to a later bar and then
 undo the original insertion, your copy keeps its track and sample. Feedback
 records which list you saw and what you tried. The offline training prototype
 uses recorded inserts and undos to distinguish a retained suggestion from one

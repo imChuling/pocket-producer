@@ -14,16 +14,9 @@ import { TextContent } from "./text-content";
 import { TagEditor } from "./tag-editor";
 import { NotesEditor } from "./notes-editor";
 import { CommentsEditor } from "./comments-editor";
-
-function timeAgo(dateStr: string): string {
-  const diff = Date.now() - new Date(dateStr).getTime();
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m`;
-  const hrs = Math.floor(mins / 60);
-  if (hrs < 24) return `${hrs}h`;
-  const days = Math.floor(hrs / 24);
-  return `${days}d`;
-}
+import { isAnalysisRunning } from "@/lib/analysis-status";
+import { AUDIOTOOL_PROVENANCE } from "@/lib/audiotool/import-project";
+import { timeAgo } from "@/lib/format";
 
 interface FragmentCardProps {
   fragment: Fragment;
@@ -44,12 +37,11 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
     onUpdatedRef.current = onUpdated;
   });
 
-  const isProcessing = reanalyzing || (fragment.status === "processing" && !fragment.analysis_stalled &&
-    fragment.pipeline_step !== "done" && fragment.pipeline_step !== "error");
+  const isProcessing = reanalyzing || isAnalysisRunning(fragment);
   const isError = !reanalyzing && (fragment.status === "error" || fragment.status === "timeout" ||
     (fragment.status === "processing" && (fragment.pipeline_step === "error" || Boolean(fragment.analysis_stalled))));
   const isAudio = fragment.type === "audio";
-  const isAudiotool = Boolean(fragment.text && fragment.text.includes("Imported from Audiotool"));
+  const isAudiotool = Boolean(fragment.text && fragment.text.includes(AUDIOTOOL_PROVENANCE));
   const displayTitle = fragment.title || "Audio fragment";
 
   // Reset the pipeline indicator when processing stops, adjusted during
@@ -72,6 +64,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
         const { getIdToken } = await import("@/lib/firebase");
         const token = await getIdToken();
         if (signal.aborted) return;
+        // Straight to the backend, not through /api: the stream outlives the proxy timeout.
         const url = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/fragments/${fragment._id}/status-stream`;
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal });
         if (!res.body) return;
@@ -123,6 +116,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
     try {
       const { getIdToken } = await import("@/lib/firebase");
       const token = await getIdToken();
+      // Straight to the backend, not through /api: the stream outlives the proxy timeout.
       const directUrl = process.env.NEXT_PUBLIC_API_URL || "";
       const res = await fetch(`${directUrl}/api/fragments/${fragment._id}/reanalyze`, {
         method: "POST",

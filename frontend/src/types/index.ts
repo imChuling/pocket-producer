@@ -42,6 +42,8 @@ export interface Fragment {
   user_edited_fields?: string[];
   agent_result?: string;
   edit_history?: EditHistoryEntry[];
+  audio_features?: { duration_sec?: number; tempo_bpm?: number };
+  upload?: { duration_sec?: number };
   created_at: string;
 }
 
