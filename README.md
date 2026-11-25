@@ -19,10 +19,11 @@ suggestion, and lets you preview a fragment, insert it and undo the insert.
   It needs an Audiotool account, and the backend sleeps when idle, so the
   first request after a quiet spell can take a minute or two.
 
-![System overview](docs/system-figure.png)
+![Session-conditioned retrieval in the ISMIR 2026 demo](docs/system-figure.png)
 
-*The figure is from the ISMIR demo and shows the rules and fusion rankers;
-Beat Fit came later.*
+*Session-conditioned retrieval as shown in the ISMIR 2026 demo: the rules and
+fusion rankers. Beat Fit came later and is not drawn. The note "Key = 0
+online" holds unless the typed intent names a key; then the key signal scores.*
 
 ## How it works
 

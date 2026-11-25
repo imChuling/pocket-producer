@@ -461,8 +461,9 @@ async def user_resurrect_scan(
 ):
     """Scan for connections between newest fragment and older fragments/projects.
 
-    Unlike the weekly batch job, this runs per-user on demand and uses a
-    shorter time threshold, so a recent library can show a connection.
+    Unlike the weekly batch job, this runs per-user on demand, has no
+    sleeping-project age cutoff and uses a lower similarity threshold (0.75
+    against 0.85), so a recent library can show a connection.
     """
     db = get_db()
     return await asyncio.to_thread(_resurrect_scan_sync, db, user_id)
