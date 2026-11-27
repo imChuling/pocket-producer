@@ -1,4 +1,4 @@
-# Held-Out Evaluation Protocol v2 — Pack-Only Corpus
+# Held-Out Evaluation Protocol v2: Pack-Only Corpus
 
 Status: **FROZEN at the commit that introduces this file.** The freeze is
 provable by construction: this protocol and the split artifact are
@@ -28,7 +28,7 @@ full re-run:
   `items_laion-clap-music_packonly.jsonl`
 - 1,797 items, 605 pack sources (338 packs have ≥2 items and yield
   queries)
-- Weak labels: pack co-membership only — every positive shares a
+- Weak labels: pack co-membership only: every positive shares a
   Freesound pack with its query
 
 ## Split (frozen)
@@ -54,7 +54,7 @@ full re-run:
    reported.
 3. **Uncertainty.** `bootstrap_heldout.py` computes source-grouped
    bootstrap CIs (10,000 draws, α=0.05). Pooled CI uses **joint source
-   resampling shared across all 5 seeds** — the seeds share one test
+   resampling shared across all 5 seeds**: the seeds share one test
    set, so a single source draw is applied to every seed within each
    bootstrap iteration (the v1 positional averaging of independent
    per-seed draws was invalid and is fixed in the same commit as this

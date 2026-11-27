@@ -1,4 +1,4 @@
-# Behavioural Tests of Compatibility Scorers: Results (protocol v1)
+# Behavioral Tests of Compatibility Scorers: Results (protocol v1)
 
 Protocol: `research/protocol-behavioral-v1.md`, frozen at commit 460f7e9;
 its dated erratum (2026-11-16) is appended at the end. The freeze is a local

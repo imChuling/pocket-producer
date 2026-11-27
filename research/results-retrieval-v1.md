@@ -1,4 +1,4 @@
-# Retrieval on the Behavioural-Test Store: Results (protocol v1)
+# Retrieval on the Behavioral-Test Store: Results (protocol v1)
 
 Protocol: `research/protocol-retrieval-v1.md`, frozen at commit 24d511e.
 Its dated deviations (2026-11-16) correct how the tempo pool is described,
@@ -40,7 +40,7 @@ Paired differences in Recall@1:
 | R1 | `classic_grid` above `fusion5_online` on Recall@1, same role | **Not supported.** +0.044, and the interval reaches zero |
 | R2 | Adding the classical signals raises the deployed fusion's Recall@1 | **Held.** +0.116 [+0.074, +0.162] |
 | R3 | `cocola` above `fusion5_online` | **Held.** +0.079 [+0.024, +0.136] |
-| R4 | `clap_cos_max` ranks the true stem in the worse half, any role | **Held.** Median normalised rank 0.66 [0.64, 0.69] |
+| R4 | `clap_cos_max` ranks the true stem in the worse half, any role | **Held.** Median normalized rank 0.66 [0.64, 0.69] |
 
 ## Other pools
 
@@ -87,13 +87,13 @@ every scorer's easiest role.
 2. **`classic_grid` did not show a clear advantage over fusion** in
    the primary pool (R1). It did in the other two pools (+0.197 and
    +0.248). Added to the fusion it helped in all three. The fusion-plus-
-   classical combinations were defined after the behavioural report and
+   classical combinations were defined after the behavioral report and
    before retrieval scoring (the original protocol table gets that order
    wrong; see its deviations), so they are not a confirmation on unseen
    recordings.
 3. **`onset_pattern` is the strongest single scorer** in every pool (0.52
    to 0.62), about twice `cocola` (0.25 to 0.31). It was added to the
-   combinations after the behavioural report on these same recordings, so
+   combinations after the behavioral report on these same recordings, so
    this is an observation to check on other data rather than a tested claim.
 
 The two-signal `classic_onset` combination has not shown incremental
@@ -116,7 +116,7 @@ its training files were not checked for overlap.
 
 Candidates are scored as they are. A distractor keeps its own tempo and
 starts wherever its window falls in the bar, while the true stem is in time
-with its context, which favours the rhythm scorers and, to a lesser degree,
+with its context, which favors the rhythm scorers and, to a lesser degree,
 `cocola`. Their features are pooled on the query grid, but nothing aligns
 their tempo, phase, key or phrase. Adapting every candidate the same way,
 and testing on independent recordings, are left for future work. These are

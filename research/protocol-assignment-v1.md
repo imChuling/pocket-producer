@@ -1,4 +1,4 @@
-# Assignment on the Behavioural-Test Store, Protocol v1
+# Assignment on the Behavioral-Test Store, Protocol v1
 
 Status: **FROZEN at the commit that introduces this file.** Written
 2026-11-17. No assignment figure has been computed: the MUSDB18-HQ store is
@@ -20,7 +20,7 @@ songs, where similarity cannot?
 Stated because it limits how the results may be read.
 
 - **This is not an independent validation.** It reuses the recordings and
-  the stored features of the behavioural tests (`protocol-behavioral-v1.md`)
+  the stored features of the behavioral tests (`protocol-behavioral-v1.md`)
   and of retrieval (`protocol-retrieval-v1.md`), and both reports were
   known when this was written. On those recordings, retrieval found the
   classical beat signals well above the deployed fusion and MS-CLAP cosine
@@ -37,10 +37,10 @@ Stated because it limits how the results may be read.
 
 ## Data
 
-The MUSDB18-HQ behavioural-test store (594 pairs from 149 tracks), read with
+The MUSDB18-HQ behavioral-test store (594 pairs from 149 tracks), read with
 `run_behavioral.load_store`. Each pair is one track with one stem removed:
 the removed stem is the query "fragment"; the remaining mix, with its own
-beat grid and regions, is that pair's context. No audio is analysed again.
+beat grid and regions, is that pair's context. No audio is analyzed again.
 
 ## Queries and pools
 
@@ -73,7 +73,7 @@ dated deviation 1 for what "eligible" counts).
 
 Every scorer `signals.score_all` returns for a (context, candidate) pair,
 and retrieval's four combinations (`run_retrieval.COMBINATIONS`): sums of
-scorers standardised (mean 0, SD 1) across the query's candidate contexts.
+scorers standardized (mean 0, SD 1) across the query's candidate contexts.
 Nothing is fitted.
 
 Named in the endpoints:
@@ -93,7 +93,7 @@ Named in the endpoints:
 
 Rank of the true context among the pool (best 1; ties share the middle of
 the ranks they span). Recall@1, Recall@5, Recall@10, mean reciprocal rank
-and median normalised rank, with 95% percentile intervals from 2,000
+and median normalized rank, with 95% percentile intervals from 2,000
 bootstrap resamples of whole tracks, seed 20261113, using retrieval's
 functions. Paired differences are bootstrapped the same way on per-query
 differences. Chance Recall@1 is 0.02 in the 50-candidate pools and 0.10 in
@@ -110,24 +110,24 @@ differences:
   `cocola` minus `clap_cos_mean`.
 
 Everything else is secondary: the other pools, the other scorers, the
-breakdown by stem type, and the nearest-neighbour analysis below.
+breakdown by stem type, and the nearest-neighbor analysis below.
 
-## Secondary: stem-to-stem nearest neighbours (descriptive)
+## Secondary: stem-to-stem nearest neighbors (descriptive)
 
-For each stem, its nearest neighbour among all other stems in the store:
+For each stem, its nearest neighbor among all other stems in the store:
 
 - (a) by MS-CLAP cosine between the two stems' own vectors;
 - (b) by `classic_onset` applied stem to stem: the first stem's stored
   features stand as the "context", the second stem's features are pooled on
   the first stem's track grid, and the sum of `chroma_beat_aligned` and
-  `onset_pattern` is standardised across all other stems for that query.
+  `onset_pattern` is standardized across all other stems for that query.
   A stem with no beat grid, or with no pitched or onset content so that
-  every candidate ties, is counted as "no neighbour".
+  every candidate ties, is counted as "no neighbor".
 
-Reported for each: the share of nearest neighbours that are the same stem
+Reported for each: the share of nearest neighbors that are the same stem
 type from another song, another stem type from the same song, and another
 type from another song. Two stems of one song share a grid exactly while
-stems of other songs are pooled on a foreign grid, so (b) favours the same
+stems of other songs are pooled on a foreign grid, so (b) favors the same
 song partly by construction. That is what fit is meant to see, and it is
 also why (b) is descriptive only.
 
@@ -145,10 +145,10 @@ Written before any assignment score was computed.
   `fusion5_online` in `same_role` (interval above 0).
 - **A5** `classic_grid` has higher Recall@1 than `fusion5_online` in
   `same_role` (interval above 0).
-- **A6** Under MS-CLAP cosine, more than half of nearest neighbours are the
+- **A6** Under MS-CLAP cosine, more than half of nearest neighbors are the
   same stem type from another song, and fewer than a quarter are another
   stem type from the same song.
-- **A7** Under `classic_onset`, more nearest neighbours are another stem
+- **A7** Under `classic_onset`, more nearest neighbors are another stem
   type from the same song than the same type from another song.
 - No prediction is made for `cocola`, for the `any_role` and
   `tempo_matched` pools, or for the breakdown by stem type.
@@ -164,7 +164,7 @@ Written before any assignment score was computed.
   and the beat-synchronous fit signals do not apply to them.
 - A "project" here is a three-stem context from one song. Product projects
   are collections of separately recorded fragments, at different tempos and
-  keys, and are not modelled.
+  keys, and are not modeled.
 - These results do not show that musicians would group fragments this way.
 
 ## Runs

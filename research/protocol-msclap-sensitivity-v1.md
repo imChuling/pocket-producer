@@ -7,7 +7,7 @@ Status: **FROZEN at the commit that introduces this file.**
 Sensitivity re-analysis of the pack-only five-signal fusion in the
 production MS-CLAP embedding space. This reuses the frozen 484/121
 held-out split from protocol-heldout-v2 and is explicitly **not**
-confirmatory — the split has been evaluated once before under LAION-CLAP.
+confirmatory: the split has been evaluated once before under LAION-CLAP.
 
 ## Baselines (fixed, always reported together)
 

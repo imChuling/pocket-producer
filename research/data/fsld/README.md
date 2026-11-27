@@ -1,41 +1,31 @@
 # FSLD data directory
 
-Derived files are gitignored; only `role_prompts.json` is tracked. Nothing
-derived from the FSLD audio is distributed with this repository. Everything
-is regenerated from the FSL10K archive plus the scripts in `research/`
-(step-by-step in `research/README.md`, "Regenerating the embeddings from
-FSL10K"); the embedding step picks its analysis window at random, so
-regenerated vectors will not be bit-identical to the paper's.
+This directory holds the local copy of the Freesound Loop Dataset (FSL10K,
+called FSLD in file names) and the files the research scripts derive from
+it. Only `role_prompts.json` is tracked; everything else is git-ignored,
+and nothing derived from the FSLD audio is distributed with this repository.
 
 ## Source
 
-Freesound Loop Dataset (FSL10K): https://zenodo.org/record/3967852
-Per-item licenses are recorded in `manifest.jsonl` (`license_class`:
-cc-by 4,827 / cc0 3,230 / cc-by-nc 1,215 / sampling-plus 221).
+Freesound Loop Dataset (FSL10K), Zenodo record
+[3967852](https://zenodo.org/records/3967852). Per-item licenses are
+recorded in `manifest.jsonl` (`license_class`: cc-by 4,827 / cc0 3,230 /
+cc-by-nc 1,215 / sampling-plus 221).
 
 ## Regenerating the ignored files
 
-```
-# manifest (gitignored, regenerated here)
-python research/build_fsld_manifest.py
-
-# MS-CLAP 2023 embeddings
-python research/embed_fsld_subset.py \
-  --zip research/data/fsld/FSL10K.zip \
-  --out research/data/fsld/items.jsonl
-
-# LAION-CLAP music embeddings
-python research/embed_fsld_subset.py \
-  --zip research/data/fsld/FSL10K.zip \
-  --adapter laion-clap-music \
-  --out research/data/fsld/items_laion-clap-music.jsonl
-```
+[`research/README.md`](../../README.md), "Regenerating the embeddings from
+FSL10K", gives the full chain: manifest, both embeddings, chroma, pack-only
+files and the train side of the split. It also explains why regenerated
+vectors will not be bit-identical to the paper's. The MERT file
+(`items_mert_packonly.jsonl`) is built from Freesound preview MP3s with
+`research/download_all_previews.py` and then
+`research/embed_mert_from_previews.py`.
 
 ## Content hashes of the files behind the paper (sha256)
 
-For the record, and for anyone who receives the original files from the
-author: these are the exact inputs the committed artifacts were computed
-from.
+The committed artifacts were computed from exactly these files, so anyone
+who receives the originals from the author can verify them.
 
 | File | sha256 |
 |---|---|

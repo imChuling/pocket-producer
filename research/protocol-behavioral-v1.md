@@ -1,4 +1,4 @@
-# Behavioural Tests of Compatibility Scorers, Protocol v1
+# Behavioral Tests of Compatibility Scorers, Protocol v1
 
 Status: **FROZEN at the commit that introduces this file.** MUSDB18-HQ was not
 scored before that commit.
@@ -45,7 +45,7 @@ context. Code: `research/compat_tests/datasets.py`, `musdb.py`.
   the other stems separately (the four loudest), as the product sees a
   session.
 - Beat grid: constant tempo, estimated from the context mix
-  (`beatgrid.grid_from_frames`). Candidates are analysed on the context's
+  (`beatgrid.grid_from_frames`). Candidates are analyzed on the context's
   grid, never their own.
 
 ## Scorers
@@ -105,7 +105,7 @@ whole tracks (seed 20261112), tie rate, and the mean score drop in units of
 the scorer's standard deviation over random candidates.
 
 Random candidates: for each pair, 8 targets from other tracks, drawn with
-`numpy.random.default_rng([20261112, pair index])`, analysed on that pair's
+`numpy.random.default_rng([20261112, pair index])`, analyzed on that pair's
 grid.
 
 A cell is read as **passes** when the interval lies above 0.5, **inverted**

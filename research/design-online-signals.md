@@ -5,13 +5,13 @@ sounding beats and selects samples from the opening window.
 
 ## Goal
 
-Bring two signals from the behavioural tests online:
+Bring two signals from the behavioral tests online:
 `chroma_beat_aligned` (harmony in step with the session's beats) and
 `onset_pattern` (rhythm in step with the session's beats). On MUSDB18-HQ
 they pass P1, P3 and P4 (`chroma_beat_aligned` also P2; `onset_pattern`
 also P5), where the deployed fusion passes only P3
 (`research/results-behavioral-v1.md`). The two-signal sum was added after the
-behavioural report. Showing harmony and rhythm together is a design choice,
+behavioral report. Showing harmony and rhythm together is a design choice,
 not a measured improvement: `onset_pattern` alone has higher Recall@1 point
 estimates in all three pools (`research/results-retrieval-v1.md`), no paired
 interval for that difference was computed, and no product test has shown
@@ -23,7 +23,7 @@ Two uses:
 2. `fusion-5sig-v1` logs them next to its own five, so fusion weights that
    include them can later be learned from logged decisions with
    `research/finetune_from_feedback.py --extra-signals
-   chroma_beat_aligned,onset_pattern`, behind the behavioural guardrail
+   chroma_beat_aligned,onset_pattern`, behind the behavioral guardrail
    (`research/compat_tests/guardrail.py`).
 
 ## What is computed
@@ -36,7 +36,7 @@ checks their numerical agreement.
    chroma, onset strength and RMS per frame (`beat_sync.frames`). Silence
    (RMS below -50 dBFS) gives no frames.
 2. Pooling on a beat grid: mean chroma per beat (zero for beats below
-   -50 dBFS), L2-normalised, and peak onset strength in 8 slots per beat,
+   -50 dBFS), L2-normalized, and peak onset strength in 8 slots per beat,
    scaled to [0, 1].
 3. `chroma_beat_aligned` = mean per-beat chroma agreement over beats where
    both sides sound (0 with fewer than 4 such beats); `onset_pattern` =
@@ -54,7 +54,7 @@ sixteen. Their full-grid correlation is +0.30. On the four sounding beats
 it is −1.00. If either part has constant onset strength on those beats,
 Beat Fit reports rhythm as unavailable. The signed value describes
 whether accents coincide. A musician may still prefer alternating accents.
-The frozen retrieval and behavioural results do not evaluate this variant.
+The frozen retrieval and behavioral results do not evaluate this variant.
 
 ## The session grid
 
@@ -80,7 +80,7 @@ tempo the helper returns no grid; malformed API input is rejected.
 - The backend analyses each uploaded sample once and places a copy at each
   of its regions, cut at the region's end. Overlapping regions combine per
   beat: chroma is summed weighted by each region's RMS in that beat and then
-  normalised; onset slots take the strongest region.
+  normalized; onset slots take the strongest region.
 - Region loop and sample-offset settings are ignored: each region plays its
   sample from the start.
 - The response gains `session_beats: {bpm, beat_times, beat_chroma
@@ -105,7 +105,7 @@ tempo the helper returns no grid; malformed API input is rejected.
 ## Rankers and logging
 
 - `beat-fit-v1` (revision `shared-beat-onsets-v4`): sum of the
-  signals standardised over candidates with usable values for each signal.
+  signals standardized over candidates with usable values for each signal.
   With several candidates, a signal needs two measurements to affect their
   order. A rhythm measurement available for just one candidate still appears
   on its card. When only one candidate can be scored, its raw measurements
@@ -142,7 +142,7 @@ tempo the helper returns no grid; malformed API input is rejected.
 | Seven-signal feedback training | Research only; artifact marked nondeployable, distinct identity; online five-signal loader refuses it |
 | Cost controls | Daily LLM quota and scale to zero are deployed |
 
-The behavioural guardrail first checks its inputs: non-empty unique pairs,
+The behavioral guardrail first checks its inputs: non-empty unique pairs,
 perturbations that apply, finite scores, at least two tracks and usable
 P1 to P5 and gain results. An optional manifest pins the exact pairs and
 tracks. The original cache had no manifest of its own, and one made later

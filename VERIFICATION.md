@@ -1,103 +1,109 @@
 # Verification Status
 
-What Pocket Producer's evaluation pipeline verifies, what it does not, and what we know about the gap.
-
-Regression tests cover fail-closed cache integrity, named feedback vectors
-and availability, research-only extended weights, artifact-to-loader scoring,
-beat-fit ties and negative correlation, corrupt-record isolation and bounded
-finite beat inputs. Function-level agreement with the frozen research
-signals (their full-grid definitions) does not validate real DAW rendering with offsets, loops or effects; no
-automated live-DAW test exists, and the production beat-frame backfill has
-not been run.
-
-## Ranking pipeline
-
-### Verified (unit-tested, deterministic)
-
-| Component | What the tests prove | Test file |
-|---|---|---|
-| Registered rankers | Nine rankers are registered in the default deployment (with `POCKET_ENABLE_CLAP=1` and the fusion weights present, as deployed): `rules-v1`, `recency-v1`, `mean-session-v1`, `text-only-v1`, `audio-cosine-v1`, `role-gap-v1`, `harmonic-fit-v1`, `beat-fit-v1` and `fusion-5sig-v1`. Each has its own row below | `test_service.py`, per-ranker files |
-| Rules ranker (rules-v1) | Tempo/key/intent/novelty/tag-overlap/recency/role-gap features score correctly; a candidate filling a missing role outranks one repeating a role already in the session; evidence labels match contributions; limit truncation; empty-candidate edge case; stable tie-breaking by fragment ID; the offline stand-in uses a subset of the live signals | `test_baselines.py`, `test_features.py` |
-| Beat Fit ranker (beat-fit-v1) | An in-step candidate ranks first with beat evidence; rhythm is compared only on beats where both parts sound, and a candidate whose accents oppose the session gets a signed negative correlation, not a match; a rhythm value measured for one candidate is reported without changing the order; candidates without beat data are skipped, and no tempo or no scorable candidate raises; a corrupt candidate does not discard a valid one | `test_beat_fit_ranker.py` |
-| Fusion ranker (fusion-5sig-v1) | Closer audio embedding ranks first; tempo breaks audio tie; key signal is zero when session key is absent (Audiotool never provides key); a key typed in the intent matches a compact fragment key such as `Em`; tag Jaccard uses context_tags; candidates without embeddings are left out and the ranker refuses when none can be scored; evidence is relative to the served set and sorted; the signal vector is exposed for exposure logging; weight arity check at load | `test_fusion_ranker.py` |
-| Grouping score | Pair score takes every fusion term for an identical pair; cosine fills both audio terms; symmetric in the two fragments; a compact key matches its spoken form; unusable vectors raise | `test_grouping_score.py` |
-| Fusion grouping (flag) | Threshold equals the calibrated value; joins the project whose members score highest, by member mean; below threshold stays ungrouped; new project takes every close ungrouped fragment; unscorable vectors counted; ties go to the project. In fusion mode the decision is executed and recorded; generated words cannot change it; a creator note saying "stands alone" wins; a note naming a place, or a fragment without an audio vector, goes to the agent path and is recorded; no note means no model call; the mode defaults to `llm`, which runs the agent path unchanged; weights resolve from the repository root | `test_fusion_grouping.py` |
-| Hybrid grouping and edit context (flags) | Hybrid mode scores the library and states what the fusion rule would choose; the deciding prompt gets the scores, the threshold and what it means, puts emotion and theme first with the score as one supporting link, and is unchanged outside hybrid mode; memory neighbors carry their score or "no score" only in hybrid mode; agreement with the fusion rule is recorded for join, new project and no group. The edit profile is compiled from the user's recorded edits; a user with no edits, or the flag off, gives exactly today's prompts; each purpose sees only its part; typed text cannot close the data block; tagging and next-action prompts receive it. The title, tags and skip-action routes record what changed | `test_hybrid_and_edit_context.py`, `api/test_edit_recording.py` |
-| Audio cosine ranker | Prefers candidate closest to intent; evidence attached; candidates without embeddings are left out, refusal when none remain; empty intent raises; scores bounded and sorted; limit respected with stable ties | `test_audio_cosine.py` |
-| Session encoding (`/session-embed`) | Returns CLAP vector and 12-dim chroma per region (stereo downmixed, deterministic 7 s window for CLAP, 60 s cap for chroma); per-file failure reasons and a partial result on timeout; 503 when CLAP is disabled | `test_ranking_routes.py`, `test_msclap_preprocessing.py` |
-| Decision pairs and fine-tuning | Within one served list, a proposal with a retained logged insertion is paired with an explicitly rejected one; an accept without an insert is not a positive, undo cancels its insertion, preview is not a decision; unverified or mismatched exposures are dropped; warm-started BPR stays anchored to the base weights; deterministic per seed | `test_feedback_pairs.py` |
-| Rate limiting and quota | Buckets are per signed-in user (token hash), not per NAT address; the daily LLM allowance is exact and rejections are not counted | `test_rate_limit_key.py`, `test_daily_quota.py` |
-| Mean session ranker | Ranks by similarity to mean of region embeddings; single-region context works; missing region embeddings raises | `test_more_baselines.py` |
-| Text cosine ranker | Prefers closest candidate in text space; candidates without a text embedding are left out; empty intent raises | `test_more_baselines.py` |
-| Recency ranker | Newest fragment ranks first; evidence uses recency code; ties stable by ID and limit respected | `test_more_baselines.py` |
-| Harmonic fit | Identical chromas score 1; transposed chromas detected; different quality scores lower; zero/both-zero chromas handled; score in valid range; sine wave peaks at correct chroma bin; silence returns zero | `test_harmonic.py` |
-| Role probe | Valid roles returned; aligned embedding classifies correctly; zero embedding yields zero confidence; confidence sums to one; threshold boundary; missing/present/all-filled role gap logic | `test_role_probe.py` |
-| Ranking service | Known healthy adapter resolves without fallback; unknown model falls back to rules; unhealthy adapter falls back; adapter exception falls back; response carries server request ID; direct rules request is not marked fallback; model cards listed | `test_service.py` |
-| Feature functions | Tempo match: exact=1, close=high, far=0, missing=0, bounded, half/double tempo=0. Key match: case-insensitive, relative mode, fifth mode. Intent match, novelty, recency | `test_features.py` |
-
-### Verified (integration-level)
-
-| Component | What the tests prove | Test file |
-|---|---|---|
-| Fragment ingest API | Text ingestion lifecycle; empty/oversized input rejected; prompt injection flagged but accepted; XML tag injection stripped; invalid/nonexistent fragment IDs handled; text truncation at max chars; edit creates history | `test_api_integration.py` |
-| Rescue score | Single-fragment, high/medium/low score projects; no-emotion-tags edge case; near-complete demo scenario; specific sample calculation | `test_rescue_score.py` |
-
-### Verified (offline evaluation harness)
-
-| Component | What the tests prove | Test file |
-|---|---|---|
-| Offline eval | Rules scores a constructed example; audio cosine uses precomputed intent embedding; missing intent is a reported skip (not a silent zero); per-participant grouping; unknown model rejected; non-pairwise labels rejected; mean session skips/scores correctly; every comparison model, baselines and learned, is scorable on one dataset; learned models skip without context; ladder IDs without scorers rejected | `test_offline_eval.py` |
-| Metrics | Pairwise accuracy: counts correct orderings, tie=0.5, empty rejected. Log loss: bounds enforced, uniform probability is log2. nDCG: graded labels required/computed, perfect order is 1. MRR: requires single positive, computes | `test_metrics.py` |
-
-### Verified (representation/embedding layer)
-
-| Component | What the tests prove | Test file |
-|---|---|---|
-| CLAP adapter (MS-CLAP) | Audio embedding is finite, unit-norm, 1024-d; text and audio live in comparable space; style scores run on real model | `test_msclap_adapter.py` |
-| MERT adapter | Import does not load weights; text tower absent; audio embedding is finite, unit-norm, 768-d; different audio gives different embeddings | `test_mert_adapter.py` |
-| Adapter caching | Same audio yields same embedding; different audio yields different embedding; text encoding deterministic; record carries full lineage; NaN output rejected; cache hit skips recompute; different model revision is cache miss | `test_adapters.py` |
-| Representation records | Valid record roundtrips; missing revision/input hash rejected; dims mismatch rejected; NaN/Inf vectors rejected; unknown modality rejected; legacy embedding becomes text representation; fragment without embedding returns none | `test_representations.py` |
-| Enrichment | Owned fragment gets stored vector; legacy text embedding attached; foreign fragment never leaks a vector; missing/invalid IDs stay none; existing embeddings not overwritten | `test_enrichment.py` |
-
-### Verified (training/research)
-
-| Component | What the tests prove | Test file |
-|---|---|---|
-| Weak-pair generation | Positive shares source with context; negatives never from context source; context size 2-4; small sources skipped; deterministic given seed; different seed changes sampling; negative types labeled; no source in both splits; split is deterministic; val fraction respected | `test_weak_pairs.py` |
-| Model training | Linear model learns above chance; context model trains with finite loss; training is deterministic given seed | `test_training.py` |
-| Model ladder | Forward is finite on CPU; region token order invariant; padding does not change output; candidate content changes output; context model under 500k params at full size; ladder capacity strictly increasing; save/load reproduces outputs; checkpoint records param count | `test_model_ladder.py` |
-| Ladder adapter | Scores and orders candidates; missing/non-finite/wrong-dimension regions raise; all-unscorable candidates raise; wrong-dim/non-finite candidates skipped; unscorable request falls back to rules; model card has provenance and no filesystem path | `test_ladder_adapter.py` |
-| Ladder E2E | Each ladder model serves without fallback; unscorable candidates fall back to rules; model cards expose ladder provenance | `test_ladder_e2e.py` |
-| Capacity harness | Reports all three ladder rungs; parameters increase and stay in budget; latencies positive and outputs finite; parameter counts deterministic | `test_capacity_harness.py` |
-
-### Verified (data export/feedback)
-
-| Component | What the tests prove | Test file |
-|---|---|---|
-| Feedback export | Identity and auth fields stripped; participant ID hashed one-way and stably; an empty salt is refused; research fields kept for both feedback events and served lists. The export script asks the database only for allowlisted fields, writes no raw user ID or free text even if the database returned whole documents, and its output feeds the feedback pair builder | `test_feedback_export.py`, `test_export_feedback_script.py` |
-| Zero-shot style scoring | Scores cover fixed vocabulary only; deterministic; scores are cosines in valid range; top styles ordered by score | `test_zero_shot.py` |
-| Retrieval | Returns ranked matches for owner only; deleted fragments hard-filtered; k truncates; empty library returns empty; dimension mismatch raises; scores are descending cosines | `test_retrieval.py` |
-| Intent parsing | Lowercases/dedupes/caps tags; roles restricted to vocabulary; out-of-range BPM dropped; unparseable key dropped; empty result is none; parses structured response; empty text returns none without API call; failure returns none; cache hits skip second call. Apply: no parsed intent = identity; expands text intent with new tokens only; LLM fills blank BPM/key only; live session values always win; original request not mutated | `test_intent.py` |
-
-
-## Not verified
-
-These are known gaps. They are listed here so that reviewers can distinguish between "tested and works" and "believed to work but not proven."
-
-| Gap | Why it matters | Mitigation |
-|---|---|---|
-| End-to-end ranking quality against human preference | Unit tests verify that each signal fires correctly in isolation, but nothing here tests whether the rankings agree with what a musician would choose. | Three kinds of evidence are kept apart: offline experiments on proxy labels (pack co-membership, controlled perturbations, stem retrieval), which are reported with intervals; usage logs (previews, accepts, rejects, inserts, undos), which are recorded but not yet analysed; and preference validation with musicians, which has not been done. No result is described as preference-validated. |
-| Session audio embedding quality in production | Adapter tests prove embeddings are finite, unit-norm, and deterministic, but do not verify that the learned embedding space captures musically meaningful similarity for the genres Pocket Producer users actually record. | The bakeoff harness (`test_bakeoff.py`) tests pack co-membership recall as a proxy for musical coherence. MS-CLAP and MERT are published, peer-reviewed models; we verify our adapter wrapping, not the upstream model. |
-| Key signal (zero unless typed) | Audiotool sessions never expose key metadata, so the fusion ranker's key term contributes only when the typed intent states a key; then it is compared with the stored compact fragment key after both are converted to the two-word form. | `test_key_signal_zero_when_session_key_none` and `test_typed_key_matches_compact_fragment_key`. |
-| Explanation accuracy in a live DAW session | Component tests check that candidates and their evidence are rendered (`continuation-panel.test.tsx`), but whether the explanation shown matches what the musician hears in a real Audiotool session has not been verified end to end. | The evidence schema is stable (`RankEvidence` in `schemas.py`) and typed end to end; evidence labels state measurements, not judgements. |
-| Latency under concurrent load | The ranking API has a 2-second timeout and falls back to the rules ranker, but there is no load test proving the timeout fires correctly under realistic concurrency. | The timeout is a standard `asyncio.wait_for`; the fallback path is tested (`test_service.py`). |
-| Fragment audio validation | Audio files are accepted if `soundfile` can decode them, but there is no test for corrupt, truncated, or adversarial audio input beyond what soundfile itself rejects. | `soundfile.read` failures are caught and return empty embeddings; audio rankers leave out candidates they cannot score, and when none can be scored the request falls back to `rules-v1`. |
+This file lists what the automated tests check, what they do not check, and
+how to run them.
 
 ## How to run the tests
 
+The backend and research suites use the backend's Python environment (see
+the README for setup). The frontend suite needs `pnpm install` first.
+
 ```bash
-cd backend
-python -m pytest tests/ -x -q
+# From the repository root
+(cd backend && python -m pytest -q)   # 533 pass, 2 skipped, about 30 s
+python -m pytest -q research/tests    # 119 pass, about 3 min
+(cd frontend && pnpm run check)       # eslint, tsc, then 114 Vitest tests in 13 files
 ```
 
-Adapter tests that require model weights (`test_msclap_adapter.py`, `test_mert_adapter.py`) are skipped automatically when weights are not present. Ladder E2E tests require `POCKET_LADDER_DIR` to point at trained checkpoints.
+The two skipped backend modules are real-model smoke tests
+(`test_msclap_adapter.py`, `test_mert_adapter.py`). They run when
+`POCKET_RESEARCH_MODELS=1` is set and the model weights are installed.
+The ladder end-to-end tests load the committed checkpoints under
+`artifacts/pocketrank-context-fsld-v1/` and skip only if those are missing.
+
+Unless a path is given, backend test files are in `backend/tests/ranking/`,
+`backend/tests/api/` or `backend/tests/`.
+
+## What is tested
+
+### Rankers
+
+| Component | What the tests check | Test file |
+|---|---|---|
+| Ranker registry and service | A known healthy ranker resolves without fallback; an unknown, unhealthy or failing ranker falls back to `rules-v1` and says so; a direct `rules-v1` request is not marked as a fallback; a missing fusion weights file is logged; the response carries a server request ID; model cards are listed | `test_service.py` |
+| `rules-v1` | Each feature scores correctly; a candidate that fills a missing role outranks one that repeats a role; role gap is not scored when no role is known; evidence matches contributions; limit truncation; empty candidate list; ties sort by fragment ID; the offline stand-in uses a subset of the live signals | `test_baselines.py`, `test_features.py` |
+| Feature functions | Tempo match (exact, close, far, missing, half or double tempo), key match (case, relative and fifth relations), intent match, novelty, recency, including mixed time-zone timestamps | `test_features.py`, `test_recency_timezones.py` |
+| `beat-fit-v1` | An in-step candidate ranks first with beat evidence; rhythm is compared only on beats where both parts sound; opposed accents give a signed negative correlation; a rhythm value measured for one candidate is reported without changing the order; candidates without beat data are skipped; no tempo or no scorable candidate raises; a corrupt candidate does not discard a valid one; corrupt logged beat frames do not break fusion logging | `test_beat_fit_ranker.py` |
+| Beat grid and frame analysis | The grid starts at zero and covers whole beats in 10 s; regions land at their positions and stop at their end; overlapping regions combine; invalid tempos, non-finite values and malformed stored frames are rejected or marked unavailable; frame analysis, pooling and signals match the research implementation numerically | `test_beat_sync.py` |
+| `fusion-5sig-v1` | Closer audio ranks first; tempo breaks an audio tie; the key term is zero when the session has no key; a key typed in the intent matches a compact fragment key such as `Em`; tag Jaccard uses the session's context tags; candidates without embeddings are left out, and the ranker refuses when none can be scored; evidence is relative to the served set; the signal vector is exposed for logging; the loader rejects wrong arity and research-only files | `test_fusion_ranker.py` |
+| Served weights | The backend copy of the fusion weights is identical to `artifacts/fusion-deploy/weights.json` | `test_deployed_weights.py` |
+| `audio-cosine-v1` | Prefers the candidate closest to the intent; candidates without embeddings are left out; refuses when none remain; empty intent raises; scores bounded and sorted; limit and stable ties | `test_audio_cosine.py` |
+| `mean-session-v1`, `text-only-v1`, `recency-v1` | Ranking by similarity to the mean region embedding; missing region embeddings raise; closest text candidate first; newest fragment first; stable ties and limit | `test_more_baselines.py` |
+| `harmonic-fit-v1` | Identical chromas score 1; transposed chromas are detected; a different chord quality scores lower; zero chromas handled; a sine wave peaks in the right chroma bin | `test_harmonic.py` |
+| `role-gap-v1` | Valid roles; an aligned embedding is classified correctly; zero embedding gives zero confidence; confidences sum to one; role gap logic | `test_role_probe.py` |
+| Intent parsing | Tags lowercased, deduplicated and capped; roles limited to the vocabulary; out-of-range BPM and unparseable keys dropped; failures return nothing; cache hits skip a second call. Applying the intent only fills a blank BPM or key, and live session values always win | `test_intent.py` |
+
+### API and grouping
+
+| Component | What the tests check | Test file |
+|---|---|---|
+| Ranking routes | Ranking requires a signed-in user; exposures are logged, including on fallback, with fusion signal vectors; a failing intent step, database read or exposure log does not fail the request; a slow ranker triggers the 2-second timeout fallback; feedback uses the server-side user ID and is marked verified only when a logged exposure exists | `api/test_ranking_routes.py` |
+| Session encoding (`/session-embed`) | Returns an MS-CLAP vector, 12-bin chroma and beat data per region; stereo is downmixed and long clips are cropped to the model window deterministically; per-file failure reasons; a timeout keeps completed files; 503 when CLAP is disabled | `api/test_ranking_routes.py`, `test_msclap_preprocessing.py` |
+| Fragment API | Text ingest lifecycle; empty or oversized input rejected; prompt injection flagged and XML tags stripped; invalid and missing IDs; edits keep history and do not overwrite concurrent edits or newer analysis; account deletion removes ranking logs and quota | `test_api_integration.py` |
+| Audiotool project links | Linking creates or reuses a session project; unlinking and fragment deletion clean up placements; concurrent links and deletions stay consistent; undo removes one placement and retries are idempotent | `api/test_projects_audiotool.py` |
+| Rate limiting and quota | Buckets are per signed-in user (token hash), so two users behind one NAT address are separate; the daily allowance is exact and rejections are not counted | `api/test_rate_limit_key.py`, `api/test_daily_quota.py` |
+| Grouping score | An identical pair takes every fusion term; cosine fills both audio terms; symmetric; a compact key matches its spoken form; unusable vectors raise | `test_grouping_score.py` |
+| Fusion grouping mode | The threshold equals the calibrated value; a fragment joins the project whose members score highest on average; below the threshold it stays ungrouped; the decision is executed and recorded, and generated text cannot change it; a creator note saying "stands alone" wins; a note naming a place, or a fragment without an audio vector, goes to the agent path; the mode defaults to `llm` | `test_fusion_grouping.py` |
+| Hybrid grouping and edit context | In hybrid mode the deciding prompt gets the scores and the threshold, puts emotion and theme first, and is unchanged in other modes; agreement with the fusion rule is recorded. The edit summary is built from the user's own recorded edits; with no edits or the flag off, prompts are exactly as before; typed text cannot close the data block. Title, tag and skip routes record what changed | `test_hybrid_and_edit_context.py`, `api/test_edit_recording.py` |
+| Rescue score | High, medium and low projects; single fragment; no emotion tags; a project with a near-complete demo recording; one worked calculation | `test_rescue_score.py` |
+| Supporting services | Upload and playback MIME types agree; the deploy script exits according to readiness; the MCP client shim passes auth; the resurrect job does not repeat a notification | `test_audio_mime.py`, `test_deploy_readiness.py`, `test_mcp_client_shim.py`, `test_resurrect_job.py` |
+
+### Representations and retrieval
+
+| Component | What the tests check | Test file |
+|---|---|---|
+| Adapter caching | Same audio gives the same embedding; text encoding is deterministic; records carry full lineage; NaN output rejected; a cache hit skips recompute; a new model revision is a cache miss | `test_adapters.py` |
+| Representation records | Round trip; missing revision or input hash rejected; dimension mismatch, NaN or Inf rejected; unknown modality rejected; legacy text embeddings converted | `test_representations.py` |
+| Enrichment | An owned fragment gets its stored vector; another user's fragment never leaks a vector; existing embeddings are not overwritten | `test_enrichment.py` |
+| Retrieval | Matches only the owner's fragments; deleted fragments filtered; `k` truncates; dimension mismatch raises; scores are descending cosines | `test_retrieval.py` |
+| Zero-shot style scoring | Fixed vocabulary only; deterministic; scores in range and ordered | `test_zero_shot.py` |
+| Real-model smoke tests (skipped by default) | MS-CLAP audio embedding is finite, unit-norm and 1024-d; MERT is 768-d, has no text tower, and loads no weights on import | `test_msclap_adapter.py`, `test_mert_adapter.py` |
+
+### Feedback, training and offline evaluation
+
+| Component | What the tests check | Test file |
+|---|---|---|
+| Decision pairs and refitting | Within one served list, a retained logged insertion is paired with an explicit rejection; an accept without an insert is not a positive; undo cancels its insertion; a preview is not a decision; unverified or mismatched exposures are dropped; signals are aligned by name; warm-started BPR stays anchored to the base weights and is deterministic per seed | `test_feedback_pairs.py` |
+| Feedback export | Identity and auth fields stripped; participant ID hashed one-way and stably; an empty salt is refused; the script asks the database only for allowlisted fields and its output feeds the pair builder | `test_feedback_export.py`, `test_export_feedback_script.py` |
+| Offline evaluation and metrics | Only pairwise labels accepted; an unscorable example is a reported skip, never a zero; per-participant grouping; unknown models rejected. Pairwise accuracy (ties count 0.5), log loss, nDCG and MRR | `test_offline_eval.py`, `test_metrics.py` |
+| Weak pairs and representation bakeoff | Positives share the context's pack and negatives never do; negative types labeled; no pack in both splits; deterministic per seed. The bakeoff harness computes pack co-membership recall correctly on constructed data | `test_weak_pairs.py`, `test_bakeoff.py` |
+| Ladder models | Forward pass finite on CPU; token order and padding invariant; under the 500,000-parameter budget; save and load reproduce outputs; the adapter rejects bad inputs and falls back to rules; each checkpoint serves end to end; the capacity harness reports parameters and finite latencies | `test_training.py`, `test_model_ladder.py`, `test_ladder_adapter.py`, `test_ladder_e2e.py`, `test_capacity_harness.py` |
+
+### Research code (`research/tests/`)
+
+| Component | What the tests check |
+|---|---|
+| Behavioral guardrail | Fails closed on missing, partial or invalid stores and weight files; enforces the pinned manifest; accepts the baseline; a refit from logged decisions that goes against the guardrail writes no weights and quarantines existing ones; a five-signal refit loads and scores in the online ranker (`test_compat_guardrail.py`, `test_compat_finetune_guardrail.py`) |
+| Perturbations and beat grid | Pitch, tempo, tape-speed and beat shifts change what they should and nothing else; the beat grid lands on true beats and is deterministic (`test_compat_perturb.py`, `test_compat_beatgrid.py`, `test_compat_progression.py`) |
+| Datasets and studies | The MUSDB18-HQ loader, retrieval and assignment pools, COCOLA wrapper, report rendering, feedback analysis and the uploader-overlap check (`test_compat_musdb.py`, `test_compat_retrieval.py`, `test_compat_assignment.py`, `test_compat_cocola.py`, `test_compat_render.py`, `test_analyze_feedback.py`, `test_uploader_overlap_check.py`) |
+
+### Frontend (`frontend/src/`, Vitest)
+
+| Component | What the tests check |
+|---|---|
+| Insert and undo | The document is modified only after the sample upload is acknowledged; a region is created at the playhead in a real Nexus document; undo removes exactly what the insert created, keeps a musician's later copy, and is idempotent (`lib/audiotool/insert-fragment.test.ts`) |
+| Suggestion panel | Candidates render with evidence; fallback results are labeled; only server-registered models are offered; preview and skip send feedback; skipped fragments can be restored (`components/audiotool/continuation-panel.test.tsx`) |
+| Session reading | The session fingerprint is deterministic and reports a missing tempo as missing; session audio sends tempo and region positions, selects samples on the opening grid before the eight-file cap, and does not cache a partial encode (`lib/audiotool/session-fingerprint.test.ts`, `lib/audiotool/session-audio.test.ts`) |
+| Audiotool page and client | Connection, project import, undo receipts and ranking context stay within the right project (`app/audiotool/page.test.tsx`, `lib/audiotool/client.test.ts`, `lib/audiotool/import-project.test.ts`) |
+
+## What is not tested
+
+| Gap | Why it matters | What exists instead |
+|---|---|---|
+| Ranking quality against what musicians would choose | The tests check that each signal is computed correctly. Nothing tests whether the rankings match a musician's choices. No listening study or human rating was run. | Offline experiments on proxy labels (pack co-membership, controlled perturbations, stem retrieval), reported with intervals in [MODEL_CARD.md](MODEL_CARD.md). Usage logs (previews, inserts, skips, undos) are recorded; an analysis script exists (`research/analyze_feedback.py`), and no analysis of them is reported. |
+| Embedding quality for users' own recordings | Adapter tests check that embeddings are finite, unit-norm and deterministic. Whether they capture musically meaningful similarity for what users record is untested. | The bakeoff harness measures pack co-membership recall on FSLD as a proxy. MS-CLAP and MERT are published models; the tests cover the wrapping code only. |
+| Real DAW playback | Beat signals are checked against the research implementation on the full beat grid. No automated test plays a session in Audiotool, so offsets, loops and effects are not covered. | The insert and undo flow is tested against a real Nexus document in Node. |
+| Beat-frame backfill | Fragments captured before beat frames were stored are skipped by `beat-fit-v1`. The backfill script has not been run on production data. | `backend/scripts/backfill_representations.py` exists. |
+| Explanations in a live session | Component tests check that evidence is rendered. Whether it matches what the musician hears is untested. | Evidence labels state measurements only (`RankEvidence` in `backend/ranking/schemas.py`). |
+| Latency under concurrent load | A single slow ranker is tested to trigger the 2-second fallback, but there is no load test with many concurrent requests. | `test_slow_adapter_triggers_timeout_fallback` in `api/test_ranking_routes.py`. |
+| Corrupt or adversarial audio | Audio is accepted if `soundfile` can decode it; there are no tests with corrupt, truncated or adversarial files beyond what `soundfile` rejects. | Decode failures are reported per file by `/session-embed`; rankers leave out candidates they cannot score, and if none can be scored the request falls back to `rules-v1`. |

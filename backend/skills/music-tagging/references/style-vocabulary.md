@@ -77,7 +77,7 @@ These multi-feature combinations are strong discriminators:
 
 These are heuristics, not rules. Your ears always override the numbers.
 
-## The 35 style tags
+## The 34 style tags
 
 These are intentionally broad genre families, not micro-genres. The goal
 is to enable useful semantic retrieval and compatibility assessment, not

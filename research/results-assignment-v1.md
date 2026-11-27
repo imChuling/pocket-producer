@@ -1,4 +1,4 @@
-# Assignment on the Behavioural-Test Store: Results (protocol v1)
+# Assignment on the Behavioral-Test Store: Results (protocol v1)
 
 Protocol: `research/protocol-assignment-v1.md`, frozen at commit 0f3da8c
 before the script was written and before any score was computed. Script:
@@ -55,8 +55,8 @@ Paired differences in Recall@1:
 | A3 | `classic_onset` above `clap_cos_mean` | **Supported.** +0.399 [+0.346, +0.446] |
 | A4 | `fusion_plus_classic_onset` above `fusion5_online` | **Supported.** +0.397 [+0.345, +0.447] |
 | A5 | `classic_grid` above `fusion5_online` | **Supported.** +0.094 [+0.042, +0.145] |
-| A6 | Under MS-CLAP cosine, more than half of nearest neighbours are the same stem type from another song and fewer than a quarter another type from the same song | **Supported.** 586 of 594 (0.987) and 2 of 594 (0.003) |
-| A7 | Under stem-to-stem `classic_onset`, other-type-same-song neighbours outnumber same-type-other-song | **Supported.** 198 (0.333) against 149 (0.251); the remaining 247 (0.416) are another type from another song |
+| A6 | Under MS-CLAP cosine, more than half of nearest neighbors are the same stem type from another song and fewer than a quarter another type from the same song | **Supported.** 586 of 594 (0.987) and 2 of 594 (0.003) |
+| A7 | Under stem-to-stem `classic_onset`, other-type-same-song neighbors outnumber same-type-other-song | **Supported.** 198 (0.333) against 149 (0.251); the remaining 247 (0.416) are another type from another song |
 
 Six of seven predictions held. A7 has no interval and is descriptive.
 
@@ -104,14 +104,14 @@ Five of the six scorers are weakest on vocals; `clap_cos_mean` is weakest on bas
   context. For ranking, this is further support for scoring candidates by
   beat-aligned chroma and onset pattern on the session's grid, as
   `beat-fit-v1` does, on the same recordings rather than new ones.
-- MS-CLAP nearest neighbours are almost entirely the same instrument from a
+- MS-CLAP nearest neighbors are almost entirely the same instrument from a
   different song (586 of 594): the embedding places stems mainly by
   instrument type, not by the song or context they come from.
 - The limits stated in the protocol apply: the true context is one good
   assignment among possibly several; the stems are studio multitrack with a
   steady beat cut from the same time window as their context; separately
   recorded fragments at different tempos and keys, and hummed or free-tempo
-  ideas, are not modelled; nothing here shows which parts a musician would
+  ideas, are not modeled; nothing here shows which parts a musician would
   choose.
 - No multiple-comparison correction was applied across the seven
   predictions.

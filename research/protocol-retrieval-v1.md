@@ -1,27 +1,27 @@
-# Retrieval on the Behavioural-Test Store, Protocol v1
+# Retrieval on the Behavioral-Test Store, Protocol v1
 
 Status: **FROZEN at the commit that introduces this file.** No retrieval
 figure had been computed on MUSDB18-HQ before that commit.
 
 ## Purpose
 
-The behavioural tests (`protocol-behavioral-v1.md`) show which scorers can
+The behavioral tests (`protocol-behavioral-v1.md`) show which scorers can
 tell a stem that fits from a damaged copy of it. They do not show how well
 the classical signals do *together*, or how any scorer ranks the true stem
 among real alternatives. This protocol measures that, on the features the
-behavioural tests already stored. No audio is analysed again.
+behavioral tests already stored. No audio is analyzed again.
 
 ## What was already known
 
 Stated because it limits how the results may be read.
 
-- The behavioural report on these same recordings
+- The behavioral report on these same recordings
   (`results-behavioral-v1.md`) was known when this was written.
 - The combination `classic_grid` was written into the draft of this
   protocol before that report existed. `classic_onset`, the two
   `fusion_plus_classic` combinations as defined here, and the tempo-matched
   pool were added after it. Anything involving `onset_pattern` is therefore
-  **post hoc** with respect to these recordings and is labelled so below.
+  **post hoc** with respect to these recordings and is labeled so below.
 - The MUSDB18-HQ store was read once before the freeze to count, per query,
   the tracks with a similar estimated tempo. Only tempo estimates were
   read; no scorer was run.
@@ -30,7 +30,7 @@ Stated because it limits how the results may be read.
 
 Code: `research/compat_tests/run_retrieval.py`.
 
-A query is the context of a behavioural-test pair (594 on MUSDB18-HQ). Its
+A query is the context of a behavioral-test pair (594 on MUSDB18-HQ). Its
 true target is ranked among targets from other tracks. Every candidate,
 the true one included, has its beat-synchronous features pooled on the
 query's grid from its stored frames.
@@ -49,15 +49,15 @@ second over the window.
 
 ## Scorers
 
-All scorers of the behavioural protocol, and four combinations: sums of
-scorers standardised (mean 0, SD 1) within the query's own pool. Nothing is
+All scorers of the behavioral protocol, and four combinations: sums of
+scorers standardized (mean 0, SD 1) within the query's own pool. Nothing is
 fitted and no weight is tuned.
 
 | Name | Sum of | Status |
 |---|---|---|
-| `classic_grid` | `chroma_beat_aligned`, `rhythm_on_grid` | fixed before the behavioural report |
+| `classic_grid` | `chroma_beat_aligned`, `rhythm_on_grid` | fixed before the behavioral report |
 | `classic_onset` | `chroma_beat_aligned`, `onset_pattern` | post hoc |
-| `fusion_plus_classic_grid` | `fusion5_online`, `chroma_beat_aligned`, `rhythm_on_grid` | fixed before the behavioural report |
+| `fusion_plus_classic_grid` | `fusion5_online`, `chroma_beat_aligned`, `rhythm_on_grid` | fixed before the behavioral report |
 | `fusion_plus_classic_onset` | `fusion5_online`, `chroma_beat_aligned`, `onset_pattern` | post hoc |
 
 ## Metrics
@@ -97,7 +97,7 @@ breakdown by stem type.
   fusion5_online` above 0).
 - **R3** `cocola` has higher Recall@1 than `fusion5_online` in the
   `same_role` pool.
-- **R4** In the `any_role` pool the median normalised rank of
+- **R4** In the `any_role` pool the median normalized rank of
   `clap_cos_max` is above 0.5: the true stem ranks in the worse half.
 - No prediction is made for the classical combinations against `cocola`, or
   for the tempo-matched pool. On the development set `classic_grid` was
@@ -144,20 +144,20 @@ interpretation; no v1 query pool, scoring rule or result JSON is replaced.
    documented in `artifacts/compat-retrieval-musdb18/tempo-pools.json`.
 2. **Chronology.** The original scorer table contradicts “What was already
    known”: `fusion_plus_classic_grid`, like the other fusion-plus-classic
-   combination, was defined after the behavioural report and before the
+   combination, was defined after the behavioral report and before the
    retrieval result. `classic_grid`'s earlier draft is an author account,
    not independently established by the first visible retrieval commit.
-   The local Git sequence is behavioural freeze `460f7e9`, behavioural
+   The local Git sequence is behavioral freeze `460f7e9`, behavioral
    result `9af9906`, retrieval freeze `24d511e`, retrieval result `8c369c0`.
    This supports a local protocol-before-result record, not an external
    timestamp proving no prior computations. Retrieval hypotheses designed
-   with behavioural knowledge of these recordings are not independent
+   with behavioral knowledge of these recordings are not independent
    confirmation on unseen data, even when fixed before retrieval scoring.
 3. **Checkpoint training data.** The actual `COCOLA_HP_v1` is listed as
    trained on MoisesDB, Slakh2100 and CocoChorales in the
    [official checkpoint table](https://github.com/gladia-research-group/cocola#pretrained-models).
    The prior MUSDB18-HQ assertion is unsupported for this checkpoint. See
-   the behavioural protocol's dated erratum for the checkpoint hash and
+   the behavioral protocol's dated erratum for the checkpoint hash and
    MIXED loader provenance. No independent reconstruction rules out overlap.
 4. **Task boundary.** This is **as-is layering retrieval**: the true stem
    shares its context's song and time window, while other-song distractors
