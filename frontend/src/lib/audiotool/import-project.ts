@@ -27,7 +27,7 @@ export type ProjectImportResult = {
 };
 
 // Matches the session-audio extraction cap and stays under the backend's
-// 12/minute ingest rate limit.
+// 60/minute ingest rate limit.
 const MAX_IMPORT_SAMPLES = 8;
 
 export function listImportableSampleNames(
