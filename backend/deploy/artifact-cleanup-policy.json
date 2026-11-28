@@ -1,8 +1,8 @@
 [
   {
-    "name": "keep-last-3-per-service",
+    "name": "keep-last-2-per-service",
     "action": {"type": "Keep"},
-    "mostRecentVersions": {"keepCount": 3}
+    "mostRecentVersions": {"keepCount": 2}
   },
   {
     "name": "delete-older-than-1d",
