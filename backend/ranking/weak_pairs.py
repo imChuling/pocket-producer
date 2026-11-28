@@ -1,15 +1,19 @@
 """Layer-A weak supervision: leave-one-out pairs from same-source items.
 
 Following Neural Loop Combiner / SampleMatch: items that lived in the same
-composition (project, track, pack) are weak positives for each other; typed
-negatives come from other sources. These labels are for PRETRAINING only:
-they must never be used as human test ground truth, and splits are grouped
-by source so the model cannot memorize source identity across the boundary.
+composition (project, track, pack) are weak positives for each other, and
+typed negatives come from other sources.
 
-Negative types:
-  easy            tempo/key clearly incompatible with the context
-  hard_tempo_key  compatible tempo AND key, but from another composition
-  hard_similar    highest embedding similarity from another composition
+Constraints:
+- These labels are for PRETRAINING only. They must never be used as human
+  test ground truth.
+- Splits are grouped by source, so the model cannot memorize source identity
+  across the boundary.
+
+Negative types, all from another composition:
+- easy: tempo or key clearly incompatible with the context.
+- hard_tempo_key: compatible tempo AND key.
+- hard_similar: highest embedding similarity to the positive.
 """
 
 import hashlib
@@ -108,8 +112,9 @@ def _pick_negatives(
 
     remaining = [row for row in pool_rows if items[int(row)]["item_id"] not in used_ids]
     if remaining:
-        # Row-wise dot products, not one matrix product: the same BLAS path as
-        # the original per-item loop, so argmax ties resolve identically.
+        # Row-wise dot products, not one matrix product: this keeps the BLAS
+        # path of the original per-item loop, so argmax ties resolve the same
+        # way and the generated pairs do not change.
         positive_vector = index.embeddings[positive_row]
         similarities = [float(index.embeddings[row] @ positive_vector) for row in remaining]
         item = items[int(remaining[int(np.argmax(similarities))])]

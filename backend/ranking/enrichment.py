@@ -1,8 +1,8 @@
-"""Attach stored audio representations to rank candidates.
+"""Attach stored representations (audio, chroma, beat frames, text) to rank candidates.
 
-Candidate vectors are never taken from the request; the server looks them up
-scoped to the authenticated owner, so a request can never rank against another
-user's representations.
+- The lookup is scoped to the authenticated owner, so it never returns
+  another user's representations.
+- A value already set on a candidate is kept, not overwritten.
 """
 
 from bson import ObjectId

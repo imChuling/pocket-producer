@@ -1,17 +1,19 @@
-"""Fusion score between two fragments, for deciding project membership.
+"""Fusion score between two fragments, used to decide project membership.
 
-The deployed fusion-5sig-v1 weights were trained to rank a loop from the
-same pack above loops from other packs. Grouping asks the same question of
-two fragments, so it reuses those weights on the pair:
+Reuses the deployed fusion-5sig-v1 weights on one pair. They were trained to
+rank a same-pack loop above loops from other packs, which is the question
+grouping asks of two fragments:
 
-  score = w . [cos, cos, tempo, key, tag_jaccard]
+    score = w . [cos, cos, tempo, key, tag_jaccard]
 
-With one fragment on each side the mean and max cosine terms are the same
-cosine. tempo_match is asymmetric, so it is averaged over both directions;
-the key is compared in exact mode after serving_key; tags are compared as
-lower-cased sets. research/run_grouping_threshold.py calibrates a threshold
-for this score on the frozen pack split and checks its own vectorised
-scores against this function.
+- Mean and max cosine are the same value for a single pair.
+- tempo_match is asymmetric, so it is averaged over both directions.
+- Keys are compared in exact mode after serving_key.
+- Tags are compared as lower-cased sets.
+
+The threshold is calibrated on the frozen pack split by
+research/run_grouping_threshold.py, which also checks its vectorized scores
+against this function.
 """
 
 from collections.abc import Sequence
@@ -56,23 +58,23 @@ def pair_fusion_score(weights: Sequence[float], *args, **kwargs) -> float:
     return float(np.dot(np.asarray(weights, dtype=np.float64), signals))
 
 
-# Chosen on the 484 train packs of the frozen pack split as the smallest
-# score at which same-pack precision reaches 0.50
-# (research/protocol-grouping-threshold-v1.md; value in
-# artifacts/grouping-threshold/grouping_threshold.json). It comes from pack
-# co-membership, not from anyone's own grouping choices.
+# Smallest score at which same-pack precision reaches 0.50 on the 484 train
+# packs of the frozen pack split.
+# - Protocol: research/protocol-grouping-threshold-v1.md
+# - Value: artifacts/grouping-threshold/grouping_threshold.json
+# - Learned from pack co-membership, not from anyone's own grouping choices.
 GROUPING_THRESHOLD = 15.3138
 
-# Fragments scored against the new one: the most recent ones with an audio
-# vector. A personal library rarely reaches this; the cap bounds the read.
+# Cap on fragments scored against the new one: the most recent ones with an
+# audio vector. Bounds the read; a personal library rarely reaches it.
 MAX_CANDIDATES = 500
 
 
 def resolve_artifact(path: str | Path) -> Path:
     """Locate an artifact file.
 
-    Tried as given (relative to the working directory, which is backend/ in
-    the container), then relative to the repository root.
+    Tries the path as given (the working directory is backend/ in the
+    container), then relative to the repository root.
     """
     candidate = Path(path)
     if not candidate.is_file() and not candidate.is_absolute():
@@ -129,16 +131,18 @@ def decide_grouping(
     weights: Sequence[float],
     threshold: float = GROUPING_THRESHOLD,
 ) -> GroupingDecision:
-    """Deterministic grouping from the fusion score.
+    """Deterministic grouping decision from the fusion score.
 
-    A project's score is the mean pair score between the new fragment and
-    the project's members that have audio vectors (average linkage: one
-    close member is not enough to pull a fragment into a project whose
-    other members sound different). An ungrouped fragment's score is its
-    pair score. The highest-scoring project or fragment wins if it reaches
-    the threshold: a project means join_project; an ungrouped fragment
-    means new_project with every ungrouped fragment at or above the
-    threshold. Otherwise no_group. Ties go to the existing project.
+    - A project's score is the mean pair score over its members that have
+      audio vectors. This is average linkage: one close member cannot pull a
+      fragment into a project whose other members sound different.
+    - An ungrouped fragment's score is its pair score.
+    - The highest score wins if it reaches the threshold. Ties go to the
+      existing project.
+    - A winning project gives join_project.
+    - A winning ungrouped fragment gives new_project with every ungrouped
+      fragment at or above the threshold.
+    - Otherwise no_group.
     """
     by_project: dict[str, list[float]] = {}
     loose: list[tuple[float, str]] = []

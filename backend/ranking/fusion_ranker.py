@@ -2,20 +2,20 @@
 
 Mirrors the offline research model (research/run_fusion.py
 candidate_signals): audio cosine to session regions (mean- and
-max-pooled), tempo match, key compatibility, and tag Jaccard, combined
+max-pooled), tempo match, key compatibility and tag Jaccard, combined
 with weights trained offline on pack co-membership weak labels.
 
-Deployment deltas from the offline model, stated openly:
+Differences from the offline model:
 - Audiotool documents carry no key signature, so the session key is set
-  only when the typed intent states one; otherwise the key term is zero.
-  Compact fragment keys ("Em") are compared in the two-word form
-  ("e minor") via serving_key;
-- context tags come from session.context_tags (recently used
-  fragments), not pack siblings.
+  only when the typed intent states one. Otherwise the key term is zero.
+- Compact fragment keys ("Em") are compared in the two-word form
+  ("e minor") via serving_key.
+- Context tags come from session.context_tags (recently used fragments),
+  not pack siblings.
 
-Requires session region audio embeddings; without them this ranker
-refuses (and the service falls back) instead of scoring on partial
-signals the weights were not trained for.
+Requires session region audio embeddings. Without them the ranker refuses
+and the service falls back: the weights were not trained for partial
+signals.
 """
 
 import json
@@ -37,9 +37,11 @@ from ranking.schemas import (
 )
 
 SIGNAL_NAMES = ["audio_cos_mean", "audio_cos_max", "tempo", "key", "tag_jaccard"]
-# Logged after the five scored signals so decisions can later train weights
-# for them (research/finetune_from_feedback.py --extra-signals). They do not
-# enter the score; 0.0 when the session or the fragment has no beat data.
+# The two beat signals are logged after the five scored ones so decisions can
+# later train weights for them (research/finetune_from_feedback.py
+# --extra-signals).
+# - They do not enter the score.
+# - They are 0.0 when the session or the fragment has no beat data.
 LOGGED_SIGNAL_NAMES = [*SIGNAL_NAMES, "chroma_beat_aligned", "onset_pattern"]
 
 _EVIDENCE = [
@@ -61,10 +63,13 @@ def _group(contributions: np.ndarray) -> np.ndarray:
 
 
 def load_weights(path: str | pathlib.Path) -> dict:
-    """Load finite online weights, validating declared canonical signal order.
+    """Load and validate a weights artifact for the online five-signal fusion.
 
-    Legacy unnamed five-weight artifacts use SIGNAL_NAMES in its fixed order.
-    Extended and explicitly research-only artifacts are refused.
+    - Requires exactly five finite weights.
+    - A declared "signals" list must equal SIGNAL_NAMES, in order. Legacy
+      artifacts without one are read in SIGNAL_NAMES order.
+    - Raises ValueError for extended artifacts (more than five weights) and
+      for artifacts marked research-only or not deployable.
     """
     data = json.loads(pathlib.Path(path).read_text())
     if data.get("research_only") or data.get("deployable") is False:
@@ -124,9 +129,9 @@ class FusionRanker:
 
         ctx_tags = {t.lower() for t in request.session.context_tags}
 
-        # Candidates without an audio embedding cannot be scored by this
-        # ranker; they are left out rather than served as evidence-free
-        # proposals at the bottom of the list.
+        # Candidates without an audio embedding cannot be scored and are left
+        # out. Serving them at the bottom of the list would be a proposal
+        # with no evidence.
         scored: list[tuple[FragmentCandidate, np.ndarray, np.ndarray]] = []
         for cand in request.candidates:
             if not cand.audio_embedding:
@@ -149,11 +154,11 @@ class FusionRanker:
                 "candidates (no audio embeddings)"
             )
 
-        # Evidence is relative to the other scorable candidates in this
-        # request: a chip appears only where this candidate beats the mean,
-        # so the cosine baseline level shared by every candidate is not
-        # presented as a reason. With a single candidate there is no set to
-        # compare against, so its own positive contributions are shown.
+        # Evidence is relative to the scorable candidates in this request.
+        # - A chip appears only where the candidate beats the mean, so the
+        #   cosine level every candidate shares is not shown as a reason.
+        # - A single candidate has nothing to compare against, so its own
+        #   positive contributions are shown.
         grouped = np.stack([_group(c) for _, _, c in scored])
         baseline = grouped.mean(axis=0) if len(scored) > 1 else np.zeros(grouped.shape[1])
 
@@ -195,9 +200,10 @@ class FusionRanker:
                 *(round(v, 6) for v in (measured.values if measured else (0.0, 0.0))),
             ]
             candidate.signal_available = [
-                # The base five retain their deployed definitions, including
-                # structural zero for absent key/tags/tempo. Beat signals
-                # are optional measurements and require an explicit mask.
+                # The five scored signals are always marked available: an
+                # absent key, tag set or tempo is a structural zero in their
+                # deployed definitions. Beat signals are optional
+                # measurements, so they carry a real mask.
                 *([True] * len(SIGNAL_NAMES)),
                 *(measured.available if measured else (False, False)),
             ]

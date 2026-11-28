@@ -1,10 +1,10 @@
 """Online MS-CLAP encoding for newly uploaded audio fragments.
 
-Keeps the fragment library rank-ready: /api/ranking/rank reads
-representations.audio_semantic.vector via attach_audio_embeddings, so a
-fragment without this record can only be ranked through its text embedding.
-Mirrors scripts/backfill_representations.py; the backfill script
-remains the recovery path for fragments uploaded while CLAP was disabled.
+- Keeps the fragment library rank-ready: /api/ranking/rank reads
+  representations.audio_semantic.vector via attach_audio_embeddings, and the
+  audio rankers leave out a fragment without it.
+- Mirrors scripts/backfill_representations.py, which remains the recovery
+  path for fragments uploaded while CLAP was disabled.
 """
 
 import asyncio
@@ -32,8 +32,8 @@ def chroma_record(waveform, sample_rate: int, input_sha256: str) -> dict:
 def beat_frames_record(waveform, sample_rate: int) -> dict:
     """Frame analysis of the fragment's first 10 s for beat-fit-v1.
 
-    The opening is used, not the busiest part, because fragments are
-    inserted at the start of the timeline and heard from their first beat.
+    Uses the opening, not the busiest part: fragments are inserted at the
+    start of the timeline and heard from their first beat.
     """
     from ranking import beat_sync
 
@@ -92,7 +92,7 @@ def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
     if audio_current and chroma_current and beats_current:
         return "skipped"
     if audio_current:
-        # Only cheap, model-free records are missing: do not re-run CLAP.
+        # Only the cheap, model-free records are stale: do not re-run CLAP.
         updates = {}
         if not chroma_current:
             updates["representations.chroma"] = chroma_record(waveform, sample_rate, input_hash)
@@ -119,9 +119,11 @@ def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
 async def encode_audio_representation(
     db, user_id: str, fragment_id: str, gcs_uri: str
 ) -> str:
-    """Encode one fragment's audio into its stored representations
-    (audio_semantic, chroma and beat_frames).
+    """Encode one fragment's audio into its stored representations.
 
-    Returns "encoded", "skipped" (already current), or "missing".
+    Writes audio_semantic, chroma and beat_frames as needed. Returns:
+    - "encoded": at least one record was written.
+    - "skipped": all three were already current.
+    - "missing": the user has no such fragment.
     """
     return await asyncio.to_thread(_encode_sync, db, user_id, fragment_id, gcs_uri)

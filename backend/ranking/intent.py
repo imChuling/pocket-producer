@@ -1,15 +1,15 @@
 """LLM intent layer: parse vague creative intent into ranker-native fields.
 
-Two halves, deliberately separated:
+Two halves, kept separate:
 
 - parse_intent(): one Gemini call that turns free text ("darker, more
-  cinematic, but not too heavy") into ParsedIntent. Called only from the
-  dedicated /api/ranking/intent endpoint, never from the rank path, so
-  ranking latency is untouched.
+  cinematic, but not too heavy") into ParsedIntent. Called only from
+  /api/ranking/intent, never from the rank path, so it adds no ranking
+  latency.
 - apply_parsed_intent(): a pure function that enriches a RankRequest with a
   ParsedIntent the client echoed back. Live session values always win; the
   LLM only fills blanks and widens the intent token set. Every ranker that
-  reads text_intent (rules, text-cosine, audio-cosine) benefits without any
+  reads text_intent (rules, text-cosine, audio-cosine) benefits with no
   weight change.
 """
 
@@ -94,7 +94,10 @@ def _normalize(raw: dict) -> ParsedIntent | None:
 
 
 def parse_intent(text: str) -> ParsedIntent | None:
-    """One structured Gemini call; None on any failure (caller degrades)."""
+    """Parse intent text with one structured Gemini call, cached by lower-cased text.
+
+    Returns None on any failure; the caller degrades.
+    """
     text = " ".join(text.strip().split())
     if not text:
         return None
@@ -133,11 +136,11 @@ def parse_intent(text: str) -> ParsedIntent | None:
 def apply_parsed_intent(request: RankRequest) -> RankRequest:
     """Enrich a RankRequest with its session's parsed_intent. Pure, no I/O.
 
-    - text_intent gains the parsed tags/roles as extra tokens, so
-      intent_match, novelty, and both cosine rankers see the expanded
-      vocabulary instead of only the literal words typed.
-    - bpm/key are filled ONLY when the live session did not provide them:
-      the DAW's truth always outranks the LLM's guess.
+    - text_intent gains the parsed tags and roles as extra tokens, so
+      intent_match, novelty and both cosine rankers see the expanded
+      vocabulary and not only the words typed.
+    - bpm and key are filled ONLY when the live session did not provide
+      them: the DAW's value always outranks the LLM's guess.
     """
     session = request.session
     parsed = session.parsed_intent

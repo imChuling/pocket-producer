@@ -1,9 +1,13 @@
 """Label-compatible metrics.
 
 Each metric declares the label semantics it needs and refuses anything else:
-pairwise choices yield accuracy/log loss; nDCG needs graded relevance; MRR
-needs a single known positive. Small formative samples report raw counts:
-population-level significance is out of scope here.
+
+- Pairwise choices give accuracy and log loss.
+- nDCG needs graded relevance.
+- MRR needs a single known positive.
+
+Small formative samples report raw counts. Population-level significance is
+out of scope here.
 """
 
 import math
@@ -14,7 +18,10 @@ class MetricEligibilityError(ValueError):
 
 
 def pairwise_accuracy(outcomes: list[dict]) -> float:
-    """outcomes: [{"preferred_score": float, "rejected_score": float}, ...]"""
+    """Share of pairs where the preferred item scores higher; a tie counts 0.5.
+
+    outcomes: [{"preferred_score": float, "rejected_score": float}, ...]
+    """
     if not outcomes:
         raise MetricEligibilityError("pairwise accuracy needs at least one pair")
     total = 0.0
@@ -51,8 +58,13 @@ def _dcg(grades: list[int], k: int) -> float:
 
 
 def ndcg_at_k(rankings: list[dict], k: int) -> float:
-    """rankings: [{"type": "graded", "grades_in_rank_order": [...],
-    "all_grades": [...]}, ...]: refuses non-graded labels."""
+    """Mean nDCG@k over graded rankings; refuses non-graded labels.
+
+    rankings: [{"type": "graded", "grades_in_rank_order": [...],
+    "all_grades": [...]}, ...]
+
+    Rankings whose ideal DCG is 0 are left out of the mean.
+    """
     if not rankings:
         raise MetricEligibilityError("nDCG needs at least one ranking")
     values = []
@@ -72,7 +84,10 @@ def ndcg_at_k(rankings: list[dict], k: int) -> float:
 
 
 def mrr(queries: list[dict]) -> float:
-    """queries: [{"type": "single_positive", "positive_rank": int>=1}, ...]"""
+    """Mean reciprocal rank; refuses labels that are not single-positive.
+
+    queries: [{"type": "single_positive", "positive_rank": int>=1}, ...]
+    """
     if not queries:
         raise MetricEligibilityError("MRR needs at least one query")
     reciprocal_ranks = []

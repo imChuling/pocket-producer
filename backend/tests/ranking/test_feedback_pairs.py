@@ -81,7 +81,7 @@ def test_events_without_a_logged_exposure_are_dropped():
 
 def test_finetune_moves_toward_decisions_but_stays_anchored():
     # Decisions contradict w0 on the tempo signal: musicians keep rejecting
-    # the tempo-matched fragment in favour of the timbral match.
+    # the tempo-matched fragment in favor of the timbral match.
     w0 = np.array([1.0, 1.0, 4.0, 0.0, 1.0])
     pos = [0.9, 0.9, 0.0, 0.0, 0.0]
     neg = [0.4, 0.4, 1.0, 0.0, 0.0]

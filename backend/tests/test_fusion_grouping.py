@@ -1,8 +1,12 @@
 """Grouping decided by the fusion score (POCKET_GROUPING_MODE=fusion).
 
-Covers the decision rule, the creator-note override, the no-vector
-fallback, that the generated words cannot change a decision, and that the
-default mode leaves the agent path as it was.
+Covers:
+
+- The decision rule.
+- The creator-note override.
+- The no-vector fallback.
+- The generated words cannot change a decision.
+- The default mode leaves the agent path as it was.
 """
 
 import asyncio

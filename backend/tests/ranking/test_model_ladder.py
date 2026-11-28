@@ -1,8 +1,11 @@
 """Capacity ladder: L0 linear, L1 DeepSets, L2 PocketRank-Context.
 
-Shared invariants: region tokens are a set (order must not matter), padding
-must not change outputs, all outputs finite on CPU, and L2 stays under the
-500K trainable-parameter budget.
+Shared invariants:
+
+- Region tokens are a set: order must not matter.
+- Padding must not change outputs.
+- All outputs are finite on CPU.
+- L2 stays under the 500K trainable-parameter budget.
 """
 
 import numpy as np

@@ -20,8 +20,8 @@ class RankingService:
         try:
             response = adapter.rank(request)
         except Exception:
-            # Any adapter failure degrades to the deterministic rules ranker;
-            # the fallback is audited via fallback_used and this log line.
+            # Any adapter failure falls back to the deterministic rules
+            # ranker. fallback_used and this log line record it.
             logger.warning(
                 "ranker %s failed; falling back to rules", adapter.model_id,
                 exc_info=True,
@@ -69,8 +69,8 @@ def default_service() -> RankingService:
     registry.register(MeanSessionRanker())
 
     def encode_intent_text(text: str) -> list[float]:
-        # Same frozen Voyage model that produced the stored text vectors;
-        # any API failure degrades to rules via the service fallback.
+        # Same frozen Voyage model that produced the stored text vectors. An
+        # API failure falls back to rules through the service.
         from tools.embedding import embed_query
 
         return embed_query(text)
@@ -84,7 +84,7 @@ def default_service() -> RankingService:
         from ranking.audio_cosine import AudioCosineRanker
         from ranking.role_gap_ranker import RoleGapRanker
 
-        # The same intent text is re-ranked on every "Suggest" click; caching
+        # The same intent text is re-ranked on every "Suggest" click. Caching
         # keeps those requests off the shared inference lock, which a
         # concurrent session-embed call may hold for several seconds.
         @lru_cache(maxsize=256)

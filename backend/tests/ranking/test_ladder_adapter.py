@@ -1,7 +1,7 @@
 """Tests for the online capacity-ladder adapter.
 
 The critical property: the adapter never returns an empty success. When it
-cannot score anything it raises InsufficientContextError so the service
+cannot score anything it raises InsufficientContextError, so the service
 falls back to rules-v1, which can still rank by structured features.
 """
 
@@ -115,7 +115,7 @@ class TestRanking:
             ladder.rank(request([candidate("f1", [0.3] * DIM)], regions=[[0.1] * 3]))
 
     def test_all_candidates_unscorable_raises_not_empty_success(self, ladder):
-        # The original bug: this returned fallback_used=false, candidates=[].
+        # Regression: this once returned fallback_used=false, candidates=[].
         with pytest.raises(InsufficientContextError):
             ladder.rank(request([candidate("f1", None)], regions=REGIONS))
 

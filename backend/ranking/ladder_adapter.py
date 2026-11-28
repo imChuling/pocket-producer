@@ -1,11 +1,13 @@
 """Online adapter for the capacity-ladder models (linear, deepsets, context).
 
 Bridges the torch nn.Module forward interface (region_tokens, mask,
-candidate, structured) to the RankerAdapter protocol (RankRequest →
-RankResponse).  Models that cannot score a candidate (missing audio
-embedding) skip it; skips are honest, never zero-filled.  If nothing at
-all is scorable, the adapter raises InsufficientContextError so the
-service falls back to rules instead of returning an empty success.
+candidate, structured) to the RankerAdapter protocol (RankRequest ->
+RankResponse).
+
+- A candidate whose audio embedding is missing, the wrong size or
+  non-finite is skipped, never zero-filled.
+- If no candidate is scorable the adapter raises InsufficientContextError,
+  so the service falls back to rules and never returns an empty success.
 """
 
 import hashlib
@@ -58,7 +60,8 @@ class LadderRankerAdapter:
         self._model.eval()
         self._config = config
         self.model_id = model_id
-        # Research provenance only: never the server filesystem path.
+        # The model card carries research provenance (hashes, label layer),
+        # never the server filesystem path.
         weights = (directory / "model.safetensors").read_bytes()
         metrics_path = directory.parent / "metrics.json"
         metrics = (
@@ -120,8 +123,9 @@ class LadderRankerAdapter:
             scorable.append((candidate, vector))
 
         if not scorable:
-            # An empty success would silently hide the rules ranker, which
-            # can still order these candidates by structured features.
+            # Raise so the service falls back: the rules ranker can still
+            # order these candidates by structured features, and an empty
+            # success would hide that.
             raise InsufficientContextError(
                 f"{self.model_id} cannot score any of the "
                 f"{len(request.candidates)} candidates (no usable audio embeddings)"

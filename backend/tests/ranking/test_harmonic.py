@@ -213,8 +213,8 @@ class TestHarmonicFitRanker:
             ],
             model_id="harmonic-fit-v1",
         )
-        # No candidate can be scored: refuse so the service falls back to
-        # rules instead of serving an evidence-free zero-score proposal.
+        # No candidate can be scored: the ranker refuses so the service falls
+        # back to rules and does not serve a zero-score proposal without evidence.
         with pytest.raises(InsufficientContextError):
             ranker.rank(request)
 

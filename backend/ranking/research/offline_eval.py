@@ -1,9 +1,10 @@
 """Offline pairwise evaluation over a fixed labeled dataset.
 
-Every example carries its own precomputed embeddings, so evaluation never
-calls a network. A model that cannot honestly score an example (missing
-intent embedding, missing candidate vector, no session context) SKIPS it and
-the skip is reported; silent zeros would fake ties.
+- Every example carries its own precomputed embeddings, so evaluation never
+  calls a network.
+- A model that cannot score an example (missing intent embedding, missing
+  candidate vector, no session context) SKIPS it, and the skip is reported.
+  Silent zeros would fake ties.
 """
 
 from collections import defaultdict
@@ -20,7 +21,7 @@ from ranking.text_cosine import TextCosineRanker
 
 
 class SkipExampleError(Exception):
-    """This model cannot honestly score this example."""
+    """The model lacks the inputs it needs to score this example."""
 
 
 def _request(example: dict) -> RankRequest:
@@ -107,9 +108,9 @@ def ladder_scorers(
 ) -> dict[str, Callable[[dict], dict[str, float]]]:
     """Checkpoint-backed scorers for the learned models.
 
-    Examples where any candidate lacks an audio embedding are skipped rather
-    than partially scored: a pairwise label with one unscored side would
-    silently compare a model score against the 0.0 default.
+    An example is skipped when any candidate lacks an audio embedding. Scored
+    partially, a pairwise label with one unscored side would silently compare
+    a model score against the 0.0 default.
     """
 
     def make(adapter) -> Callable[[dict], dict[str, float]]:

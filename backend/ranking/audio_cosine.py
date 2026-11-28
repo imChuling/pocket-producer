@@ -1,9 +1,9 @@
 """audio-cosine-v1: rank candidates by CLAP cross-modal cosine.
 
-The context vector comes from the user's stated text intent encoded with the
-same frozen audio-text model that produced the candidate audio vectors, so
-"gloomy pad" can match a dark pad even when no tag words overlap. Candidates
-without an audio representation are left out rather than served unscored.
+- The query is the user's text intent, encoded with the same frozen
+  audio-text model that produced the candidate audio vectors. "gloomy pad" can
+  match a dark pad even when no tag words overlap.
+- Candidates without an audio representation are left out of the response.
 """
 
 from collections.abc import Callable

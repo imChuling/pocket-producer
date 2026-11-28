@@ -1,9 +1,10 @@
 """Zero-shot style evidence over a fixed, versioned vocabulary.
 
-Style tags come from cosine similarity between the fragment's audio embedding
-and text-prompt embeddings of a closed vocabulary, deterministic and fully
-reproducible, unlike free-form LLM tagging. The vocabulary is part of the
-experiment configuration: changing it is a versioned change.
+- Style tags come from cosine similarity between the fragment's audio
+  embedding and text-prompt embeddings of a closed vocabulary. This is
+  deterministic and reproducible, unlike free-form LLM tagging.
+- The vocabulary is part of the experiment configuration: changing it is a
+  versioned change.
 """
 
 import weakref
@@ -33,10 +34,10 @@ STYLE_VOCABULARY: tuple[str, ...] = (
 
 STYLE_PROMPT_TEMPLATE = "a {style} music recording"
 
-# Prompt embeddings depend only on the (frozen) text tower, so they are
-# encoded once per adapter instead of on every ingest.
-# Keyed on the adapter object itself: an id()-keyed dict would hand a new
-# adapter the prompts of a dead one whose address was reused.
+# Prompt embeddings depend only on the frozen text tower, so they are encoded
+# once per adapter, not on every ingest.
+# The cache is keyed on the adapter object: an id()-keyed dict would hand a
+# new adapter the prompts of a dead one whose address was reused.
 _prompt_cache: weakref.WeakKeyDictionary = weakref.WeakKeyDictionary()
 
 

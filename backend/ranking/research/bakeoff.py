@@ -9,8 +9,11 @@ import numpy as np
 
 
 def same_source_recall_at_k(items: list[dict], k: int = 10) -> dict:
-    """P1: for each item whose source has >=2 items, does a same-source item
-    appear in its top-k nearest neighbours (self excluded)?"""
+    """P1: share of queries with a same-source item among their top-k neighbors.
+
+    - Only items whose source has at least 2 items are queries.
+    - The query itself is excluded from its neighbors.
+    """
     by_source: dict[str, int] = {}
     for item in items:
         by_source[item["source_id"]] = by_source.get(item["source_id"], 0) + 1
@@ -44,9 +47,11 @@ def zero_shot_label_accuracy(
     vocabulary: list[str],
     prompt_embeddings: np.ndarray,
 ) -> dict:
-    """P2: predict argmax vocabulary label from prompt cosines; a hit means
-    the prediction appears in the item's human labels. Items without labels
-    are excluded (never counted as misses)."""
+    """P2: accuracy of the argmax vocabulary label from prompt cosines.
+
+    - A hit means the prediction appears in the item's human labels.
+    - Items without labels are excluded, never counted as misses.
+    """
     keep = [index for index, labels in enumerate(item_labels) if labels]
     if not keep:
         return {"accuracy": None, "evaluated": 0}

@@ -1,7 +1,7 @@
 """Deterministic, explainable rules baseline (rules-v1).
 
-Every score component simultaneously produces its evidence entry; natural
-language is never generated first and rationalized afterwards.
+Each score component produces its own evidence entry, so the explanation is
+the score breakdown and is never written after the fact.
 """
 
 import uuid
@@ -16,9 +16,9 @@ from ranking.schemas import (
     SessionFingerprint,
 )
 
-# Filling a role the session lacks outweighs repeating one it has: a full
-# tag duplicate (tag_overlap 1.0) scores below a new role (track_gap +
-# novelty), while partial tag overlap still rewards coherence.
+# Filling a missing role outweighs repeating a present one: a full tag
+# duplicate (tag_overlap 1.0) scores below a new role (track_gap + novelty).
+# Partial tag overlap still rewards coherence.
 WEIGHTS = {
     "tempo_match": 0.25,
     "key_match": 0.20,
@@ -29,10 +29,11 @@ WEIGHTS = {
     "recency": 0.05,
 }
 
-# Offline stand-in for rules-v1 on FSLD pairs, where only these three of its
-# signals are computable. The ratios are frozen by
-# protocol-heldout-correction-v1; the published held-out rules numbers
-# depend on them, so they are not tied to the live WEIGHTS above.
+# Offline stand-in for rules-v1 on FSLD pairs, where only these three signals
+# can be computed.
+# - Ratios are frozen by protocol-heldout-correction-v1.
+# - The published held-out rules numbers depend on them, so they do not
+#   follow the live WEIGHTS above.
 OFFLINE_STANDIN_WEIGHTS = {
     "tempo_match": 0.30,
     "key_match": 0.20,
@@ -94,10 +95,10 @@ class RulesRanker:
             "key_match": features.key_match(
                 features.serving_key(session.key), features.serving_key(candidate.key)
             ),
-            # With no role observed, a role cannot be called missing: the
-            # host reports track kinds, and the context tags cover only the
-            # fragments added from this page, so an open project may already
-            # hold drums nobody tagged. Unknown scores nothing.
+            # Scores 0 when no role is observed, because nothing can then be
+            # called missing: the host reports track kinds, and context tags
+            # cover only fragments added from this page, so an open project
+            # may already hold drums nobody tagged.
             "track_gap": features.track_gap(
                 session.active_track_types, candidate.tags, session.context_tags
             )

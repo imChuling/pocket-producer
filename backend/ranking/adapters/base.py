@@ -1,8 +1,8 @@
 """Adapter protocol for frozen audio representation models.
 
 Adapters wrap external models (MS-CLAP, LAION-CLAP, MusicFM, ...) behind one
-interface so the bake-off, the cache and the ranking pipeline never depend on
-a specific vendor. Adapters are frozen: they only encode, never train.
+interface, so the bake-off, the cache and the ranking pipeline do not depend
+on a vendor. Adapters are frozen: they encode and never train.
 """
 
 import hashlib
@@ -68,8 +68,11 @@ def encode_with_lineage(
 
 
 class EmbeddingCache:
-    """Cache keyed by (model_id, revision, input hash); a new model revision
-    is always a miss, so upgrades can never silently reuse stale vectors."""
+    """In-memory cache keyed by (model_id, revision, input hash).
+
+    A new model revision is always a miss, so an upgrade cannot reuse stale
+    vectors.
+    """
 
     def __init__(self):
         self._store: dict[tuple[str, str, str], RepresentationRecord] = {}

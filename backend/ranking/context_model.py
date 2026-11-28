@@ -1,12 +1,13 @@
 """PocketRank-Context: L2 of the capacity ladder.
 
-A small attention model over session region tokens with a low-rank
-candidate-context interaction and a structured-feature branch, kept under a
-hard 500K trainable-parameter budget. It is a challenger, not a default: it
-ships only if it beats the simpler ladder rungs on held-out data.
+A small attention model over session region tokens, with a low-rank
+candidate-context interaction and a structured-feature branch.
 
-Region tokens are a set: no positional encodings; temporal information
-lives inside the token features themselves.
+- Hard budget of 500K trainable parameters.
+- A challenger, not a default: it ships only if it beats the simpler ladder
+  rungs on held-out data.
+- Region tokens are a set, so there are no positional encodings. Temporal
+  information lives in the token features.
 """
 
 import json
@@ -48,8 +49,8 @@ class PocketRankContext(nn.Module):
     def __init__(self, config: LadderConfig):
         super().__init__()
         self.config = config
-        # A shared projection keeps region and candidate representations in
-        # one metric space and keeps a 1024-d backbone under the 500K budget.
+        # One projection for regions and candidates: both land in the same
+        # metric space, and a 1024-d backbone stays under the 500K budget.
         self.input_projection = nn.Linear(config.input_dim, config.d_model)
         layer = nn.TransformerEncoderLayer(
             d_model=config.d_model,
@@ -68,7 +69,8 @@ class PocketRankContext(nn.Module):
             nn.GELU(),
             nn.Linear(32, 1),
         )
-        # Deterministic by default; training scripts opt back into .train().
+        # Eval mode by default so inference is deterministic. Training
+        # scripts call .train().
         self.eval()
 
     def forward(

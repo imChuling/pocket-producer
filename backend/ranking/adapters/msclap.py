@@ -1,9 +1,13 @@
 """MS-CLAP 2023 adapter (frozen).
 
-First deployment candidate from the bake-off shortlist: MIT-licensed repo,
-native audio+text towers, small enough for CPU inference. Weights are
-downloaded once on first use; loading is lazy so importing this module never
-triggers a download.
+First deployment candidate from the bake-off shortlist:
+
+- MIT-licensed repository.
+- Native audio and text towers.
+- Small enough for CPU inference.
+
+Weights download once on first use. Loading is lazy, so importing this module
+never triggers a download.
 """
 
 import hashlib
@@ -16,17 +20,17 @@ from ranking.adapters.base import RepresentationModelCard
 
 _MSCLAP_VERSION = "2023"
 # msclap's 2023 config embeds a 7 s window and picks it at random from longer
-# clips; cropping to the head first keeps the embedding deterministic.
+# clips. Cropping to the first 7 s keeps the embedding deterministic.
 MAX_SECONDS = 7
 
 
 def _weights_revision(model) -> str:
-    """Pin the revision to the checkpoint file hash when it is discoverable."""
+    """Checkpoint file sha256 as the revision, or the package version if no file is found."""
     for attribute in ("model_fp", "weights_path", "ckpt_path"):
         path = getattr(model, attribute, None)
         if path and Path(str(path)).exists():
-            # Chunked: read_bytes() would hold the whole 658 MB checkpoint
-            # next to the loaded model during warmup.
+            # Hash in chunks: read_bytes() would hold the whole 658 MB
+            # checkpoint in memory next to the loaded model during warmup.
             digest = hashlib.sha256()
             with open(str(path), "rb") as handle:
                 for chunk in iter(lambda: handle.read(1 << 20), b""):
@@ -38,8 +42,8 @@ def _weights_revision(model) -> str:
 def to_mono(waveform: np.ndarray) -> np.ndarray:
     """Downmix multichannel audio to mono.
 
-    Accepts (frames, channels) as soundfile returns it, or (channels, frames);
-    the channel axis is the shorter one.
+    Accepts (frames, channels), as soundfile returns it, or (channels, frames).
+    The shorter axis is taken as the channel axis.
     """
     audio = np.asarray(waveform, dtype=np.float32)
     if audio.ndim == 2:
@@ -48,7 +52,7 @@ def to_mono(waveform: np.ndarray) -> np.ndarray:
 
 
 def prepare_waveform(waveform: np.ndarray, sample_rate: int) -> np.ndarray:
-    """Mono audio cropped to the model window."""
+    """Mono audio cropped to the first MAX_SECONDS."""
     mono = to_mono(waveform)
     return np.ascontiguousarray(mono[: int(MAX_SECONDS * sample_rate)])
 

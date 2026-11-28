@@ -1,7 +1,7 @@
 """recency() must accept naive and aware timestamps in any combination.
 
-Regression for 2026-11-10: Mongo hands back naive UTC datetimes while new
-fragments are written with datetime.now(UTC); mixing them raised TypeError in
+Regression for 2026-11-10: Mongo returns naive UTC datetimes while new
+fragments are written with datetime.now(UTC). Mixing them raised TypeError in
 the memory agent's neighbor signals.
 """
 

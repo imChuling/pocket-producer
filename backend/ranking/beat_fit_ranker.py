@@ -1,13 +1,18 @@
 """beat-fit-v1: rank candidates by harmony and rhythm in step with the session.
 
 Score = beat-synchronous chroma agreement plus shared-beat onset correlation,
-each standardised over the candidates in the request. No weights are fitted.
-Combining harmony and rhythm is a product design choice; the retrieval
-study did not establish a gain over onset_pattern alone. It was added after
-the behavioural report on the same recordings and needs independent validation.
+each standardized over the candidates in the request. No weights are fitted.
 
-Needs the session's beat data (project tempo plus region positions, built by
-/api/ranking/session-embed) and each candidate's stored frames.
+Caveats:
+- Combining harmony and rhythm is a product design choice. The retrieval
+  study did not establish a gain over onset_pattern alone.
+- It was added after the behavioral report on the same recordings and needs
+  independent validation.
+
+Inputs:
+- The session's beat data: project tempo plus region positions, built by
+  /api/ranking/session-embed.
+- Each candidate's stored frames.
 """
 
 import uuid
@@ -54,8 +59,8 @@ class BeatFitRanker:
             )
         beats_dict = beats.model_dump()
 
-        # Signal support is independent of its value and of the other
-        # candidates. A mapped correlation > 0 is not evidence of alignment.
+        # A signal is available or not regardless of its value and of the
+        # other candidates. A mapped correlation > 0 is not evidence of alignment.
         scorable = []
         for candidate in request.candidates:
             measured = beat_sync.candidate_measurements(
@@ -71,7 +76,9 @@ class BeatFitRanker:
 
         raw = np.asarray([m.values for _, m in scorable], dtype=np.float64)
         available = np.asarray([m.available for _, m in scorable], dtype=bool)
-        # A measurement unique to one candidate can be shown but cannot compare two clips.
+        # A signal that only one of several candidates has contributes 0: it is
+        # shown as evidence but cannot compare two clips. A lone candidate
+        # keeps its raw values.
         parts = np.zeros_like(raw)
         for index in range(raw.shape[1]):
             usable = available[:, index]

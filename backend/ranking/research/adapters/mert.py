@@ -1,12 +1,15 @@
 """MERT-v1-95M adapter (frozen).
 
 Third representation for the sensitivity extension
-(research/protocol-mert-sensitivity-v1.md): audio-only self-supervised
-transformer, no text tower. Pooling is fixed by the protocol: unweighted
-mean over all transformer hidden layers, then mean over time. Weights are
-downloaded once on first use; loading is lazy so importing this module
-never triggers a download. The HF repo requires trust_remote_code; the
-revision is pinned after load via the resolved commit hash.
+(research/protocol-mert-sensitivity-v1.md): an audio-only self-supervised
+transformer with no text tower.
+
+- Pooling is fixed by the protocol: unweighted mean over all transformer
+  hidden layers, then mean over time.
+- Weights download once on first use. Loading is lazy, so importing this
+  module never triggers a download.
+- The HF repo requires trust_remote_code. The revision is pinned after load
+  to the resolved commit hash.
 """
 
 import numpy as np

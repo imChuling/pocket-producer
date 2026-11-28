@@ -1,11 +1,11 @@
 """Zero-shot instrument-role classification over CLAP embeddings.
 
-Uses the same vocabulary and prompt template as the backbone bake-off P2
-probe. Classification is deterministic given fixed prompt embeddings:
-no model inference at query time, only pre-computed vector dot products.
-
-The probe runs entirely on pre-stored CLAP audio embeddings; it never
-touches raw audio at serving time.
+- Uses the same vocabulary and prompt template as the backbone bake-off P2
+  probe.
+- Deterministic given fixed prompt embeddings: no model inference at query
+  time, only dot products with pre-computed vectors.
+- Runs on stored CLAP audio embeddings and never touches raw audio at serving
+  time.
 """
 
 import numpy as np
@@ -52,7 +52,7 @@ class RoleProbe:
         region_embeddings: list[list[float]],
         threshold: float = CONFIDENCE_THRESHOLD,
     ) -> dict[str, float]:
-        """Classify each session region and return present roles with max confidence."""
+        """Roles classified at or above `threshold`, each with its highest confidence."""
         present: dict[str, float] = {}
         for emb in region_embeddings:
             role, conf = self.classify(emb)
@@ -73,7 +73,7 @@ class RoleProbe:
 
 
 def build_probe_from_adapter(adapter) -> RoleProbe:
-    """Create a RoleProbe by encoding role prompts through a CLAP adapter."""
+    """Build a RoleProbe by encoding the role prompts with a CLAP adapter."""
     prompts = [ROLE_PROMPT_TEMPLATE.format(role=r) for r in ROLE_VOCAB]
     embeddings = adapter.encode_text(prompts)
     return RoleProbe(np.asarray(embeddings))

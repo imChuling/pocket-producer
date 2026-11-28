@@ -271,7 +271,6 @@ class TestFragmentLifecycle:
         assert "fragment_id" in body
 
     def test_full_lifecycle(self, client):
-        # Ingest
         resp = client.post(
             "/api/ingest",
             data={"text": "A melody about hope and longing"},
@@ -280,7 +279,6 @@ class TestFragmentLifecycle:
         assert resp.status_code == 202
         frag_id = resp.json()["fragment_id"]
 
-        # List
         resp = client.get("/api/fragments", headers={"Authorization": "Bearer fake"})
         assert resp.status_code == 200
         fragments = resp.json()["fragments"]
@@ -288,12 +286,10 @@ class TestFragmentLifecycle:
         assert fragments[0]["text"] == "A melody about hope and longing"
         assert fragments[0]["status"] == "processing"
 
-        # Get single
         resp = client.get(f"/api/fragments/{frag_id}", headers={"Authorization": "Bearer fake"})
         assert resp.status_code == 200
         assert resp.json()["type"] == "text"
 
-        # Update title
         resp = client.post(
             f"/api/fragments/{frag_id}/title",
             data={"title": "Hope & Longing"},
@@ -302,7 +298,6 @@ class TestFragmentLifecycle:
         assert resp.status_code == 200
         assert resp.json()["updated"] is True
 
-        # Update tags
         resp = client.post(
             f"/api/fragments/{frag_id}/tags",
             json={"emotions": ["longing", "hope"], "potential": "high"},
@@ -312,7 +307,6 @@ class TestFragmentLifecycle:
         assert "emotions" in resp.json().get("user_edited_fields", [])
         assert "potential" in resp.json().get("user_edited_fields", [])
 
-        # Delete
         resp = client.post(
             f"/api/fragments/{frag_id}/delete",
             headers={"Authorization": "Bearer fake"},
@@ -320,7 +314,6 @@ class TestFragmentLifecycle:
         assert resp.status_code == 200
         assert resp.json()["deleted"] is True
 
-        # Verify gone
         resp = client.get("/api/fragments", headers={"Authorization": "Bearer fake"})
         assert len(resp.json()["fragments"]) == 0
 
@@ -537,7 +530,6 @@ class TestCrossRoute:
         assert fragment["pipeline_step"] == "Queued behind other uploads..."
 
     def test_edit_text_creates_history(self, client):
-        # Create a fragment
         resp = client.post(
             "/api/ingest",
             data={"text": "original lyrics here"},
@@ -545,14 +537,14 @@ class TestCrossRoute:
         )
         frag_id = resp.json()["fragment_id"]
 
-        # Manually set status to ready (since background processing is mocked out)
+        # Background processing is mocked out, so set the status to ready by hand.
         from bson import ObjectId
         _stub_db["fragments"].update_one(
             {"_id": ObjectId(frag_id)},
             {"$set": {"status": "ready"}},
         )
 
-        # Edit text: patch the background task so it doesn't fail on missing Gemini
+        # Patch the background re-analysis so it does not fail without Gemini.
         with patch("api.routes.fragments._reanalyze_fragment_text", new=AsyncMock()):
             resp = client.post(
                 f"/api/fragments/{frag_id}/edit-text",

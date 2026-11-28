@@ -6,10 +6,12 @@ import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).parent.parent))
 
-# Modules whose import needs torch (or safetensors). torch is a research-only
-# dependency, absent from requirements.txt and the deployment image, so tests
-# that reach these modules skip when it is missing instead of breaking
-# collection. Set POCKET_TEST_NO_TORCH=1 to see what CI sees locally.
+# Modules whose import needs torch or safetensors.
+# - torch is a research-only dependency, absent from requirements.txt and the
+#   deployment image.
+# - Test files that import these modules are skipped when torch is missing,
+#   so collection does not break.
+# - Set POCKET_TEST_NO_TORCH=1 to see locally what CI sees.
 _TORCH_BACKED = {
     "torch",
     "safetensors",

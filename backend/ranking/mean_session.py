@@ -1,8 +1,8 @@
 """mean-session-v1: cosine against the mean embedding of active regions.
 
 Context vectors arrive via session.region_audio_embeddings, populated only
-when the session's sample audio is legitimately accessible. Without them
-this ranker refuses (and the service falls back) instead of guessing.
+when the session's sample audio is legitimately accessible. Without them the
+ranker refuses and the service falls back; it never guesses.
 """
 
 import numpy as np

@@ -1,5 +1,8 @@
-"""Beat-synchronous signals: agreement with the research implementation and
-the session-side placement rules."""
+"""Beat-synchronous signals.
+
+Covers agreement with the research implementation and the session-side
+placement rules.
+"""
 
 import pathlib
 import sys
@@ -82,7 +85,7 @@ def test_shared_constants_match_the_research_implementation():
     assert beat_sync.SAMPLE_RATE == beatgrid.SAMPLE_RATE
     assert beat_sync.HOP_LENGTH == beatgrid.HOP_LENGTH
     assert beat_sync.SILENT_RMS == beatgrid.SILENT_RMS
-    # The candidate window the product pools equals the behavioural-test window.
+    # The candidate window the product pools equals the behavioral-test window.
     assert beat_sync.WINDOW_SECONDS == perturb.WINDOW_SECONDS
 
 

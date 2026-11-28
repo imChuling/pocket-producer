@@ -1,9 +1,9 @@
 """role-gap-v1: rank candidates by how well they fill a missing instrument role.
 
-This is the first retrieval space that captures something cosine similarity
-fundamentally cannot: the relationship between what a session ALREADY HAS
-and what it NEEDS. A session full of percussion loops has high cosine
-similarity with more percussion, but a bass line would be more useful.
+Captures what cosine similarity cannot: the relationship between what a
+session ALREADY HAS and what it NEEDS. A session full of percussion loops has
+high cosine similarity with more percussion, but a bass line would be more
+useful.
 
 Requires CLAP audio embeddings on both session regions and candidates.
 """
@@ -57,8 +57,8 @@ class RoleGapRanker:
 
         session_roles = self._probe.session_roles(regions)
 
-        # Candidates without an embedding cannot be placed in any role; leave
-        # them out rather than serving them as zero-score proposals.
+        # Candidates without an embedding cannot be placed in any role. They
+        # are left out, never served as zero-score proposals.
         scorable = [c for c in request.candidates if c.audio_embedding is not None]
         if not scorable:
             raise InsufficientContextError(

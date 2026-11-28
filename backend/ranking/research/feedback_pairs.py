@@ -2,14 +2,17 @@
 
 Joins ranking_requests (served lists with per-candidate signal vectors) and
 ranking_feedback (preview / accept / reject / insert / undo) by request_id.
-Within one served list, a positive needs at least one retained insertion.
-An explicitly rejected fragment with no accept or insert provides a negative.
-Lists served by another model, or logged without signal vectors, contribute nothing.
+Within one served list:
 
-These pairs are the interaction-derived evidence the cold-start proxy is
-meant to be replaced by, so fine-tuning starts from the deployed weights and
-is pulled back toward them: with few decisions the result stays close to
-the proxy-trained fusion instead of overfitting a handful of clicks.
+- A positive needs at least one retained insertion.
+- A negative is an explicitly rejected fragment with no accept or insert.
+- Lists served by another model, or logged without signal vectors,
+  contribute nothing.
+
+These pairs are the interaction-derived evidence meant to replace the
+cold-start proxy. Fine-tuning therefore starts from the deployed weights and
+is pulled back toward them: with few decisions the result stays close to the
+proxy-trained fusion and does not overfit a handful of clicks.
 """
 
 from collections import defaultdict
@@ -55,7 +58,8 @@ def build_feedback_pairs(
             if any(len(sig) != len(SIGNAL_NAMES) for sig in present):
                 raise ValueError("unnamed extended signal vectors are ambiguous")
             names = SIGNAL_NAMES
-            # Historical five-only lists cannot train newly introduced signals.
+            # Unnamed legacy lists hold only the five scored signals, so they
+            # cannot train any other requested signal.
             if set(requested) - set(names):
                 continue
         validate_names(names)

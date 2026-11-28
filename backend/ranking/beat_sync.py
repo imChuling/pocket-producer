@@ -1,20 +1,25 @@
 """Beat-synchronous harmony and rhythm on the session's grid.
 
-Two signals from the behavioural tests (research/results-behavioral-v1.md):
+Two signals from the behavioral tests (research/results-behavioral-v1.md):
 
 - chroma_beat_aligned: per-beat chroma agreement between the session and a
-  candidate, so the order of the chords counts, not only which notes occur;
+  candidate. The order of the chords counts, not only which notes occur.
 - onset_pattern: correlation of where the onsets fall inside each beat.
 
-A clip is analysed once into frames (chroma, onset strength, RMS at 22050 Hz,
-hop 512) and pooled on whatever grid it is heard against. The session grid is
-not estimated: the project tempo is known, beats start at timeline zero and
-each region is placed at its own position. Candidates are inserted at the
-start of the timeline, so their first 10 s are pooled from beat 0.
+How clips meet the grid:
+
+- A clip is analyzed once into frames (chroma, onset strength, RMS at
+  22050 Hz, hop 512) and pooled on whatever grid it is heard against.
+- The session grid is not estimated: the project tempo is known, beats start
+  at timeline zero and each region sits at its own position.
+- Candidates are inserted at the start of the timeline, so their first 10 s
+  are pooled from beat 0.
 
 Frame analysis, pooling and the full-grid signal mirror research/compat_tests
-(beatgrid, progression, signals). Beat Fit restricts onset correlation to
-shared sounding beats. Fusion's historical log uses the full-grid definition.
+(beatgrid, progression, signals). The two consumers differ:
+
+- Beat Fit restricts onset correlation to shared sounding beats.
+- Fusion's historical log uses the full-grid definition.
 """
 
 import base64
@@ -84,7 +89,7 @@ def beat_times_for(bpm: float, seconds: float = WINDOW_SECONDS) -> np.ndarray:
 
 
 def _beat_chroma_parts(clip, beat_times, offset=0.0, until=None):
-    """Per beat: mean chroma (unnormalised) and RMS of the sounding frames."""
+    """Per beat: mean chroma (unnormalized) and RMS; beats below SILENT_RMS stay zero."""
     n_beats = max(beat_times.shape[0] - 1, 0)
     rows = np.zeros((n_beats, 12), dtype=np.float64)
     level = np.zeros(n_beats, dtype=np.float64)
@@ -110,7 +115,7 @@ def _normalise_rows(rows: np.ndarray) -> np.ndarray:
 
 
 def pool_chroma(clip, beat_times, offset: float = 0.0, until: float | None = None) -> np.ndarray:
-    """Mean chroma per beat, L2-normalised; quiet or empty beats are zero rows."""
+    """Mean chroma per beat, L2-normalized; quiet or empty beats are zero rows."""
     rows, _ = _beat_chroma_parts(clip, beat_times, offset, until)
     return _normalise_rows(rows)
 
@@ -154,10 +159,12 @@ class Placement:
 def session_beats(placements: list[Placement], bpm: float | None) -> dict | None:
     """The session's beat chroma and onset slots over its first 10 s.
 
-    Each region's frames are shifted to its timeline position and cut at its
-    end. Chroma from overlapping regions is summed weighted by each region's
-    loudness in that beat, then normalised per beat; onset slots take the
-    strongest region per slot. Without a tempo there is no grid: None.
+    - Each region's frames are shifted to its timeline position and cut at
+      its end.
+    - Chroma from overlapping regions is summed, weighted by each region's
+      loudness in that beat, then normalized per beat.
+    - Onset slots take the strongest region per slot.
+    - Returns None without a usable tempo: there is no grid.
     """
     if bpm is None or not np.isfinite(bpm) or not MIN_BPM <= bpm <= MAX_BPM:
         return None
@@ -229,11 +236,13 @@ def encode_frames(clip: Frames | None) -> dict:
 
 
 def decode_frames(record: dict | None) -> Frames | None:
-    """Decode a bounded v1 record; damaged/unsupported records are unavailable.
+    """Decode a beat-frames-v1 record; None if it is empty, damaged or unsupported.
 
-    Validation happens before allocation. One damaged cache must not turn a
-    whole request (including otherwise unaffected five-signal fusion) into
-    a fallback. Diagnostics contain no audio or base64 payloads.
+    - Sizes are validated before anything is allocated.
+    - A damaged record returns None and never raises. One bad cache entry
+      must not turn a whole request into a fallback, including five-signal
+      fusion, which scores without it.
+    - The warning logs only the error type: no audio or base64 payload.
     """
     if not record or record.get("revision") != BEAT_FRAMES_REVISION:
         return None
@@ -290,18 +299,21 @@ class CandidateMeasurements:
 def candidate_measurements(
     beats: dict | None, record: dict | None, *, shared_onsets_only: bool = False,
 ) -> CandidateMeasurements | None:
-    """Raw values plus support, independently of their relative ranking.
+    """Raw signal values and whether each is available, before any ranking.
 
-    The default measures onsets across the full grid for historical fusion
-    logs. Beat Fit restricts both the flatness check and the correlation
-    to subdivisions on shared sounding beats.
+    - Default: onsets are measured across the full grid, as in fusion's
+      historical logs.
+    - shared_onsets_only (Beat Fit): the flatness check and the correlation
+      use only subdivisions on shared sounding beats.
+    - Returns None when the session grid is missing or invalid, or the
+      record does not decode.
     """
     if not beats:
         return None
     clip = decode_frames(record)
     if clip is None:
         return None
-    # Also protect direct callers that do not pass through RankRequest.
+    # Validate here too: direct callers do not pass through RankRequest.
     from ranking.schemas import SessionBeats
 
     try:

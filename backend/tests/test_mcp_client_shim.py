@@ -1,8 +1,9 @@
-"""The MCP client wrapper must accept the agents' calling convention on the
-installed mcp release, whichever function name that release exposes.
+"""The MCP client wrapper accepts the agents' calling convention on any mcp release.
 
-Regression for 2026-11-10: the shim preferred ``streamable_http_client`` and
-forwarded ``auth=`` to it, which that function does not take.
+It must work with the installed release, whichever function name that release
+exposes. Regression for 2026-11-10: the shim preferred
+``streamable_http_client`` and forwarded ``auth=`` to it, which that function
+does not take.
 """
 
 import asyncio

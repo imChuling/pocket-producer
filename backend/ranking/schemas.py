@@ -1,6 +1,6 @@
 """Stable ranking protocol.
 
-These models may only gain backward-compatible fields; renames and removals
+These models may only gain backward-compatible fields. Renames and removals
 break the frontend and older logged requests.
 """
 
@@ -15,10 +15,11 @@ from ranking.beat_sync import MAX_BEATS, MAX_BPM, MIN_BPM, ONSET_SUBDIVISIONS, W
 class ParsedIntent(BaseModel):
     """LLM interpretation of a free-text intent.
 
-    Produced by /api/ranking/intent, shown to the user as editable chips,
-    then echoed back inside SessionFingerprint. The ranker treats it as a
-    proposal: live session values (bpm, key) always win; parsed values only
-    fill blanks. Tags/roles are lowercase tokens in the tagging vocabulary.
+    - Produced by /api/ranking/intent, shown to the user as editable chips,
+      then echoed back inside SessionFingerprint.
+    - The ranker treats it as a proposal: live session values (bpm, key)
+      always win, and parsed values only fill blanks.
+    - Tags and roles are lowercase tokens in the tagging vocabulary.
     """
 
     tags: list[str] = []
@@ -67,18 +68,18 @@ class SessionFingerprint(BaseModel):
     active_track_types: list[str] = []
     recent_entity_ids: list[str] = []
     text_intent: str = ""
-    # Tags of fragments recently used in this session; context for the
+    # Tags of fragments recently used in this session. Context for the
     # fusion ranker's tag-overlap signal.
     context_tags: list[str] = []
     # Audio embeddings of the session's active regions, computed by
-    # /session-embed from the region audio; absent means mean-session
-    # ranking cannot run and must fall back.
+    # /session-embed from the region audio. When absent, mean-session
+    # ranking cannot run and falls back.
     region_audio_embeddings: list[list[float]] | None = None
     region_chroma_vectors: list[list[float]] | None = None
-    # LLM interpretation of text_intent (user-reviewed); absent means intent
-    # matching falls back to raw token overlap.
+    # LLM interpretation of text_intent, reviewed by the user. When absent,
+    # intent matching uses raw token overlap.
     parsed_intent: ParsedIntent | None = None
-    # Beat-synchronous chroma and onsets for beat-fit-v1 and logging; absent
+    # Beat-synchronous chroma and onsets for beat-fit-v1 and logging. Absent
     # when the tempo is unknown.
     session_beats: SessionBeats | None = None
 
@@ -118,7 +119,7 @@ class RankEvidence(BaseModel):
     ]
     label: str
     contribution: float
-    # Absolute measurement is separate from the relative score contribution.
+    # Absolute measurement, kept apart from the relative `contribution`.
     raw_value: float | None = None
 
 
@@ -127,10 +128,10 @@ class RankedCandidate(BaseModel):
     score: float
     evidence: list[RankEvidence]
     # Signal vector phi(s, x) the score was computed from, when the ranker
-    # exposes one; logged with the served list so musician decisions can
+    # exposes one. Logged with the served list so musician decisions can
     # later supervise the fusion weights.
     signals: list[float] | None = None
-    # False marks missing/unusable input, distinct from a measured zero.
+    # False marks missing or unusable input, as distinct from a measured zero.
     signal_available: list[bool] | None = None
 
 

@@ -1,7 +1,8 @@
 """BPR training over weak pairs for the capacity ladder.
 
-Deterministic given a seed. Weak labels pretrain only; reported numbers are
-validation pairwise accuracy on source-held-out examples, never test claims.
+- Deterministic given a seed.
+- Weak labels pretrain only. Reported numbers are validation pairwise
+  accuracy on source-held-out examples, never test claims.
 """
 
 from dataclasses import dataclass

@@ -15,7 +15,7 @@ NOW = datetime(2026, 5, 21, 12, 0, 0, tzinfo=UTC)
 
 
 def _frag(raw_input="test", emotion=None, structure_hint="", days_ago=0, **kw):
-    """Helper to build a fragment dict."""
+    """Fragment dict created `days_ago` days before NOW."""
     from datetime import timedelta
 
     created = NOW - timedelta(days=days_ago)

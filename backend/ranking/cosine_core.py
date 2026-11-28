@@ -1,8 +1,9 @@
 """Shared cosine-ranking core for embedding baselines.
 
-Candidates missing the required embedding are left out (the ranker refuses
-when none can be scored, so the service falls back to rules); scores map
-cosine [-1, 1] to [0, 1]; ties break on fragment id.
+- Candidates missing the required embedding are left out. If none can be
+  scored the ranker refuses, and the service falls back to rules.
+- Scores map cosine [-1, 1] to [0, 1].
+- Ties break on fragment id.
 """
 
 import uuid

@@ -1,10 +1,9 @@
 """Chroma-based harmonic compatibility probe.
 
-Computes 12-dimensional chroma profiles from audio waveforms and scores
-harmonic fit via transpose-invariant cross-correlation. Two chroma
-vectors match well when their pitch-class distributions align after an
-optimal transposition, capturing key compatibility without requiring
-explicit key detection.
+Computes 12-dimensional chroma profiles from audio and scores harmonic fit
+as the best cosine over all 12 transpositions. Two profiles match when their
+pitch-class distributions align after the best transposition, which captures
+key compatibility without explicit key detection.
 """
 
 import numpy as np
@@ -16,8 +15,9 @@ SEMITONE_NAMES = [
 ]
 
 
-# A mean chroma profile stabilizes well within a minute of audio; the CQT on
-# a 5-minute upload peaks near 800 MB, so the input is capped before analysis.
+# Input cap applied before analysis.
+# - A mean chroma profile stabilizes well within a minute of audio.
+# - The CQT on a 5-minute upload peaks near 800 MB.
 CHROMA_MAX_SECONDS = 60.0
 
 
@@ -26,10 +26,11 @@ def chroma_from_audio(
     sample_rate: int = 22050,
     max_seconds: float = CHROMA_MAX_SECONDS,
 ) -> list[float]:
-    """Extract a 12-dim mean chroma profile from (at most `max_seconds` of) a waveform.
+    """12-dim L2-normalized mean chroma of the first `max_seconds` of a waveform.
 
-    Uses CQT-based chroma for better frequency resolution at low
-    pitches (bass loops, kick patterns with tonal content).
+    - Uses CQT chroma for better frequency resolution at low pitches (bass
+      loops, kick patterns with tonal content).
+    - Returns zeros for empty or silent input.
     """
     import librosa
 
@@ -51,11 +52,12 @@ def transpose_invariant_score(
     session_chroma: list[float],
     candidate_chroma: list[float],
 ) -> tuple[float, int]:
-    """Score harmonic fit across all 12 transpositions.
+    """Best harmonic fit over all 12 transpositions, as (score, shift).
 
-    Returns (best_score, best_shift) where best_shift is the number of
-    semitones to transpose the candidate UP to best match the session.
-    Score is in [0, 1] (cosine mapped from [-1, 1]).
+    - score is in [0, 1]: cosine mapped from [-1, 1]. An all-zero profile on
+      either side gives (0.0, 0).
+    - shift is the number of semitones to transpose the candidate UP to best
+      match the session.
     """
     s = np.asarray(session_chroma, dtype=np.float64)
     c = np.asarray(candidate_chroma, dtype=np.float64)
@@ -82,7 +84,7 @@ def transpose_invariant_score(
 
 
 def session_chroma(region_chromas: list[list[float]]) -> list[float]:
-    """Aggregate per-region chroma vectors into a single session profile."""
+    """Session profile: the L2-normalized mean of the per-region chroma vectors."""
     if not region_chromas:
         return [0.0] * CHROMA_BINS
     stacked = np.asarray(region_chromas, dtype=np.float64)
@@ -96,9 +98,10 @@ def session_chroma(region_chromas: list[list[float]]) -> list[float]:
 def shift_label(semitones: int) -> str:
     """When the candidate resembles the session: as played, or only if transposed.
 
-    `semitones` is the upward shift from transpose_invariant_score; shifts
-    above a tritone are stated as the shorter move down. The product never
-    transposes a fragment, so a non-zero shift is a condition, not an action.
+    - `semitones` is the upward shift from transpose_invariant_score.
+    - Shifts above a tritone are stated as the shorter move down.
+    - The product never transposes a fragment, so a non-zero shift is a
+      condition, not an action.
     """
     up = semitones % CHROMA_BINS
     if up == 0:

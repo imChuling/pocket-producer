@@ -1,12 +1,16 @@
 """harmonic-fit-v1: rank candidates by pitch-class similarity to the session.
 
 Scores each candidate's mean chroma profile against the session's aggregated
-chroma under the best of 12 transpositions. Despite the name, this measures
-whether a candidate could fit after transposing it, not whether it fits as
-played: an untransposed candidate and a copy a semitone away score alike.
-The behavioural tests confirm it (research/results-behavioral-v1.md, P2:
-0.49, blind). The product never transposes a fragment, so a shift other
-than 0 in the evidence label is stated as a condition ("if transposed").
+chroma under the best of 12 transpositions.
+
+Caveats:
+- Despite the name, this measures whether a candidate could fit after
+  transposing it, not whether it fits as played: an untransposed candidate
+  and a copy a semitone away score alike.
+- The behavioral tests confirm it (research/results-behavioral-v1.md, P2:
+  0.49, blind).
+- The product never transposes a fragment, so a shift other than 0 in the
+  evidence label is stated as a condition ("if transposed").
 
 Requires pre-computed 12-dim chroma vectors on session regions and candidates.
 """
@@ -66,9 +70,9 @@ class HarmonicFitRanker:
             )
 
         # Candidates without pitch content (no chroma vector, or an all-zero
-        # one from silence) cannot be scored here; leaving them out matches
-        # fusion-5sig-v1 rather than serving evidence-free proposals with a
-        # label that would describe a match that was never measured.
+        # one from silence) cannot be scored and are left out, as in
+        # fusion-5sig-v1. Serving them would attach a label describing a
+        # match that was never measured.
         scorable = [c for c in request.candidates if _has_pitch(c.chroma_vector)]
         if not scorable:
             raise InsufficientContextError(

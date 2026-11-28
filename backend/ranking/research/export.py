@@ -1,9 +1,9 @@
 """Research export for the proposal log and feedback events.
 
-Allowlist-based on purpose: only fields named here can ever leave the
-database, so newly added document fields stay private by default. The user
-ID is replaced by a salted one-way hash, so rows from one person can still
-be grouped without naming them.
+- Allowlist-based on purpose: only fields named here can leave the database,
+  so newly added document fields stay private by default.
+- The user ID is replaced by a salted one-way hash, so rows from one person
+  can still be grouped without naming them.
 """
 
 import hashlib

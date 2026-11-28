@@ -1,10 +1,11 @@
 """The one MS-CLAP instance the process shares.
 
-The ranking service, the session-embed route, ingest, and the role probe all
-need the same 658 MB model; constructing it per call site would load it
-several times into a 4 GiB container and leave all but one copy cold after
-warmup. Everything goes through get_msclap(); inference is serialized with
-infer_lock because the model is not safe to call from several threads.
+The ranking service, the session-embed route, ingest and the role probe all
+need the same 658 MB model. One instance per call site would load it several
+times into a 4 GiB container and leave all but one copy cold after warmup.
+
+- Every caller goes through get_msclap().
+- Inference is serialized with infer_lock: the model is not thread-safe.
 """
 
 import os
@@ -24,8 +25,8 @@ def enabled() -> bool:
 def get_msclap() -> MsClapAdapter | None:
     """Return the shared adapter, or None when CLAP is disabled.
 
-    The adapter itself is cheap; the model weights load on its first encode
-    call (see MsClapAdapter._load), so creating it here never blocks startup.
+    Creating the adapter never blocks startup: the weights load on its first
+    encode call (see MsClapAdapter._load).
     """
     global _adapter
     if _adapter is not None:

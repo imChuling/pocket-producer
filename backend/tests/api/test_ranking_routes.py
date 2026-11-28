@@ -195,7 +195,7 @@ def test_feedback_persists_server_side_user_id(auth_client):
     assert doc.get("insertion_id") == "region-1"
     assert doc["rank_position"] == 1
     assert "created_at" in doc
-    # OAuth material must never be stored
+    # OAuth material must never be stored.
     assert "access_token" not in doc and "authorization" not in {
         k.lower() for k in doc
     }
@@ -261,11 +261,11 @@ def test_rank_logs_exposure(auth_client):
     assert doc["model_id_served"] == body["model_id"]
     assert doc["fallback_used"] is False
     assert doc["fragment_ids"] == [c["fragment_id"] for c in body["candidates"]]
-    # rules-v1 exposes no signal vector; the slot is still logged per candidate
+    # rules-v1 exposes no signal vector. The slot is still logged per candidate.
     assert doc["candidate_signals"] == [None] * len(body["candidates"])
     assert doc["n_candidates_in"] == 1
     assert "created_at" in doc
-    # session content and auth material must never be stored
+    # Session content and auth material must never be stored.
     lowered = {k.lower() for k in doc}
     assert "text_intent" not in lowered
     assert "access_token" not in lowered
@@ -460,8 +460,9 @@ def _wav_bytes(seconds=1.0, freq=220.0, sr=22050, stereo=False):
 def test_session_embed_returns_embeddings_chroma_and_failures(auth_client, monkeypatch):
     from ranking.adapters import shared
 
-    # This checks real DSP output, including a cold librosa/Numba import.
-    # The partial-response test below exercises the production timeout path.
+    # No timeout: this checks real DSP output, which includes a cold
+    # librosa/Numba import. The partial-response test below covers the
+    # production timeout path.
     monkeypatch.setattr("api.routes.ranking.EMBED_TIMEOUT_SECONDS", None)
     monkeypatch.setenv("POCKET_ENABLE_CLAP", "1")
     frames = MagicMock(side_effect=AssertionError("a request without a grid has no beat frames"))
@@ -482,7 +483,7 @@ def test_session_embed_returns_embeddings_chroma_and_failures(auth_client, monke
     assert body["total"] == 3 and body["encoded"] == 2
     assert len(body["embeddings"]) == 2 and all(len(e) == 1024 for e in body["embeddings"])
     assert len(body["chroma"]) == 2 and all(len(c) == 12 for c in body["chroma"])
-    # a 220 Hz tone is an A: pitch class 9 should dominate the chroma profile
+    # A 220 Hz tone is an A, so pitch class 9 dominates the chroma profile.
     assert max(range(12), key=lambda i: body["chroma"][0][i]) == 9
     assert body["failed"] == [{"file": "bad.wav", "reason": body["failed"][0]["reason"]}]
     assert body["timed_out"] is False
@@ -494,8 +495,9 @@ def test_session_embed_places_regions_on_the_project_grid(auth_client, monkeypat
 
     from ranking.adapters import shared
 
-    # This checks real DSP output, including a cold librosa/Numba import.
-    # The partial-response test below exercises the production timeout path.
+    # No timeout: this checks real DSP output, which includes a cold
+    # librosa/Numba import. The partial-response test below covers the
+    # production timeout path.
     monkeypatch.setattr("api.routes.ranking.EMBED_TIMEOUT_SECONDS", None)
     monkeypatch.setenv("POCKET_ENABLE_CLAP", "1")
     shared.reset_for_tests(_FakeClap())

@@ -149,8 +149,7 @@ def ladder_dir(tmp_path):
 
 class TestLadderScorers:
     def test_all_comparison_models_are_scorable(self, ladder_dir):
-        """The full comparison set (baselines plus every learned model)
-        must evaluate on one dataset without unknown-model errors."""
+        """Baselines and every learned model evaluate together on one dataset."""
         adapters = load_ladder_adapters(ladder_dir)
         assert set(adapters) == set(LADDER_MODEL_IDS)
         with_context = example()
@@ -173,8 +172,7 @@ class TestLadderScorers:
             assert report["models"][model_id]["skipped"] == 1
 
     def test_learned_models_skip_partial_candidate_embeddings(self, ladder_dir):
-        """A pairwise example with one unscorable side must be a skip, not a
-        comparison against the 0.0 default."""
+        """One unscorable side is a skip, never a comparison against the 0.0 default."""
         partial = example()
         partial["session"]["region_audio_embeddings"] = [unit(1, 0.2, 0)]
         partial["candidates"][1].pop("audio_embedding")

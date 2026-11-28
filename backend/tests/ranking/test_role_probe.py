@@ -6,7 +6,7 @@ from ranking.role_probe import CONFIDENCE_THRESHOLD, ROLE_VOCAB, RoleProbe
 
 
 def _make_probe(n_dims: int = 8) -> RoleProbe:
-    """Probe with synthetic orthogonal prompt embeddings."""
+    """Probe with random unit-norm prompt embeddings (fixed seed, not orthogonal)."""
     rng = np.random.default_rng(42)
     n_roles = len(ROLE_VOCAB)
     prompts = rng.standard_normal((n_roles, n_dims))
@@ -16,7 +16,7 @@ def _make_probe(n_dims: int = 8) -> RoleProbe:
 
 
 def _aligned_embedding(probe: RoleProbe, role_idx: int) -> np.ndarray:
-    """Embedding aligned with a specific role's prompt direction."""
+    """One role's prompt direction plus small fixed-seed noise."""
     noise = np.random.default_rng(99).normal(0, 0.01, probe._prompts.shape[1])
     return probe._prompts[role_idx] + noise
 

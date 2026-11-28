@@ -20,7 +20,12 @@ class ProposalOutcome:
 
 
 def matches_participant(event, participant_hash):
-    """Legacy rows may lack verification metadata or a pseudonymous participant."""
+    """Whether a feedback event may count for the participant who was served the list.
+
+    - An event with exposure_verified False never counts.
+    - Legacy rows may lack verification metadata or a pseudonymous
+      participant. A hash missing on either side matches.
+    """
     if event.get("exposure_verified") is False:
         return False
     actor = event.get("participant_hash")
@@ -35,10 +40,14 @@ def _event_time(event: dict) -> datetime:
 
 
 def proposal_outcomes(fragment_ids, events) -> dict[str, ProposalOutcome]:
-    """Replay server timestamps, using file order for ties or undated legacy sequences.
+    """Per-fragment outcome from replaying the feedback on one served list.
 
-    Each new region ID identifies one insert and at most one undo, including retries.
-    Historical anonymous rows have only a running count of unmatched insertions.
+    - Events replay in server-timestamp order. Ties, and legacy sequences
+      with an undated event, keep file order.
+    - Each new region ID counts as one insert and at most one undo, including
+      retries.
+    - Legacy rows without a region ID keep only a running count: an undo
+      counts while there is an unmatched insertion.
     """
     served = set(fragment_ids)
     grouped = defaultdict(list)

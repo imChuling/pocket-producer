@@ -1,9 +1,12 @@
 """LAION-CLAP music adapter (frozen challenger).
 
-Music-specific checkpoint from the LAION-CLAP release. Code repository is
-CC0; the training audio provenance is complex (DATA_CREDITS.md), so this
-backbone is a research challenger, not a deployment default. Weights download
-once to a local cache; revision is pinned to the checkpoint file hash.
+Music-specific checkpoint from the LAION-CLAP release.
+
+- The code repository is CC0, but the training audio provenance is complex
+  (DATA_CREDITS.md), so this backbone is a research challenger, not a
+  deployment default.
+- Weights download once to a local cache.
+- The revision is pinned to the checkpoint file hash.
 """
 
 import hashlib
