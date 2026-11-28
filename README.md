@@ -43,7 +43,7 @@ inspect, preview, insert, and undo, not as automated decisions.
 
 ![System overview: capture, describe and group; rank for the session; offline training](docs/system-overview.png)
 
-*Icons generated with GPT-6.2 Astra.*
+*AI disclosure: the icons in this figure were generated with GPT-6.2 Astra.*
 
 The library side (a) captures, analyzes and groups each fragment once. The
 session side (b) ranks the library each time you ask for suggestions in
@@ -140,7 +140,7 @@ copied the region elsewhere first, the copy keeps its track and sample.
 
 ![Human in the loop: edits shape later prompts; session actions are logged; refitting is an offline prototype](docs/human-in-the-loop.png)
 
-*Icons generated with GPT-6.2 Astra.*
+*AI disclosure: the icons in this figure were generated with GPT-6.2 Astra.*
 
 The session log records which list was shown and what was previewed,
 inserted, skipped and undone. An offline prototype refits the fusion weights
