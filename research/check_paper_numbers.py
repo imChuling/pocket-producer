@@ -338,8 +338,7 @@ def check_factorial(tex, factorial):
 
 
 def check_pilot_removed(tex):
-    """The human pilot is not in the paper: its raw vote matrix is
-    unavailable, so kappa cannot be recomputed."""
+    """These numbers must not appear in the paper."""
     check_not_in_tex("no_pilot_kappa", "0.294", tex)
     check_not_in_tex("no_pilot_fleiss", "Fleiss", tex)
     check_not_in_tex("no_pilot_divergence", "Pilot divergence", tex)
