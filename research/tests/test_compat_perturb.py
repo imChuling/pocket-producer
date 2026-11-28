@@ -70,7 +70,8 @@ def _burst_time(audio: np.ndarray) -> float:
 def test_tempo_change_keeps_pitch_and_moves_events(name):
     item = _by_name(name)
     assert _peak_frequency(perturb.apply(item, _tone(220.0), SR)) == pytest.approx(220.0, rel=0.01)
-    # An event 4 s into the window lands at 4 s divided by the rate.
+    # The burst's energy centroid, 4.05 s into the window, lands at 4.05 s
+    # divided by the rate.
     moved = _burst_time(perturb.apply(item, _burst_at(4.0), SR))
     assert moved == pytest.approx(4.05 / item.value, abs=0.04)
 

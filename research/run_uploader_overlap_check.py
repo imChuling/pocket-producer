@@ -3,13 +3,16 @@
 The frozen split (artifacts/heldout-split-packonly/split.json) groups by
 pack. Each pack has one uploader, but an uploader can publish several packs,
 so some held-out packs come from uploaders who also have packs on the train
-side. A ranker could then score well on those queries by recognising an
-uploader's sound rather than pack co-membership.
+side. A ranker could then score well on those queries by recognizing an
+uploader's sound instead of pack co-membership.
 
-This re-scores the frozen held-out pairs with the committed per-seed weights
-(no retraining) on two subsets: all queries, and queries whose pack's
-uploader has no pack on the train side. Pairs, negatives and weights are
-unchanged; only which queries are counted differs. Post hoc, descriptive.
+- Re-scores the frozen held-out pairs with the committed per-seed weights
+  (no retraining).
+- Reports two subsets: all queries, and queries whose pack's uploader has no
+  pack on the train side.
+- Pairs, negatives and weights are unchanged; only which queries are counted
+  differs.
+- Post hoc, descriptive.
 
   python research/run_uploader_overlap_check.py \
     --items research/data/fsld/items_msclap_packonly.jsonl \
@@ -86,7 +89,10 @@ def _accuracy(rows):
 
 
 def fusion_vs_cosine(examples, seed_weights):
-    """Source-grouped bootstrap of fusion minus cosine, pooled over seeds."""
+    """Source-grouped bootstrap of fusion minus cosine, pooled over seeds.
+
+    Each of the N_BOOTSTRAP draws applies one source resample to all seeds.
+    """
     sources = sorted({ex["source_id"] for ex in examples})
     index = {s: i for i, s in enumerate(sources)}
     cosine = _wins(examples, np.ones(1), COSINE_IDX)

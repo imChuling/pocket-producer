@@ -10,19 +10,27 @@ Signals per (context, candidate):
   role_gap        candidate's zero-shot role fills a role missing from context
   harmonic        transpose-invariant chroma correlation vs session profile
 
-The last two are SESSION-STRUCTURE signals (computed from what the context
-ensemble is missing / how it aggregates), not pairwise item similarity,
-they require --chroma and --role-prompts from extract_fsld_features.py and
-are skipped (with a warning) when those files are absent.
+role_gap and harmonic are session-structure signals: they come from what
+the context ensemble is missing and how it aggregates, not from pairwise
+item similarity. They require --chroma and --role-prompts from
+extract_fsld_features.py and are skipped with a warning when those files are
+absent.
 
-Model: one weight per signal, trained with BPR on score differences (a bias
-would cancel, so there is none). Deliberately tiny, the claim is signal
-complementarity, not model capacity.
+Model:
+- one weight per signal, trained with BPR on score differences (a bias would
+  cancel, so there is none);
+- kept this small on purpose: the claim is signal complementarity, not model
+  capacity.
 
-Honesty guard: "easy" negatives were MINED by tempo/key incompatibility, so
-tempo/key features see the label-construction rule there. Accuracy is
-reported per negative type; the claim must rest on hard_tempo_key (tempo and
-key both compatible, those features are neutral) and hard_similar.
+Evaluation: 5 seeds, each with its own 75/25 source-level train/val split.
+Writes <output>/fusion.json.
+
+Caveat on negatives:
+- "easy" negatives were mined by tempo/key incompatibility, so the tempo and
+  key features see the label-construction rule there;
+- accuracy is reported per negative type, and the claim must rest on
+  hard_similar and on hard_tempo_key, where tempo and key are both
+  compatible and those features are neutral.
 
 Usage:
   python research/run_fusion.py \
@@ -139,8 +147,8 @@ def candidate_signals(context_items, candidate, aux):
 def build_feature_examples(items, seed, aux):
     """Rebuild pairs and attach per-candidate signal vectors.
 
-    build_weak_pairs stores references to the same embedding list objects the
-    items carry, so id() maps every embedding back to its item in-process.
+    build_weak_pairs returns references to the embedding list objects the
+    items carry, so id() maps each embedding back to its item (in-process only).
     """
     lookup = {id(item["embedding"]): item for item in items}
     pairs = build_weak_pairs(items, seed=seed)
@@ -177,14 +185,16 @@ def train_logistic(train, feature_idx, seed, epochs=300, lr=0.05,
                    source_weights=None, neg_type_weights=None, standardize=False):
     """BPR logistic trainer with optional per-source and per-neg-type weighting.
 
-    source_weights: dict[source_id, float]: gradient multiplier per source;
-        typically 1/n_examples_from_source so large packs don't dominate.
-    neg_type_weights: dict[neg_type, float]: gradient multiplier per negative
-        type (e.g. {"hard_similar": 2.0}).
-    standardize: train on signals divided by their train-set standard
-        deviation (the mean cancels in pairwise differences). The returned
-        weights are mapped back to the raw signal scale, so evaluate() and
-        the deployed ranker need no change.
+    Adam updates for a fixed number of epochs; there is no early stopping.
+
+    - source_weights: {source_id: gradient multiplier}, typically
+      1/n_examples_from_source so large packs do not dominate.
+    - neg_type_weights: {neg_type: gradient multiplier}, e.g.
+      {"hard_similar": 2.0}.
+    - standardize: train on signals divided by their train-set standard
+      deviation (the mean cancels in pairwise differences). The returned
+      weights are mapped back to the raw signal scale, so evaluate() and the
+      deployed ranker need no change.
     """
     rng = np.random.default_rng(seed)
     dim = len(feature_idx)

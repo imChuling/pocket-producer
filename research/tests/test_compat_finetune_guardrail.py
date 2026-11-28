@@ -224,8 +224,9 @@ def test_trainer_default_manifest_rejects_truncated_store(monkeypatch, tmp_path,
 def test_exact_serialized_vector_is_the_guarded_vector(monkeypatch, tmp_path, store):
     from research.compat_tests import guardrail
 
-    # These preserve every linear comparison before serialization, but rounding
-    # to six decimals would erase all distinctions and lose the P1 baseline pass.
+    # These weights preserve every linear comparison before serialization.
+    # Rounding to six decimals would erase all distinctions and lose the P1
+    # baseline pass.
     tiny = (
         np.asarray(
             finetune.load_weights(finetune.REPO / "artifacts/fusion-deploy/weights.json")["weights"]

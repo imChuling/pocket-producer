@@ -1,11 +1,12 @@
-"""Compute MERT-v1-95M embeddings from downloaded preview MP3s.
+"""Compute MERT-v1-95M embeddings from the downloaded Freesound HQ preview MP3s.
 
-Replaces embed_fsld_subset.py --adapter mert-v1-95m when FSL10K.zip
-is not available. Uses the Freesound HQ preview MP3s instead.
-
-The difference from source WAVs (lossy MP3 vs lossless WAV, possibly
-slightly different duration/encoding) is a known limitation documented
-in protocol-mert-sensitivity-v1.md addendum.
+- Stands in for `embed_fsld_subset.py --adapter mert-v1-95m` when FSL10K.zip
+  is not available.
+- Known limitation: previews are lossy MP3 where the source is lossless WAV,
+  and may differ slightly in duration and encoding. Documented in the
+  addendum to protocol-mert-sensitivity-v1.md.
+- Embeds the item ids of items_laion-clap-music_packonly.jsonl and writes
+  research/data/fsld/items_mert_packonly.jsonl. Resumable.
 
 Usage:
   python research/embed_mert_from_previews.py
@@ -38,7 +39,7 @@ MAX_SECONDS = 30.0
 def main():
     import librosa
 
-    # Load reference items for matching
+    # Reference items fix the corpus and supply source ids and metadata.
     ref_items = {}
     with open(MATCH_ITEMS) as f:
         for line in f:
@@ -54,7 +55,7 @@ def main():
         print(f"WARNING: only {preview_count}/{len(ref_items)} previews available")
         print("Run download_all_previews.py first")
 
-    # Resume support
+    # Resume: skip item ids already in the output.
     done_ids = set()
     if OUT_PATH.exists():
         for line in OUT_PATH.read_text().splitlines():

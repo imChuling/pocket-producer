@@ -2,7 +2,7 @@
 
 A pair is one stem (the target) and everything else that plays with it in
 the same window of the same recording. That is the only supervision the
-behavioural tests need: the original target is known to fit its context.
+behavioral tests need: the original target is known to fit its context.
 """
 
 import pathlib
@@ -13,7 +13,7 @@ import numpy as np
 
 from . import perturb
 
-ACTIVE_RMS = 10 ** (-50 / 20)
+ACTIVE_RMS = 10 ** (-50 / 20)  # -50 dBFS, measured per second
 MIN_ACTIVE_FRACTION = 0.8
 MAX_REGIONS = 4
 
@@ -41,8 +41,9 @@ def _second_rms(audio: np.ndarray, sample_rate: int) -> np.ndarray:
 def choose_window(target: np.ndarray, others: list[np.ndarray], sample_rate: int) -> int | None:
     """Start second of the window where target and context are both busiest.
 
-    Returns None when no window has the target sounding for most of it with
-    at least two other stems playing.
+    A window qualifies when the target is active in at least
+    MIN_ACTIVE_FRACTION of its seconds and at least two other stems are too.
+    Returns None when no window qualifies.
     """
     window = int(perturb.WINDOW_SECONDS)
     target_active = _second_rms(target, sample_rate) > ACTIVE_RMS
@@ -93,7 +94,7 @@ def in_shard(index: int, shard: tuple[int, int] | None) -> bool:
 def babyslakh_pairs(
     root: pathlib.Path, per_track: int = 3, shard: tuple[int, int] | None = None
 ) -> Iterator[Pair]:
-    """Up to `per_track` targets per track: drums, bass, then the loudest pitched stem."""
+    """Up to `per_track` targets per track: drums, bass, then other stems by loudness."""
     import soundfile
     import yaml
 
@@ -105,7 +106,8 @@ def babyslakh_pairs(
         sample_rate = 0
         for stem_id, info in meta["stems"].items():
             path = track_dir / "stems" / f"{stem_id}.wav"
-            # BabySlakh marks stems as not rendered even when the file exists.
+            # BabySlakh marks stems as not rendered even when the file exists,
+            # so go by the file.
             if not path.exists():
                 continue
             audio, sample_rate = soundfile.read(str(path), dtype="float32")

@@ -1,10 +1,14 @@
 """MS-CLAP sensitivity re-analysis (protocol-msclap-sensitivity-v1).
 
 Three fixed baselines (rules, cosine, fusion) on the pack-only MS-CLAP
-items with source-weighted BPR and hard_similar upweight=2.0.
+items, with source-weighted BPR and hard_similar upweight=2.0. Sensitivity
+re-analysis, not confirmatory.
 
-Dev-set CV + held-out eval + source-grouped bootstrap + LOSO: all in
-one script to ensure consistent data loading and weight handling.
+One script runs all phases, so data loading and weight handling stay
+consistent:
+- dev-set CV on the train side;
+- one held-out evaluation with source-grouped bootstrap CIs;
+- LOSO on held-out.
 
 Usage:
   python research/run_msclap_sensitivity.py \
@@ -51,7 +55,7 @@ PROTOCOL = "research/protocol-msclap-sensitivity-v1.md"
 
 
 def pair_results_by_source(examples, weights_dict, feature_indices_dict):
-    """Compute per-pair win/loss for all baselines, grouped by source."""
+    """Per-pair wins for every baseline, grouped by source; a tie counts 0.5."""
     by_source = defaultdict(list)
     for ex in examples:
         results = {}
@@ -134,7 +138,11 @@ def run_dev_cv(examples, aux):
 
 
 def run_heldout(all_items, split_data, aux):
-    """Single held-out evaluation with three baselines + bootstrap CIs."""
+    """Single held-out evaluation with three baselines and bootstrap CIs.
+
+    Each seed trains on a 75% source subset of the train side
+    (val_fraction=0.25); run_heldout_correction.py trains on the full side.
+    """
     heldout_ids = set(split_data["heldout_source_ids"])
     train_items = [i for i in all_items if i["source_id"] not in heldout_ids]
     heldout_items = [i for i in all_items if i["source_id"] in heldout_ids]
@@ -187,7 +195,6 @@ def run_heldout(all_items, split_data, aux):
               f"f={ev_fusion.get('hard_similar', 0):.4f})",
               flush=True)
 
-    # Summary
     heldout_summary = {}
     neg_types = sorted({k for r in heldout_results["fusion-5sig"]
                         for k in r if k != "overall"})
@@ -213,7 +220,7 @@ def run_heldout(all_items, split_data, aux):
         ("fusion_vs_rules", ("fusion-5sig", "rules")),
         ("cosine_vs_rules", ("cosine", "rules")),
     ]:
-        # Pooled across seeds with joint source resampling
+        # Pooled over seeds: each draw applies one source resample to all seeds.
         sources = sorted(set(e["source_id"] for e in heldout_examples))
         n_src = len(sources)
         src_idx = {s: i for i, s in enumerate(sources)}
@@ -290,7 +297,7 @@ def run_heldout(all_items, split_data, aux):
 
 
 def run_loso(heldout_examples, per_seed_weights):
-    """Leave-one-signal-out ablation on held-out data."""
+    """Leave-one-signal-out on held-out: drop one signal's weight, no retraining."""
     print("\n" + "=" * 60)
     print("LOSO ABLATION (held-out)")
     print("=" * 60)
@@ -365,7 +372,7 @@ def main():
 
     train_items = [i for i in all_items if i["source_id"] not in heldout_ids]
 
-    # === Phase 1: Dev-set CV (train side only) ===
+    # Phase 1: dev-set CV (train side only).
     print("\n" + "=" * 60)
     print("PHASE 1: Dev-set CV (train side only, source-weighted BPR)")
     print("=" * 60)
@@ -388,7 +395,7 @@ def main():
 
     dev_summary = run_dev_cv(train_examples, aux)
 
-    # === Phase 2: Held-out evaluation (single run) ===
+    # Phase 2: held-out evaluation (single run).
     print("\n" + "=" * 60)
     print("PHASE 2: Held-out evaluation (sensitivity re-analysis)")
     print("=" * 60)
@@ -396,10 +403,9 @@ def main():
     (heldout_summary, per_seed_weights,
      heldout_examples, bootstrap_results) = run_heldout(all_items, split_data, aux)
 
-    # === Phase 3: LOSO ablation on held-out ===
+    # Phase 3: LOSO ablation on held-out.
     loso_summary = run_loso(heldout_examples, per_seed_weights)
 
-    # === Save everything ===
     out = pathlib.Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
 

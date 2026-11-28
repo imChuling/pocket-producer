@@ -1,8 +1,9 @@
 """Build Layer-A weak pairs from the user's own fragment library.
 
-Source identity = the project a fragment was grouped into; fragments that
-lived in the same project are weak positives. FSLD items carry their own
-source ids (pack or uploader) and are licence-checked per item.
+- Source identity is the project a fragment was grouped into; fragments
+  from the same project are weak positives.
+- FSLD items (--items-file) carry their own source ids (pack or uploader)
+  and are license-checked per item.
 
 Usage:
   backend/.venv/bin/python research/build_weak_pairs.py \

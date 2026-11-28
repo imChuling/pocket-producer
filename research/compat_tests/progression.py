@@ -20,10 +20,10 @@ def _sounding(rows: np.ndarray) -> np.ndarray:
 
 
 def aligned_fit(context: np.ndarray, candidate: np.ndarray) -> float:
-    """Mean per-beat chroma agreement as the two clips are, in [0, 1].
+    """Mean per-beat chroma cosine of the two clips as given, in [0, 1].
 
     Beats where either side is silent carry no harmonic evidence and are left
-    out; with fewer than MIN_SHARED_BEATS left the score is 0.0, the same
+    out. With fewer than MIN_SHARED_BEATS left the score is 0.0, the
     convention the product's features use for missing data.
     """
     beats = min(context.shape[0], candidate.shape[0])
@@ -42,7 +42,7 @@ def best_alignment(
     """Best fit over transpositions and whole-beat delays.
 
     Returns (score, transposition, delay): the candidate fits best when it is
-    transposed UP by `transposition` semitones and started `delay` beats
+    transposed up by `transposition` semitones and started `delay` beats
     later (negative: earlier). Ties go to the smallest change, so an already
     aligned candidate reports (score, 0, 0).
     """
@@ -63,10 +63,10 @@ def best_alignment(
 def on_grid_ratio(onsets: np.ndarray, subdivisions: int) -> float:
     """Share of onset energy that falls on sixteenth-note positions.
 
-    `onsets` holds `subdivisions` slots per beat with subdivisions a multiple
-    of 4 and at least 8, so every other fine slot lies between sixteenths. A
-    part that follows the session grid scores near 1; one that drifts or sits
-    off the grid loses energy to the in-between slots.
+    `onsets` holds `subdivisions` slots per beat, with subdivisions a multiple
+    of 4 and at least 8, so some fine slots lie between sixteenths. A part
+    that follows the session grid scores near 1; one that drifts or sits off
+    the grid loses energy to the in-between slots.
     """
     if subdivisions < 8 or subdivisions % 4:
         raise ValueError("subdivisions must be a multiple of 4 and at least 8")

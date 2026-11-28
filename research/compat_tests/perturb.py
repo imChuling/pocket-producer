@@ -14,7 +14,7 @@ Each perturbation has a kind:
   should not move;
 - control: a round trip through the same signal processing as a directional
   perturbation that lands back on the original pitch or tempo. It measures
-  how much of a score change is processing artefacts;
+  how much of a score change is processing artifacts;
 - exploratory: no pass or fail expectation, reported as a response curve.
 
 Beat shifts delay the target by a number of the context's beats. Key, tempo,
@@ -23,7 +23,7 @@ part sits against the context changes.
 
 Pitch and tempo changes use a phase vocoder, which smears transients. The
 varispeed family changes both at once by resampling alone, so it is the
-directional test that carries no processing artefacts.
+directional test that carries no processing artifacts.
 """
 
 from dataclasses import dataclass
@@ -31,7 +31,7 @@ from dataclasses import dataclass
 import numpy as np
 
 WINDOW_SECONDS = 10.0
-# Room to read real audio for a delay of up to one bar at 54 BPM.
+# Room to read real audio for a delay of up to one bar (four beats) at 54 BPM.
 MARGIN_BEFORE = 4.5
 MARGIN_AFTER = 1.5
 
@@ -91,7 +91,11 @@ def original(padded: np.ndarray, sample_rate: int) -> np.ndarray:
 
 
 def applicable(perturbation: Perturbation, pitched: bool, beat_seconds: float | None) -> bool:
-    """Whether a perturbation means anything for this target."""
+    """Whether a perturbation means anything for this target.
+
+    - Pitch families need a pitched target.
+    - A beat shift needs a beat period and a delay within MARGIN_BEFORE.
+    """
     if perturbation.family in PITCHED_ONLY_FAMILIES:
         return pitched
     if perturbation.family == "beatshift":

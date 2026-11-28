@@ -1,11 +1,12 @@
 """Precompute session-structure features for the extended fusion experiment.
 
 Outputs:
-  research/data/fsld/chroma.jsonl        item_id -> 12-dim mean chroma
-  research/data/fsld/role_prompts.json   role -> LAION-CLAP text embedding
+- research/data/fsld/chroma.jsonl: item_id -> 12-dim mean chroma
+- research/data/fsld/role_prompts.json: role -> LAION-CLAP text embedding
 
-Chroma is CQT-based (same as backend/ranking/harmonic_probe.py); role
-prompts use the same vocabulary as the deployed role probe.
+Chroma is CQT-based, as in backend/ranking/harmonic_probe.py. Role prompts
+use the vocabulary of the deployed role probe. Chroma extraction is
+resumable; an existing role-prompt file is left as is.
 
 Usage:
   python research/extract_fsld_features.py \
@@ -42,7 +43,7 @@ def main():
     items = [json.loads(line) for line in open(args.items) if line.strip()]
     print(f"{len(items)} items", flush=True)
 
-    # --- Part 1: role prompt embeddings (LAION-CLAP text tower) ---
+    # Part 1: role prompt embeddings (LAION-CLAP text tower).
     prompts_path = pathlib.Path(args.out_prompts)
     if prompts_path.exists():
         print(f"role prompts already at {prompts_path}, skipping", flush=True)
@@ -62,7 +63,7 @@ def main():
             print(f"WARNING: role prompt encoding failed ({e}); "
                   "run again once laion_clap is available", flush=True)
 
-    # --- Part 2: chroma per item ---
+    # Part 2: chroma per item, read from the WAVs inside FSL10K.zip.
     out_path = pathlib.Path(args.out_chroma)
     done = set()
     if out_path.exists():

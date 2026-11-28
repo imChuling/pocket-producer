@@ -1,12 +1,14 @@
-"""Grouped bootstrap CI for held-out fusion−cosine delta.
+"""Source-grouped bootstrap CI for the held-out fusion-minus-cosine delta.
 
-Resamples at the SOURCE level (pack/user) to respect within-source
-correlation.  Uses the weights saved by run_heldout_eval.py (no retraining).
-
-Pre-registers three wording tiers BEFORE seeing the interval:
-  - entirely > 0 → "small but positive held-out gain"
-  - crosses 0   → "the held-out difference was small and uncertain"
-  - entirely < 0 → "did not replicate"
+- Resamples whole sources (pack or uploader), because pairs within a source
+  are correlated.
+- Uses the per-seed weights saved by run_heldout_eval.py; nothing is
+  retrained.
+- Three wording tiers are fixed here before the interval is seen (written to
+  the report as preregistered_wording):
+    interval entirely > 0   "small but positive held-out gain"
+    interval crosses 0      "the held-out difference was small and uncertain"
+    interval entirely < 0   "did not replicate"
 
 Usage:
   backend/.venv/bin/python research/bootstrap_heldout.py \
@@ -34,7 +36,7 @@ ALPHA = 0.05
 
 
 def pair_results_by_source(examples, w_fusion, w_cosine):
-    """Compute per-pair win/loss for fusion and cosine, grouped by source."""
+    """Per-pair wins for fusion and cosine, grouped by source; a tie counts 0.5."""
     fidx = np.array(FUSION_5SIG_IDX)
     cidx = np.array(COSINE_IDX)
     by_source = defaultdict(list)
@@ -56,7 +58,7 @@ def pair_results_by_source(examples, w_fusion, w_cosine):
 
 
 def aggregate_delta(pairs, neg_type):
-    """Compute fusion−cosine accuracy delta for a given negative type."""
+    """Fusion-minus-cosine accuracy delta over the pairs of one negative type."""
     f_total = c_total = count = 0.0
     for p in pairs:
         if p["ntype"] == neg_type:
@@ -120,8 +122,7 @@ def main():
     neg_types = ["hard_similar", "hard_tempo_key", "easy", "overall"]
     seed_results = []
 
-    # Precompute per-seed pair results once; reused by per-seed CIs and
-    # the pooled bootstrap below.
+    # Per-seed pair results, shared by the per-seed CIs and the pooled bootstrap.
     by_source_per_seed = {}
     for sw in all_weights:
         w_fusion = np.array(sw["fusion-5sig"])
@@ -156,19 +157,20 @@ def main():
 
         seed_results.append(seed_report)
 
-    # Pooled across seeds: the seeds share one test set, so a single source
-    # resample must be applied to ALL seeds within each bootstrap draw.
-    # (Resampling per seed and averaging draws positionally would cancel
-    # resampling variance across seeds and artificially narrow the CI.)
+    # Pooled across seeds. The seeds share one test set, so each bootstrap
+    # draw applies a single source resample to all seeds. Resampling per seed
+    # and averaging the draws positionally would cancel resampling variance
+    # across seeds and narrow the CI artificially.
     print("\n=== POOLED (mean over 5 seeds, joint source resampling) ===",
           flush=True)
     seeds = [sw["seed"] for sw in all_weights]
     sources = sorted(by_source_per_seed[seeds[0]].keys())
     n_src = len(sources)
 
-    # Per-source sufficient statistics: diff[seed][nt][i] = sum of
-    # (fusion_win - cosine_win) over source i's pairs of that type;
-    # cnt[nt][i] = pair count (identical across seeds).
+    # Per-source sufficient statistics:
+    # - diff[seed][nt][i]: sum of (fusion_win - cosine_win) over source i's
+    #   pairs of type nt;
+    # - cnt[nt][i]: pair count, identical across seeds.
     diff = {s: {nt: np.zeros(n_src) for nt in neg_types} for s in seeds}
     cnt = {nt: np.zeros(n_src) for nt in neg_types}
     for i, src in enumerate(sources):
@@ -194,7 +196,7 @@ def main():
 
     pooled = {}
     for nt in neg_types:
-        # Point estimate from the observed (non-resampled) data
+        # Point estimate on the observed data, without resampling.
         total = cnt[nt].sum()
         point = float(np.mean([diff[s][nt].sum() / total for s in seeds]))
         lo = float(np.nanpercentile(pooled_deltas[nt], 100 * ALPHA / 2))
@@ -231,12 +233,11 @@ def main():
 
 
 def by_source_flat(by_source):
-    """Flatten source-grouped pairs into a single list."""
     return [p for pairs in by_source.values() for p in pairs]
 
 
 def aggregate_delta_all(by_source):
-    """Overall fusion−cosine delta (all neg types pooled)."""
+    """Fusion-minus-cosine delta over all pairs, negative types pooled."""
     pairs = by_source_flat(by_source)
     f_total = sum(p["fusion_win"] for p in pairs)
     c_total = sum(p["cosine_win"] for p in pairs)
@@ -245,7 +246,7 @@ def aggregate_delta_all(by_source):
 
 
 def bootstrap_ci_all(by_source, n_boot, rng):
-    """Bootstrap CI for overall delta (all neg types pooled)."""
+    """Source-grouped bootstrap CI for the delta over all negative types."""
     sources = list(by_source.keys())
     n = len(sources)
     deltas = np.empty(n_boot)

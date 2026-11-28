@@ -1,9 +1,13 @@
 """Clip features and the compatibility scorers under test.
 
-Every scorer is the product's own code path where one exists: the MS-CLAP
-adapter, `tempo_match` and `key_match`, the deployed chroma probe's scoring
-and the deployed fusion weights. Tempo and key are estimated the way the
-ingest pipeline does it (`backend/tools/audio_features.py`).
+Every scorer is the product's own code path where one exists:
+- the MS-CLAP adapter;
+- `tempo_match` and `key_match`;
+- the deployed chroma probe's scoring;
+- the deployed fusion weights.
+
+Tempo and key are estimated the way the ingest pipeline does it
+(`backend/tools/audio_features.py`).
 """
 
 import json
@@ -118,7 +122,7 @@ def tempo_key(clip: beatgrid.Frames) -> tuple[float | None, str | None]:
 
 
 def mean_chroma(clip: beatgrid.Frames) -> list[float]:
-    """The harmonic probe's profile: mean CQT chroma, L2-normalised."""
+    """The harmonic probe's profile: mean CQT chroma, L2-normalized."""
     mean = clip.chroma.mean(axis=1).astype(np.float64)
     norm = float(np.linalg.norm(mean))
     return (mean / norm).tolist() if norm >= 1e-10 else [0.0] * 12

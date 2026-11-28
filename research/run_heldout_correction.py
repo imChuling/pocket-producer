@@ -1,9 +1,20 @@
-"""Corrective held-out evaluation: train on FULL train side.
+"""Corrective held-out evaluation: train on the full train side.
 
-Protocol: protocol-heldout-correction-v1.md
-Motivation: original scripts used val_fraction=0.25 internal split,
-violating the protocol requirement to "retrain on full train side".
-This script trains each seed on ALL 484 train sources.
+Protocol: protocol-heldout-correction-v1.md. Post hoc protocol correction,
+not confirmatory.
+
+Motivation: the original scripts trained on an internal split
+(val_fraction=0.25), violating the protocol requirement to "retrain on full
+train side". Here each seed trains on all 484 train sources.
+
+Modes:
+- laion: uniform BPR.
+- msclap, mert, decoupled: source-weighted BPR with hard_similar x2.0, plus
+  a held-out LOSO table.
+- mert and decoupled are reported under protocol-mert-sensitivity-v1.md.
+
+Writes <output>/sensitivity.json: held-out means, per-seed weights, and
+source-grouped bootstrap CIs pooled over seeds (10,000 resamples, seed 42).
 
 Usage:
   # LAION-CLAP
@@ -56,7 +67,7 @@ from run_fusion import (
 
 
 def build_decoupled_examples(mining_items, signal_items, seed, aux):
-    """Mine pairs in mining-space, compute signals in signal-space."""
+    """Mine pairs in the mining space; compute signals in the signal space."""
     sig_by_id = {i["item_id"]: i for i in signal_items}
     mining_lookup = {id(item["embedding"]): item for item in mining_items}
     pairs = build_weak_pairs(mining_items, seed=seed)
@@ -189,7 +200,6 @@ def main():
               f"f={ev_fusion.get('hard_similar', 0):.4f})",
               flush=True)
 
-    # Summary
     print("\n=== HELD-OUT SUMMARY (full-train, 5 seeds) ===\n", flush=True)
     heldout_summary = {}
     neg_types = sorted({k for r in heldout_results["fusion-5sig"]
@@ -211,7 +221,7 @@ def main():
                           for nt in neg_types),
               flush=True)
 
-    # Bootstrap CIs
+    # Pooled over seeds: each draw applies one source resample to all seeds.
     print("\n=== Bootstrap CIs (source-grouped, pooled over seeds) ===\n",
           flush=True)
     rng = np.random.default_rng(42)
@@ -285,7 +295,8 @@ def main():
 
         bootstrap_results[contrast_name] = contrast_cis
 
-    # LOSO (modes with the sw-BPR recipe)
+    # LOSO for the sw-BPR modes: drop one signal's weight from the full-train
+    # weights, without retraining.
     loso_summary = None
     if args.mode in ("msclap", "mert", "decoupled"):
         print("\n=== LOSO ABLATION (held-out, full-train weights) ===\n",
@@ -333,7 +344,6 @@ def main():
                     f"{nt}={deltas_pp[nt]:+.2f}pp"
                     for nt in neg_types + ["overall"]), flush=True)
 
-    # Save
     out = pathlib.Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
 

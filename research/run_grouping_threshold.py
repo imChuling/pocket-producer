@@ -1,10 +1,15 @@
 """Grouping threshold for the pairwise fusion score on the frozen pack split.
 
-Protocol: research/protocol-grouping-threshold-v1.md. Scores every pair of
-items on each side of the frozen pack-only split with the deployed fusion
-weights (backend/ranking/grouping.py) and with plain MS-CLAP cosine, picks
-each score's threshold on the train packs, and reports held-out precision,
-recall and average precision once, with pack-level bootstrap intervals.
+Protocol: research/protocol-grouping-threshold-v1.md.
+
+- Scores every pair of items on each side of the frozen pack-only split with
+  the deployed fusion weights (backend/ranking/grouping.py) and with plain
+  MS-CLAP cosine.
+- Picks each score's threshold on the train packs.
+- Reports held-out precision, recall and average precision once, with
+  pack-level bootstrap intervals (10,000 resamples, generator seed 20261117).
+- Repeats the held-out report on the packs whose uploader has no pack on the
+  train side.
 
   backend/.venv/bin/python research/run_grouping_threshold.py \
     --items research/data/fsld/items_msclap_packonly.jsonl \
@@ -109,7 +114,10 @@ def pair_matrices(items, weights):
 
 
 def check_parity(items, fusion, weights, rng):
-    """The vectorised scores must equal the function the product calls."""
+    """The vectorized scores must equal the function the product calls.
+
+    Compares N_PARITY_CHECKS random pairs and raises above 1e-6.
+    """
     n = len(items)
     worst = 0.0
     for _ in range(N_PARITY_CHECKS):
@@ -152,7 +160,11 @@ class Side:
         }
 
     def pair_weights(self, pack_weights):
-        """Multiplicity of each pair under a bootstrap draw of packs."""
+        """Multiplicity of each pair under a bootstrap draw of packs.
+
+        A within-pack pair counts once per draw of its pack; a cross-pack
+        pair counts once per combination of draws of its two packs.
+        """
         wa, wb = pack_weights[self.pa], pack_weights[self.pb]
         return np.where(self.positive, wa, wa * wb)
 
@@ -182,13 +194,18 @@ def average_precision(order, positive, weights=None):
 
 
 def choose_thresholds(scores, positive):
-    """Primary (precision >= target, smallest) and F1-max thresholds."""
+    """Thresholds chosen on the train pairs.
+
+    - primary: the smallest threshold whose precision reaches
+      TARGET_PRECISION; falls back to f1_max when none does.
+    - f1_max: the threshold with the highest F1.
+    """
     order = np.argsort(-scores, kind="stable")
     s = scores[order]
     pos = positive[order]
     tp = np.cumsum(pos)
     seen = np.arange(1, len(s) + 1)
-    # Only cut between distinct scores: everything tied at s[k] joins together.
+    # Cut only between distinct scores: pairs tied at s[k] are accepted together.
     last_of_value = np.append(s[1:] != s[:-1], True)
     precision = tp / seen
     recall = tp / tp[-1]

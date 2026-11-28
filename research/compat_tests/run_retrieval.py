@@ -1,8 +1,9 @@
-"""Retrieval on the behavioural-test store.
+"""Retrieval on the behavioral-test store.
 
 Each pair's context is a query. Its true target is ranked among targets
-taken from other tracks, all analysed on the query's own beat grid. No audio
-is touched: everything comes from the features the behavioural tests stored.
+taken from other tracks, all analyzed on the query's own beat grid. No audio
+is touched: everything comes from the features the behavioral tests stored.
+Intervals resample whole tracks (2,000 resamples, seed 20261113).
 
   python -m research.compat_tests.run_retrieval \
     --store /path/to/store --output artifacts/compat-retrieval-musdb18
@@ -28,7 +29,7 @@ POOLS = {"any_role": 50, "same_role": 50, "tempo_matched": 10}
 # target. Queries with too few such tracks are left out of that pool.
 TEMPO_TOLERANCE = 0.02
 
-# Sums of scorers standardised within the query's pool. Nothing is fitted.
+# Sums of scorers standardized within the query's pool. Nothing is fitted.
 COMBINATIONS = {
     "classic_grid": ("chroma_beat_aligned", "rhythm_on_grid"),
     "classic_onset": ("chroma_beat_aligned", "onset_pattern"),
@@ -147,7 +148,7 @@ def _metric(values_by_track: dict[str, list[float]], rng, statistic=np.mean) -> 
 
 
 def summarise(ranks_by_track: dict[str, list[tuple[float, int]]], rng) -> dict:
-    """Recall@k, MRR and normalised rank from (rank, pool size) per query."""
+    """Recall@k, MRR and normalized rank from (rank, pool size) per query."""
 
     def per_track(function) -> dict[str, list[float]]:
         return {t: [function(r, n) for r, n in items] for t, items in ranks_by_track.items()}

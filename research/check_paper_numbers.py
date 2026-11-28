@@ -1,15 +1,16 @@
 """Cross-check paper numbers in lbd.tex against versioned artifact JSONs.
 
-Exits 0 if all checks pass, 1 if any fail. Designed to run before every
-PDF build to catch stale/miscopied numbers.
+Run before every PDF build to catch stale or miscopied numbers. Exits 0 if
+all checks pass, 1 if any fail.
 
-Two-layer verification:
-  1. Artifact check: hardcoded paper number == artifact value
-  2. Tex presence check: number string appears in current lbd.tex
+Two layers:
+- artifact check: the hardcoded paper number equals the artifact value;
+- tex presence check: the number string appears in the current lbd.tex
+  (skipped when the paper source is not present).
 
-Limitations: presence checks confirm substrings exist but cannot verify
-they appear in the correct context (e.g. attached to the right method).
-Manual review is still required for semantic correctness.
+Limitation: a presence check confirms that a substring exists, not that it
+sits in the right context (e.g. attached to the right method). Semantic
+correctness still needs manual review.
 
 Usage:
   python research/check_paper_numbers.py
@@ -133,8 +134,8 @@ def check_devset(tex, fusion, ablation):
     )
     check("§3/hard_tk_diff_-2.1pp_descriptive", -2.1, tk_diff, tol=0.05)
 
-    # This backs the tex claim "(negative in all 5 splits)", so a missing key
-    # must fail rather than silently skip the assertion.
+    # Backs the tex claim "(negative in all 5 splits)": a missing key must
+    # fail the check, not skip it.
     per_seed = ablation.get("bootstrap_ci_per_seed", {})
     check("§3/per_seed_ci_present", 5, len(per_seed))
     n_neg = sum(
@@ -144,14 +145,14 @@ def check_devset(tex, fusion, ablation):
     )
     check("§3/hard_tk_negative_in_all_5_splits", 5, n_neg)
 
-    # The body reports the delta "+4.0 \to -0.03\,pp", not the four absolute
-    # dev accuracies (artifact checks above still verify them).
+    # The body reports the delta "+4.0 \to -0.03\,pp" and omits the four
+    # absolute dev accuracies; the artifact checks above still verify them.
     check_not_in_tex("no_abs_accuracy_0.9293", "0.9293", tex)
     check_not_in_tex("no_abs_accuracy_0.9249", "0.9249", tex)
     check_in_tex("has_-0.03pp", "-0.03", tex)
     check_in_tex("has_label_gain_arrow", "+4.0 \\to -0.03", tex)
-    # Bare "2.1" also matches the held-out LAION "+2.1", so this anchors on
-    # the dev-set sentence to stay attached to the right claim.
+    # Bare "2.1" also matches the held-out LAION "+2.1", so anchor on the
+    # dev-set sentence to stay attached to the right claim.
     check_in_tex("has_dev_2.1pp", "by 2.1\\,pp", tex)
     check_in_tex("has_dev_2.1_all_splits", "negative in all 5 splits", tex)
     check_in_tex("has_exploratory", "exploratory", tex)
@@ -164,7 +165,7 @@ def check_devset(tex, fusion, ablation):
 
 
 def check_label_sensitivity(tex, fusion_mixed):
-    """§4: mixed-label +4.0pp claim against the old artifact."""
+    """§4: mixed-label +4.0 pp claim, checked against the older fusion-7sig artifact."""
     cos_neg = fusion_mixed["per_negative_type"]["cosine-only"]
     f5_neg = fusion_mixed["per_negative_type"]["fusion-5sig"]
     gain = round((f5_neg["hard_similar"] - cos_neg["hard_similar"]) * 100, 1)
@@ -177,7 +178,7 @@ def check_label_sensitivity(tex, fusion_mixed):
 
 
 def check_loso(tex, ablation):
-    """§4: LOSO tempo numbers stated in prose (table removed)."""
+    """§4: dev-set LOSO tempo and key deltas, stated in prose (no table)."""
     abl = ablation["ablation"]
     full = abl["full-fusion"]
     minus_tempo = abl["minus-tempo"]
@@ -208,15 +209,15 @@ def check_loso(tex, ablation):
     check_in_tex("has_key_loso", "$+0.94$/$+1.21$", tex)
     check_in_tex("has_loso_descriptive", "no CIs, descriptive", tex)
     check_in_tex("has_loso", "eave-one-signal-out", tex)
-    # Key's dev-set LOSO must not be sold as significant or as the
-    # deployment rationale: held-out MS-CLAP flips sign.
+    # Key's dev-set LOSO must not be presented as significant or as the
+    # deployment rationale: the held-out MS-CLAP delta has the opposite sign.
     check_not_in_tex("no_key_net_harmful", "net harmful", tex)
     check_not_in_tex("no_key_deploy_gloss",
                      "consistent with the deployment decision", tex)
 
 
 def check_heldout(tex, laion_corr):
-    """§4: held-out LAION delta vector (Table 1) from correction run."""
+    """§4: held-out LAION deltas (Table 1), from the correction run."""
     bs = laion_corr["bootstrap"]["fusion_vs_cosine"]
 
     hs = bs["hard_similar"]
@@ -239,15 +240,15 @@ def check_heldout(tex, laion_corr):
     check_in_tex("has_laion_overall_ci", "[-0.4, +1.6]", tex)
     check_in_tex("has_bootstrap", "bootstrap", tex)
 
-    # The "16--17 pp" claim is about the learned fusion only
-    # (cosine is frozen, not learned), so bound fusion_vs_rules alone.
+    # The "16--17 pp" claim concerns the learned fusion only (cosine is
+    # frozen, not learned), so bound fusion_vs_rules alone.
     fr = laion_corr["bootstrap"]["fusion_vs_rules"]["overall"]["point_delta"]
     check("§2/laion_fusion_rules_gap_>=16pp", True, fr * 100 >= 16.0)
     check("§2/laion_fusion_rules_gap_<=17.5pp", True, fr * 100 <= 17.5)
 
 
 def check_msclap_sensitivity(tex, msclap_corr):
-    """§4: MS-CLAP sensitivity full delta vector (Table 1) from correction run."""
+    """§4: MS-CLAP sensitivity deltas (Table 1), from the correction run."""
     bs = msclap_corr["bootstrap"]["fusion_vs_cosine"]
 
     hs = bs["hard_similar"]
@@ -260,8 +261,8 @@ def check_msclap_sensitivity(tex, msclap_corr):
     check("§4/msclap_hs_ci_above_zero", True, hs["ci_lo"] > 0)
     check("§4/msclap_easy_+0.1pp", 0.1,
           round(bs["easy"]["point_delta"] * 100, 1), tol=0.05)
-    # tol=0.1 on a 1-decimal value accepted -0.2 and 0.0 too; tightened to
-    # match its siblings. Artifact point_delta is -0.1487 -> -0.1.
+    # tol stays at 0.05 like its siblings: 0.1 on a 1-decimal value would
+    # also accept -0.2 and 0.0. Artifact point_delta is -0.1487 -> -0.1.
     check("§4/msclap_htk_-0.1pp", -0.1,
           round(bs["hard_tempo_key"]["point_delta"] * 100, 1), tol=0.05)
     check("§4/msclap_overall_+2.6pp", 2.6,
@@ -288,7 +289,7 @@ def check_msclap_sensitivity(tex, msclap_corr):
     check_in_tex("has_key_heldout_-0.12", "-0.12", tex)
     check_in_tex("has_key_nonreplication", "key's", tex)
 
-    # Rules trails the learned fusion 16--17 pp across the two
+    # Rules trails the learned fusion by 16--17 pp across the two
     # configurations of §3.2 (LAION 17.0, MS-CLAP 16.0). Bound fusion only:
     # cosine is frozen, not learned, and its gap (13.4 pp here) is not the claim.
     fr = msclap_corr["bootstrap"]["fusion_vs_rules"]["overall"]["point_delta"]
@@ -312,8 +313,8 @@ def check_msclap_sensitivity(tex, msclap_corr):
 def check_factorial(tex, factorial):
     """§4: descriptive 2x2 decomposition wording and numbers."""
     hs = factorial["factorial_effects"]["hard_similar"]
-    # +1.9/+0.5 are marginal shifts of the fusion-cosine GAP, computed
-    # from the per-condition deltas; verify from condition means.
+    # +1.9/+0.5 are marginal shifts of the fusion-minus-cosine gap. Recompute
+    # them here from the per-condition means.
     s = factorial["summaries"]
     deltas = {}
     for cond in s:
@@ -367,7 +368,7 @@ def check_deployment(tex, weights):
 
 
 def check_removed_claims(tex):
-    """Deleted claims that must NOT reappear in prose."""
+    """Removed claims that must not reappear in the paper's prose."""
     check_not_in_tex("no_v1_cosine_0.883", "0.883", tex)
     check_not_in_tex("no_v1_fusion_0.794", "0.794", tex)
     check_not_in_tex("no_v1_heldout_+0.83", "+0.83", tex)
@@ -407,7 +408,7 @@ def check_removed_claims(tex):
 
 
 def check_ledger_consistency():
-    """Verify claim-evidence ledger references current paper structure."""
+    """The claim-evidence ledger must reference the current paper structure."""
     ledger_path = ROOT / "docs" / "ismir2026" / "claim-evidence-ledger.md"
     if not ledger_path.exists():
         skipped.append("  SKIP  claim-evidence-ledger.md not present (private paper dir)")

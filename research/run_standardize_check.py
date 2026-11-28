@@ -1,11 +1,14 @@
 """Does per-signal standardization change the five-signal fusion?
 
-The five signals live on different scales (CLAP cosines cluster in a narrow
-band; tempo, key and tag overlap are [0, 1] with many exact zeros). This
-trains fusion-5sig with and without dividing each signal by its train-set
-standard deviation, on the same 5 source-grouped dev splits as run_fusion.py,
-and reports val pairwise accuracy per negative regime plus the raw-scale
-weights. Exploratory; not a paper number.
+The five signals live on different scales: CLAP cosines cluster in a narrow
+band, while tempo, key and tag overlap lie in [0, 1] with many exact zeros.
+
+- Trains fusion-5sig with and without dividing each signal by its train-set
+  standard deviation.
+- Uses the same 5 source-grouped dev splits as run_fusion.py.
+- Reports val pairwise accuracy per negative regime and the raw-scale
+  weights.
+- Exploratory; not a paper number.
 
 Usage:
   backend/.venv/bin/python research/run_standardize_check.py \

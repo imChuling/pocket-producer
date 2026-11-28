@@ -1,18 +1,18 @@
 """Build the per-item license manifest for the Freesound Loop Dataset.
 
 "Creative Commons" is not one license: each of the 9,493 loops carries its
-own license URL and its own permissions. This script classifies every item
-and records what each may be used for. Only `research_ok` items enter weak
-pretraining; only `redistribution_ok` items may ship in public artifacts.
+own license URL and its own permissions, so every item is classified
+separately:
+- only `research_ok` items enter weak pretraining;
+- only `redistribution_ok` items may ship in public artifacts.
 
-Inputs (fetched on demand):
-  research/data/fsld/metadata.json    from inside FSL10K.zip (Zenodo 3967852),
-                                      extracted via HTTP Range without
-                                      downloading the 8.8 GB archive
-  research/data/fsld/annotations/     annotations.zip from the same record
+Inputs (fetched on demand from Zenodo record 3967852):
+- research/data/fsld/metadata.json: read from inside FSL10K.zip with HTTP
+  Range requests, without downloading the 8.8 GB archive
+- research/data/fsld/annotations/: extracted from annotations.zip
 
 Output:
-  research/data/fsld/manifest.jsonl   one line per loop
+- research/data/fsld/manifest.jsonl: one line per loop
 """
 
 import argparse
@@ -27,8 +27,8 @@ ANNOTATIONS_URL = f"{FSLD_ZENODO_RECORD}/files/annotations.zip"
 
 DATA_DIR = pathlib.Path(__file__).parent / "data" / "fsld"
 
-# license URL substring → (class, research_ok, redistribution_ok, product_ok,
-#                          attribution_required)
+# License URL substring -> (class, research_ok, redistribution_ok, product_ok,
+# attribution_required). The first match wins, so by-nc must precede by.
 LICENSE_RULES = [
     ("publicdomain/zero", ("cc0", True, True, True, False)),
     ("licenses/zero", ("cc0", True, True, True, False)),
@@ -64,7 +64,7 @@ def classify_license(url: str) -> dict:
 
 
 class _HttpFile(io.RawIOBase):
-    """Minimal seekable HTTP file for reading single zip members remotely."""
+    """Seekable file over HTTP Range requests, for reading one zip member remotely."""
 
     def __init__(self, url: str):
         import requests

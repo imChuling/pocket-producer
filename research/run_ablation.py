@@ -1,9 +1,9 @@
 """Leave-one-signal-out ablation, error analysis, and bootstrap CIs.
 
-Produces artifacts/ablation/ablation.json with:
-  1. Ablation table: full-fusion vs each leave-one-out condition
-  2. Error analysis: examples where fusion wins but cosine loses (and vice versa)
-  3. Bootstrap 95% CIs on per-negative-type accuracy
+Writes <output>/ablation.json (default artifacts/ablation) with:
+- ablation table: full fusion against each leave-one-out condition;
+- error analysis: pairs where fusion wins and cosine loses, and the reverse;
+- source-grouped bootstrap 95% CIs on per-negative-type accuracy, per seed.
 
 Usage:
   python research/run_ablation.py \
@@ -127,7 +127,7 @@ def train_logistic(train, feature_idx, seed, epochs=300, lr=0.05):
 
 
 def evaluate_detailed(examples, w, feature_idx):
-    """Returns per-pair results for error analysis."""
+    """Per-pair results (win, margin, signals, item ids) for error analysis."""
     pairs = []
     for ex in examples:
         sp = w @ ex["pos"][feature_idx]
@@ -164,10 +164,10 @@ def aggregate(pairs):
 
 
 def _grouped_boot(values_by_source, n_boot, alpha):
-    """Source-grouped bootstrap of a mean: resample SOURCES with replacement.
+    """Source-grouped bootstrap of a mean: resample sources with replacement.
 
-    Pairs within a source are correlated (shared context and positives),
-    so the source is the exchangeable unit, not the pair.
+    Pairs within a source are correlated (shared context and positives), so
+    the exchangeable unit is the source. Resample b uses default_rng(b).
     """
     sources = sorted(values_by_source)
     sums = np.array([sum(values_by_source[s]) for s in sources])
@@ -188,7 +188,7 @@ def _grouped_boot(values_by_source, n_boot, alpha):
 
 
 def bootstrap_ci(pairs, n_boot=2000, alpha=0.05):
-    """Source-grouped bootstrap per neg_type (and overall)."""
+    """Source-grouped bootstrap CI per negative type and overall."""
     grouped = {}
     for p in pairs:
         grouped.setdefault(p["neg_type"], {}).setdefault(p["source_id"], []).append(
@@ -211,7 +211,7 @@ def bootstrap_ci(pairs, n_boot=2000, alpha=0.05):
 
 
 def bootstrap_paired_diff_ci(pairs_a, pairs_b, n_boot=2000, alpha=0.05):
-    """Source-grouped bootstrap CI on the paired per-pair difference (a - b)."""
+    """Source-grouped bootstrap CI on the paired per-pair win difference (a - b)."""
     grouped = {}
     for pa, pb in zip(pairs_a, pairs_b):
         d = pa["win"] - pb["win"]
@@ -261,19 +261,18 @@ def main():
         val = [e for e in examples if e["source_id"] in set(val_sources)]
         print(f"\n--- Seed {seed} (train={len(train)}, val={len(val)}) ---", flush=True)
 
-        # Full fusion
         w_full = train_logistic(train, full_idx, seed)
         pairs_full = evaluate_detailed(val, w_full, full_idx)
         acc_full = aggregate(pairs_full)
         print(f"  full-fusion:  {acc_full}", flush=True)
 
-        # Cosine only
+        # Cosine needs no training: a single monotone signal.
         w_cos = np.ones(1)
         pairs_cos = evaluate_detailed(val, w_cos, cosine_idx)
         acc_cos = aggregate(pairs_cos)
         print(f"  cosine-only:  {acc_cos}", flush=True)
 
-        # --- 1. Ablation: leave-one-out ---
+        # 1. Leave-one-signal-out: retrain without each signal in turn.
         ablation_seed = {"full-fusion": acc_full, "cosine-only": acc_cos}
         for drop_i, drop_name in enumerate(SIGNALS):
             keep = np.array([i for i in range(len(SIGNALS)) if i != drop_i])
@@ -286,7 +285,7 @@ def main():
             print(f"  {label:25s} overall={acc_drop['overall']:.4f} (delta={delta:+.4f})", flush=True)
         all_ablation[seed] = ablation_seed
 
-        # --- 2. Error analysis (on this seed's val set) ---
+        # 2. Error analysis on this seed's val set.
         fusion_wins_cos_loses = []
         cos_wins_fusion_loses = []
         for pf, pc in zip(pairs_full, pairs_cos):
@@ -330,7 +329,7 @@ def main():
               f"cosine_wins={len(cos_wins_fusion_loses)}, "
               f"net_gain={len(fusion_wins_cos_loses) - len(cos_wins_fusion_loses)}", flush=True)
 
-        # --- 3. Bootstrap CIs ---
+        # 3. Source-grouped bootstrap CIs on this seed's val set.
         ci_full = bootstrap_ci(pairs_full)
         ci_cos = bootstrap_ci(pairs_cos)
         ci_diff = bootstrap_paired_diff_ci(pairs_full, pairs_cos)
@@ -343,7 +342,7 @@ def main():
                   f"cosine={c['mean']:.4f} [{c['ci_lo']:.4f}, {c['ci_hi']:.4f}]  "
                   f"diff={d['mean_diff']:+.4f} [{d['ci_lo']:+.4f}, {d['ci_hi']:+.4f}]", flush=True)
 
-    # --- Aggregate ablation across seeds ---
+    # Ablation means over seeds.
     print("\n=== Ablation summary (mean over 5 seeds) ===\n", flush=True)
     abl_summary = {}
     conditions = list(all_ablation[SEEDS[0]].keys())
@@ -359,14 +358,15 @@ def main():
             abl_summary[cond][nt + "_mean"] = round(statistics.mean(vals), 4)
         if cond.startswith("minus-"):
             # delta_overall = full minus ablated: positive means removing the
-            # signal lowers accuracy, i.e. the signal helps.
+            # signal lowers accuracy, i.e. the signal helps. run_ablation_7sig.py
+            # uses the opposite sign.
             delta = round(abl_summary["full-fusion"]["overall_mean"] - abl_summary[cond]["overall_mean"], 4)
             abl_summary[cond]["delta_overall"] = delta
         print(f"  {cond:25s} overall={abl_summary[cond]['overall_mean']:.4f} ± {abl_summary[cond]['overall_std']:.4f}"
               + (f"  delta={abl_summary[cond].get('delta_overall', 0):+.4f}" if cond.startswith("minus-") else ""),
               flush=True)
 
-    # --- Aggregate error analysis ---
+    # Error-analysis means over seeds.
     print("\n=== Error analysis summary (mean over 5 seeds) ===\n", flush=True)
     err_summary = {
         "mean_fusion_wins": round(statistics.mean([all_errors[s]["fusion_wins_cosine_loses"] for s in SEEDS]), 1),
@@ -387,12 +387,12 @@ def main():
               f"cosine_wins={err_summary[f'{nt}_cosine_wins']}, "
               f"net={err_summary[f'{nt}_net']}", flush=True)
 
-    # --- Per-seed bootstrap CIs (NOT pooled) ---
-    # Each seed has a different validation split, so seeds are separate
-    # experiments here. Averaging CI endpoints across seeds is not a valid
-    # pooled bootstrap and was removed; inference across seeds is reserved
-    # for the held-out evaluation (joint source resampling in
-    # bootstrap_heldout.py).
+    # Per-seed bootstrap CIs, not pooled:
+    # - each seed has a different validation split, so the seeds are separate
+    #   experiments here;
+    # - averaging CI endpoints across seeds is not a valid pooled bootstrap;
+    # - inference across seeds is reserved for the held-out evaluation (joint
+    #   source resampling in bootstrap_heldout.py).
     print("\n=== Per-seed source-grouped CIs (no cross-seed pooling) ===\n",
           flush=True)
     for s in SEEDS:

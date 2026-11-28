@@ -1,9 +1,15 @@
 """Render the representation sensitivity comparison figure.
 
-Four columns: LAION-CLAP, MS-CLAP (sw-BPR), MERT-v1-95M (sw-BPR),
-Decoupled (MERT mining + CLAP signals).
-Dot-and-whisker plot of fusion-minus-cosine delta per negative regime,
-with source-level bootstrap 95% CIs.
+Dot-and-whisker plot of the fusion-minus-cosine delta per negative regime,
+with source-level bootstrap 95% CIs, for four configurations:
+- LAION-CLAP
+- MS-CLAP (sw-BPR)
+- MERT-v1-95M (sw-BPR)
+- Decoupled (MERT mining + CLAP signals)
+
+A configuration whose artifact is missing is skipped. Writes
+artifacts/heldout-eval-mert/sensitivity-comparison.{png,pdf} and prints the
+cross-representation swing per regime.
 
 Usage:
   python research/render_three_rep_figure.py
@@ -135,7 +141,7 @@ def render() -> None:
     fig.savefig(OUT_PNG, dpi=600, bbox_inches="tight", pad_inches=0.03)
     plt.close(fig)
 
-    # Print the swing statistic
+    # Swing: max minus min point delta across representations, per regime.
     swing_data = {}
     for regime in REGIMES:
         points = [deltas[label][regime]["point_delta"] * 100

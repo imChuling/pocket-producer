@@ -1,8 +1,11 @@
 """Held-out LOSO ablation: retrain with one signal dropped, evaluate on held-out.
 
-For each of the 5 signals, trains a "minus-one" BPR fusion on the train
-split and evaluates on the frozen held-out split.  Computes per-negative-type
-deltas to verify that regime-dependent signal contributions replicate.
+- For each of the 5 signals, trains a "minus-one" BPR fusion and evaluates
+  it on the frozen held-out split.
+- Each seed trains on a 75% source subset of the train split
+  (val_fraction=0.25), the recipe of run_heldout_eval.py.
+- Per-negative-type deltas check whether the regime-dependent signal
+  contributions replicate.
 
 Usage:
   backend/.venv/bin/python research/loso_heldout.py \
@@ -62,7 +65,7 @@ def main():
     heldout_examples = build_feature_examples(heldout_items, seed=PAIR_SEED, aux=aux)
     print(f"  {len(train_examples)} train, {len(heldout_examples)} held-out", flush=True)
 
-    # Full 5-signal baseline on held-out (retrained on train split)
+    # Full 5-signal baseline plus one minus-<signal> condition per signal.
     conditions = {"full-5sig": list(FUSION_5SIG_IDX)}
     for drop_i, drop_name in enumerate(SIGNAL_NAMES):
         remaining = [idx for idx in FUSION_5SIG_IDX if idx != FUSION_5SIG_IDX[drop_i]]
@@ -96,7 +99,8 @@ def main():
               + "  ".join(f"{nt}={entry[f'mean_{nt}']:.4f}" for nt in neg_types),
               flush=True)
 
-    # Compute LOSO deltas
+    # LOSO delta = minus-<signal> mean - full mean; negative means removing
+    # the signal hurts.
     full = results["full-5sig"]
     neg_types = sorted({k.replace("mean_", "") for k in full
                         if k.startswith("mean_") and k != "mean_overall"})

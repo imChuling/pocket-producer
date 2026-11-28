@@ -1,8 +1,8 @@
 """Aggregate proposal telemetry into per-model acceptance metrics.
 
 Joins the served-list log (ranking_requests) with interaction events
-(ranking_feedback), both as the JSONL files written by the export script,
-which keeps only allowlisted fields and replaces user IDs with a salted hash:
+(ranking_feedback). Both are read from the JSONL export, which keeps only
+allowlisted fields and replaces user IDs with a salted hash:
 
   cd backend && FEEDBACK_EXPORT_SALT=... .venv/bin/python -m scripts.export_feedback \
     --out ../artifacts/feedback-export
@@ -18,8 +18,9 @@ Per served model and implementation revision:
   undo_per_insert       matched undone placements / successful logged placements
   preview_reject_rate   previewed proposals later rejected / previewed
   mean_accepted_rank    mean served rank over unique chosen proposals
-Bootstrap CIs (percentile, resampled over requests) are reported for
-list_acceptance and undo_per_insert.
+
+Percentile bootstrap CIs (10,000 resamples of whole requests, seed 20260825)
+are reported for list_acceptance and undo_per_insert.
 
 Usage:
   backend/.venv/bin/python research/analyze_feedback.py \
@@ -54,10 +55,12 @@ def load_jsonl(path):
 
 
 def join_events(requests, feedback):
-    """Attach feedback events to their served request; return orphan count.
+    """Attach feedback events to their served request.
 
-    Count events lacking a matching exposure, including server-rejected
-    attribution and differing participant hashes when both hashes exist.
+    Returns (requests with events, orphan count). An event is an orphan when:
+    - its request_id matches no served list;
+    - the server rejected its attribution (exposure_verified is False);
+    - its participant hash differs from the request's and both exist.
     """
     by_request = {r["request_id"]: dict(r, events=[]) for r in requests}
     orphans = 0
@@ -138,7 +141,7 @@ def _served_model(req):
     model = req.get("model_id_served", "unknown")
     revision = req.get("implementation_revision")
     if model == "beat-fit-v1" and not revision:
-        # Older exports identify the measurement, but not the exact code revision.
+        # Older exports lack the code revision; infer it from the signal names.
         names = req.get("candidate_signal_names")
         if names == ["chroma_beat_aligned", "onset_pattern"]:
             revision = "legacy-full-grid"

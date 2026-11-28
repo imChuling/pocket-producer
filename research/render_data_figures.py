@@ -1,13 +1,16 @@
 """Render the held-out sensitivity figure for the ISMIR LBD.
 
-The figure is a dot-and-whisker plot of the held-out fusion-minus-cosine
-delta, using the versioned corrective artifacts.  This is the most direct
-visualization of the paper's bounded empirical claim: the apparent gain is
-configuration- and negative-regime-dependent.
+- Panel (a): dot-and-whisker plot of the held-out fusion-minus-cosine delta,
+  from the versioned corrective artifacts. Points are estimates in percentage
+  points; whiskers are the source-level bootstrap 95% CI recorded in each
+  artifact.
+- Panel (b): the development-only 2x2 factorial map.
+- The figure is the most direct view of the paper's bounded empirical claim:
+  the apparent gain depends on configuration and negative regime.
+- By design there are no bars and no lines connecting categorical regimes.
 
-The plot deliberately does not show bars or connect categorical regimes with
-lines.  Points show the estimate in percentage points and whiskers show the
-source-level bootstrap 95% CI recorded in each artifact.
+Outputs: docs/ismir2026/assets/heldout-sensitivity.{pdf,svg,png} and the
+grayscale preview heldout-sensitivity-gray.png.
 """
 
 from __future__ import annotations
@@ -59,12 +62,11 @@ def render() -> None:
     }
     factorial = load_factorial()
 
-    # Editorial two-panel layout: a forest plot for the held-out comparison
-    # and a small factorial map for the development-only configuration check.
-    # Both panels are data-derived; pastel blocks are only an encoding aid.
-    # Stack the panels vertically.  In the two-column paper layout a side-by-
-    # side heatmap makes the configuration labels unreadably small; stacking
-    # gives both panels the full column width while preserving the same data.
+    # Two stacked panels: a forest plot of the held-out comparison and a small
+    # factorial map of the development-only configuration check.
+    # - Both panels are data-derived; the pastel blocks are only an encoding aid.
+    # - Stacking gives each panel the full column width. Side by side in the
+    #   two-column paper, the configuration labels become unreadably small.
     fig, (ax, hx) = plt.subplots(
         2, 1, figsize=(3.48, 2.95), dpi=300,
         gridspec_kw={"height_ratios": [1.35, 0.9], "hspace": 0.72},
@@ -132,9 +134,9 @@ def render() -> None:
     ax.text(-0.02, 1.16, "(a)  Held-out", transform=ax.transAxes,
             fontsize=7.2, fontweight="bold", va="top")
 
-    # Panel (b): a compact 2x2 configuration map.  This is more informative
-    # than another bar chart because it exposes the full representation x
-    # training interaction behind the held-out cross-configuration swing.
+    # Panel (b): a compact 2x2 configuration map. It shows the full
+    # representation x training interaction behind the held-out
+    # cross-configuration swing, which a bar chart would hide.
     config_keys = [
         "A_laion_uniform",
         "B_laion_sourceweighted",
@@ -174,7 +176,7 @@ def render() -> None:
     fig.savefig(OUT_SVG, metadata=SVG_METADATA, bbox_inches="tight", pad_inches=0.025)
     fig.savefig(OUT_PNG, dpi=600, bbox_inches="tight", pad_inches=0.025)
 
-    # A grayscale preview is part of the publication QA loop.
+    # Grayscale preview, used in the publication QA check.
     from PIL import Image, ImageOps
 
     ImageOps.grayscale(Image.open(OUT_PNG)).save(OUT_GRAY)

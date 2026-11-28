@@ -1,9 +1,10 @@
 """2x2 factorial: representation (LAION vs MS-CLAP) x training (uniform vs source-weighted BPR).
 
-Runs on the 484 train sources only (five random source holdouts). Does NOT touch
-the 121 held-out sources.
-
-Protocol: research/protocol-factorial-v1.md
+- Protocol: research/protocol-factorial-v1.md
+- Runs on the 484 train sources only (five random source holdouts). The 121
+  held-out sources are not touched.
+- Reports the fusion accuracy's main effects and interaction per regime
+  (overall, hard_similar, hard_tempo_key) and the fusion-minus-cosine deltas.
 
 Usage:
   backend/.venv/bin/python research/run_factorial.py \
@@ -42,7 +43,7 @@ RULES_IDX, RULES_WEIGHTS = rules_standin()
 
 
 def run_condition(items, condition_name, use_source_weighting, seeds, pair_seed):
-    """Five random source holdouts for one condition; per-seed val results.
+    """Five random source holdouts for one condition; returns per-seed val results.
 
     Negatives are mined before the split, so they can cross it (protocol
     errata, 2026-11-16).
@@ -67,15 +68,13 @@ def run_condition(items, condition_name, use_source_weighting, seeds, pair_seed)
         train = [e for e in examples if e["source_id"] in train_set]
         val = [e for e in examples if e["source_id"] not in train_set]
 
-        # Rules baseline (no training)
+        # Rules and cosine are fixed baselines; only fusion-5sig is trained.
         ev_rules = evaluate(val, RULES_WEIGHTS, RULES_IDX)
         all_results["rules"].append(ev_rules)
 
-        # Cosine baseline (no training)
         ev_cos = evaluate(val, np.ones(1), np.array([0]))
         all_results["cosine"].append(ev_cos)
 
-        # Fusion-5sig
         w = train_logistic(train, FUSION_5SIG_IDX, seed,
                            source_weights=sw, neg_type_weights=ntw)
         ev_fus = evaluate(val, w, FUSION_5SIG_IDX)
@@ -92,7 +91,7 @@ def run_condition(items, condition_name, use_source_weighting, seeds, pair_seed)
 
 
 def summarize(results):
-    """Compute mean/std over seeds for each regime."""
+    """Mean and std over seeds, per method and regime."""
     summary = {}
     for method, seed_results in results.items():
         neg_types = sorted({k for r in seed_results for k in r})
@@ -109,7 +108,7 @@ def summarize(results):
 
 
 def compute_deltas(summary):
-    """Fusion-cosine deltas per regime."""
+    """Fusion-minus-cosine delta per regime, in percentage points."""
     deltas = {}
     for nt in summary["fusion"]:
         fus_mean = summary["fusion"][nt]["mean"]
@@ -151,7 +150,7 @@ def main() -> int:
         all_deltas[name] = deltas
         all_mean_weights[name] = [round(float(x), 4) for x in mean_w]
 
-    # Main effects and interaction on hard_similar
+    # Main effects and interaction of the fusion accuracy, per regime.
     print("\n" + "=" * 60)
     print("  FACTORIAL ANALYSIS")
     print("=" * 60)
@@ -188,7 +187,6 @@ def main() -> int:
         print(f"    Training:             {train_effect:+.2f} pp")
         print(f"    Interaction:          {interaction:+.2f} pp")
 
-    # Also show fusion-cosine deltas
     print("\n  Fusion-cosine deltas (pp):")
     for regime in regimes:
         row = "    "
@@ -196,7 +194,6 @@ def main() -> int:
             row += f"{name}: {all_deltas[name].get(regime, '?'):+.2f}  "
         print(row)
 
-    # Save
     out = pathlib.Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
     report = {

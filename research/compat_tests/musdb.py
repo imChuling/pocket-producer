@@ -1,8 +1,8 @@
 """MUSDB18-HQ reader: (context, target) pairs streamed from the release zip.
 
-Each track is read straight out of the archive, one track at a time, so the
-dataset never has to be unpacked. Every one of the four stems is the target
-once, with the other three as its context.
+Tracks are read straight out of the archive, one at a time, so the dataset
+never has to be unpacked. Each of the four stems is the target once, with
+the other three as its context.
 """
 
 import io

@@ -1,8 +1,9 @@
-"""Behavioural tests for compatibility scorers.
+"""Behavioral tests for compatibility scorers.
 
 For every (context, target) pair, score the original target and each
 perturbed copy against the context with every scorer, then report how
-often the original wins.
+often the original wins. Intervals are percentile bootstraps that resample
+whole tracks (2,000 resamples, seed 20261112).
 
 Two stages, run from the repository root:
 
@@ -104,8 +105,10 @@ def load_store(store: pathlib.Path) -> dict:
 def foreign_candidates(cache: dict) -> dict[str, dict[str, signals.ClipFeatures]]:
     """Each pair's random negatives, cut on that pair's own beat grid.
 
-    A target from another track is heard against this context's beats, so
+    A target from another track is scored against this context's beats, so
     its beat-synchronous features are pooled again from its stored frames.
+    Up to RANDOM_NEGATIVES are drawn per pair, with a generator seeded by
+    [BOOTSTRAP_SEED, pair index].
     """
     pair_ids = sorted(cache)
     chosen_for: dict[str, dict[str, signals.ClipFeatures]] = {}
@@ -163,8 +166,8 @@ def analyse(cache: dict) -> dict:
 
     Pitch and tempo perturbations are also compared against their round-trip
     control, which went through the same processing but ended at the original
-    pitch or tempo. A scorer that only reacts to processing artefacts beats
-    the perturbed copy with the original but not with the control.
+    pitch or tempo. A scorer that only reacts to processing artifacts prefers
+    the original to the perturbed copy but does not prefer the control to it.
     """
     weights = signals.load_fusion_weights()
     rng = np.random.default_rng(BOOTSTRAP_SEED)

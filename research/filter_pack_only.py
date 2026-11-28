@@ -1,13 +1,13 @@
 """Filter an items JSONL to pack-only sources.
 
 FSLD manifest rows fall back to `user:<username>` as source_id when the
-sound has no pack.  Same-uploader grouping is a weaker proxy for shared
-production context than pack co-membership, so the pack-only corpus
-drops every `user:`-grouped source.
+sound has no pack. Same-uploader grouping is a weaker proxy for shared
+production context than pack co-membership, so the pack-only corpus drops
+every `user:`-grouped source.
 
-Optionally also restricts to a set of source_ids from a split file
-(--train-only), so development experiments can run strictly on the
-train side of a frozen held-out split.
+With --train-only <split.json>, the held-out sources are dropped as well, so
+development experiments run strictly on the train side of a frozen held-out
+split.
 
 Usage:
   python research/filter_pack_only.py \

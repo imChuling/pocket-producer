@@ -1,13 +1,13 @@
 """Train fusion-5sig on a full items file and export deployment weights.
 
-Trains the same BPR logistic fusion as run_fusion.py, but on ALL examples
-from the given items file (no validation carve-out; this is a deployment
-export, not an evaluation), averaging weights over the standard 5 seeds.
-
-The items file should be the pack-only TRAIN side of the frozen held-out
-split, in the DEPLOYED embedding space (msclap-2023), so the shipped
-ranker matches both the paper's training recipe and the production
-representation.
+- Same BPR logistic fusion as run_fusion.py, trained on all examples of the
+  items file. There is no validation carve-out: this is a deployment export,
+  not an evaluation.
+- Recipe: source-weighted BPR with hard_similar negatives weighted x2.0.
+- The exported weights are the mean over the standard 5 seeds.
+- The items file should be the pack-only train side of the frozen held-out
+  split, in the deployed embedding space (msclap-2023), so the shipped ranker
+  matches both the paper's training recipe and the production representation.
 
 Usage:
   backend/.venv/bin/python research/export_fusion_weights.py \

@@ -1,8 +1,11 @@
 """Download Freesound HQ preview MP3s for all 1,797 pack-only items.
 
-Used when FSL10K.zip (original WAVs) is unavailable. Preview audio is
-sufficient for MERT embedding computation; the difference from source
-WAVs is noted in the sensitivity report as a known limitation.
+- Fallback for when FSL10K.zip (the original WAVs) is unavailable.
+- Preview audio is sufficient for computing MERT embeddings. The difference
+  from the source WAVs is noted in the sensitivity report as a known
+  limitation.
+- Output: research/data/fsld/previews/<freesound_id>.mp3. Files already on
+  disk are skipped, so a run can be resumed.
 
 Usage:
   python research/download_all_previews.py

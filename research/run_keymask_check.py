@@ -2,14 +2,16 @@
 
 Online the host DAW exposes no key, so the key signal is always 0, but the
 shipped weights were trained with key present. On the dev splits this
-compares, all under key = 0 at evaluation time:
+compares, both with key = 0 at evaluation time:
 
   raw      weights trained with key present (the shipped recipe)
   masked   weights trained with key zeroed, as it is online
 
-plus the raw weights evaluated with key present, as the reference the paper
-reports. Deployed recipe only (MS-CLAP space, source-weighted BPR,
-hard_similar x2) unless --mode laion. Exploratory; not a paper number.
+- The raw weights are also evaluated with key present, as the reference the
+  paper reports.
+- Deployed recipe only (MS-CLAP space, source-weighted BPR, hard_similar x2)
+  unless --mode laion.
+- Exploratory; not a paper number.
 
 Usage:
   backend/.venv/bin/python research/run_keymask_check.py \

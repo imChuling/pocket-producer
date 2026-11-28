@@ -1,11 +1,14 @@
-"""Assignment on the behavioural-test store: which project does a stem belong to?
+"""Assignment on the behavioral-test store: which project does a stem belong to?
 
 Protocol: research/protocol-assignment-v1.md. The mirror image of
-run_retrieval: each pair's removed stem is a query, and it is ranked against
-candidate contexts (its own and contexts of other tracks), with the stem's
-beat-synchronous features pooled on each candidate context's grid. Pools,
-scorers, combinations and statistics are retrieval's own functions, used
-unchanged. No audio is touched.
+run_retrieval:
+- each pair's removed stem is a query, ranked against candidate contexts
+  (its own and contexts of other tracks);
+- the stem's beat-synchronous features are pooled on each candidate
+  context's grid;
+- pools, scorers, combinations and statistics are run_retrieval's own
+  functions, used unchanged;
+- no audio is touched.
 
   python -m research.compat_tests.run_assignment \
     --store /path/to/musdb18_v1 \
@@ -55,9 +58,9 @@ def check_store(store: pathlib.Path) -> None:
 def score_contexts(cache: dict, query: str, contexts: list[str], weights, embedders) -> dict:
     """Every scorer for the query stem against each candidate context, true one first.
 
-    The stem is heard placed into each project: its beat-synchronous part is
-    pooled on that context's grid, and every scorer sees the context as the
-    session and the stem as the candidate.
+    The stem is scored as if placed into each project: its beat-synchronous
+    part is pooled on that context's grid, and every scorer sees the context
+    as the session and the stem as the candidate.
     """
     rows = [
         signals.score_all(

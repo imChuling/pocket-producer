@@ -1,4 +1,4 @@
-"""Figures for a behavioural-test report.
+"""Figures for a behavioral-test report.
 
     python -m research.compat_tests.render_report --report <report.json> --output <dir>
 
@@ -74,15 +74,16 @@ PITCH_SCORERS = [
     "fusion5_online",
 ]
 
-# Okabe-Ito, distinguishable under the common forms of colour blindness.
+# Okabe-Ito, distinguishable under the common forms of color blindness.
 LINE_COLORS = ["#0072B2", "#E69F00", "#009E73", "#CC79A7", "#56B4E9", "#D55E00"]
 BAR_COLORS = ("#0072B2", "#E69F00")
 
 PASS_MARK, REVERSED_MARK = "▲", "▼"
 
-# Cells a signal is not built to respond to: rhythm-only signals ignore pitch
-# and bar-level harmony, harmony-only signals ignore sub-beat timing and tempo,
-# and the best-alignment search maximises over key and delay by design.
+# Cells a signal is not built to respond to (hatched in the pass matrix):
+# - rhythm-only signals ignore pitch and bar-level harmony;
+# - harmony-only signals ignore sub-beat timing and tempo;
+# - the best-alignment search maximizes over key and delay by design.
 # Embeddings, fusion and COCOLA claim general compatibility, so none here.
 _RHYTHM_ONLY = ("rhythm_on_grid", "onset_pattern", "tempo")
 _HARMONY_ONLY = (

@@ -1,25 +1,30 @@
-"""Behavioural guardrail for a set of linear ranking weights.
+"""Behavioral guardrail for a set of linear ranking weights.
 
-A weight vector over named signals is scored on a stored behavioural-test
+A weight vector over named signals is scored on a stored behavioral-test
 feature set and compared with the deployed five-signal fusion on the
 protocol's primary endpoints (P1 to P5) and on gain invariance:
 
 - an endpoint the baseline passes (95% interval above 0.5) must still pass;
 - the gain-6dB win rate may not sit further from 0.5 than the baseline's.
 
-Statistics follow run_behavioral: per-pair score differences, a tie counts
-as half a win, track-level bootstrap intervals. Each endpoint is resampled
-with the same seeded generator for both weight sets, so the two intervals
-use identical resamples (they differ from the report's intervals, which
-share one generator across all summaries; the win rates are identical).
+Statistics follow run_behavioral:
+- per-pair score differences, where a tie counts as half a win;
+- track-level bootstrap intervals (whole tracks are resampled);
+- each endpoint is resampled with the same seeded generator for both weight
+  sets, so the two intervals use identical resamples. They differ from the
+  report's intervals, which share one generator across all summaries; the
+  win rates are identical.
 
   python -m research.compat_tests.guardrail --weights candidate.json \
     --store research/data/compat/musdb18_v1 --output verdict.json
 
 The weights file has the fusion artifact's shape: {"signals": [...], "weights": [...]}.
-The CLI binds evaluation to the inspected MUSDB cache identity manifest by
-default; another store requires an explicit --manifest. Direct check() calls
-without a manifest are labelled unbound-development-only.
+
+Manifest binding:
+- the CLI binds evaluation to the inspected MUSDB cache identity manifest by
+  default; another store requires an explicit --manifest;
+- direct check() calls without a manifest are labeled
+  unbound-development-only.
 """
 
 import argparse
@@ -39,10 +44,10 @@ BASELINE_WEIGHTS = ROOT / "artifacts" / "fusion-deploy" / "weights.json"
 DEFAULT_STORE = ROOT / "research" / "data" / "compat" / "musdb18_v1"
 DEFAULT_MANIFEST = ROOT / "research" / "manifests" / "musdb18-behavioral-v1-cache.json"
 
-# Signal names used by the deployed ranker and its logs, as behavioural-test
-# scorers. Key and tags are zero here: stems carry no key or tags, and the
-# host reports no key (online the key term is non-zero only when the typed
-# intent states one). This matches fusion5_online.
+# Signal names used by the deployed ranker and its logs, mapped to
+# behavioral-test scorers. Key and tags map to None and score zero: stems
+# carry no key or tags, and the host reports no key (online the key term is
+# non-zero only when the typed intent states one). This matches fusion5_online.
 ALIASES = {
     "audio_cos_mean": "clap_cos_mean",
     "audio_cos_max": "clap_cos_max",

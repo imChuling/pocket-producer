@@ -1,16 +1,20 @@
-"""Leave-one-signal-out ablation over the FULL 7-signal fusion.
+"""Leave-one-signal-out ablation over the full 7-signal fusion.
 
-Answers the question the 5-signal ablation (run_ablation.py) cannot:
-what is the measured marginal contribution of each session-structure
-signal (role_gap, harmonic) inside the 7-signal fusion?
+Measures the marginal contribution of each session-structure signal
+(role_gap, harmonic) inside the 7-signal fusion, which the 5-signal ablation
+(run_ablation.py) cannot.
 
-Reuses the exact feature builder, pair construction, seeds, and trainer
-from run_fusion.py so results are directly comparable to
-artifacts/fusion-7sig/fusion.json.
+- Reuses the feature builder, pair construction, seeds and trainer of
+  run_fusion.py, so results are directly comparable to
+  artifacts/fusion-7sig/fusion.json.
+- Requires the chroma and role-prompt files from extract_fsld_features.py
+  and aborts without them.
 
-Produces artifacts/ablation-7sig/ablation.json:
-  full-7sig + one minus-<signal> condition per signal,
-  5-seed mean overall / per-negative-type accuracy and deltas.
+Writes artifacts/ablation-7sig/ablation.json:
+- full-7sig plus one minus-<signal> condition per signal;
+- 5-seed mean overall and per-negative-type accuracy;
+- deltas as (minus-X mean) - (full-7sig mean): negative means removing X
+  hurts.
 
 Usage:
   python research/run_ablation_7sig.py \

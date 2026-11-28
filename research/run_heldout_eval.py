@@ -1,12 +1,18 @@
 """Held-out dual-track evaluation.
 
-Track 1: retrain 5-signal fusion on the TRAIN split, evaluate pairwise
-accuracy on the HELD-OUT split.  Negative pools for pair construction are
-restricted to items within each split; no leakage.
+Track 1:
+- Retrains the 5-signal fusion on train-split sources and evaluates pairwise
+  accuracy on the held-out split.
+- Each seed trains on a 75% source subset of the train split
+  (val_fraction=0.25). The protocol asks for the full train side;
+  run_heldout_correction.py is the corrected run.
+- Negative pools for pair construction are restricted to items within each
+  split; no leakage.
 
-It also lists the held-out hard_similar pairs on which fusion and cosine
-disagree and writes them to track2_pairs.json for inspection; the eval
-report records only their counts.
+Track 2 preparation:
+- Lists the held-out hard_similar pairs on which fusion and cosine disagree
+  and writes them to track2_pairs.json for inspection. The eval report
+  records only their counts.
 
 Usage (pack-only, protocol-heldout-v2):
   python research/run_heldout_eval.py \
@@ -71,7 +77,10 @@ def load_aux(items, chroma_path, role_prompts_path):
 
 
 def find_disagreement_pairs(heldout_examples, w_fusion, w_cosine):
-    """Find hard_similar pairs where fusion and cosine disagree."""
+    """Held-out hard_similar pairs where fusion and cosine disagree.
+
+    Returns (disagreements, concordant pairs sorted by smallest fusion margin).
+    """
     fusion_idx = np.array(FUSION_5SIG_IDX)
     cosine_idx = np.array(COSINE_IDX)
 
@@ -133,7 +142,7 @@ def main():
     print(f"Items: {len(train_items)} train, {len(heldout_items)} held-out", flush=True)
 
     aux_all = load_aux(all_items, args.chroma, args.role_prompts)
-    # aux is keyed by item_id, works for both splits
+    # aux is keyed by item_id, so one copy serves both splits.
 
     print("\nBuilding train feature examples...", flush=True)
     train_examples = build_feature_examples(train_items, seed=PAIR_SEED, aux=aux_all)
@@ -143,7 +152,7 @@ def main():
     heldout_examples = build_feature_examples(heldout_items, seed=PAIR_SEED, aux=aux_all)
     print(f"  {len(heldout_examples)} held-out examples", flush=True)
 
-    # -- Track 1: train on train, evaluate on held-out --
+    # Track 1: train on the train split, evaluate on held-out.
     print("\n" + "=" * 60)
     print("TRACK 1: Offline held-out weak-label evaluation")
     print("=" * 60)
@@ -157,11 +166,11 @@ def main():
     per_seed_weights = []
 
     for seed in SEEDS:
-        # Internal train/val split WITHIN train sources, mirroring the dev
+        # Internal train/val split within the train sources, mirroring the dev
         # CV so each seed's weights come from the same training recipe.
-        # NOTE: there is no early stopping: train_logistic runs a fixed
-        # 300 epochs; the internal val split only shapes which examples
-        # each seed trains on.
+        # There is no early stopping: train_logistic runs a fixed 300 epochs,
+        # and the internal val split only decides which examples each seed
+        # trains on.
         train_source_ids = [e["source_id"] for e in train_examples]
         int_train_src, int_val_src = split_sources(
             train_source_ids, seed=seed, val_fraction=0.25
@@ -179,11 +188,11 @@ def main():
             else:
                 w = train_logistic(int_train, fidx_arr, seed)
 
-            # Evaluate on HELD-OUT (never seen during training or val split selection)
+            # Held-out sources are never seen in training or in the internal split.
             ev_heldout = evaluate(heldout_examples, w, fidx_arr)
             results[name].append(ev_heldout)
 
-            # Also evaluate on internal val for comparison
+            # Internal-val accuracy is printed for comparison only.
             ev_intval = evaluate(int_val, w, fidx_arr)
 
             seed_weights[name] = w.tolist()
@@ -193,7 +202,6 @@ def main():
 
         per_seed_weights.append(seed_weights)
 
-    # Summary
     print("\n=== TRACK 1 SUMMARY (held-out, 5 seeds) ===\n", flush=True)
     summary = {}
     neg_types = sorted({k for r in results["fusion-5sig"] for k in r if k != "overall"})
@@ -213,7 +221,6 @@ def main():
         print(f"  {name:15s} overall={entry['mean_overall']:.4f}±{entry['std_overall']:.4f}  "
               + "  ".join(f"{nt}={entry[f'mean_{nt}']:.4f}" for nt in neg_types), flush=True)
 
-    # Delta
     cosine_hs = summary["cosine-only"].get("mean_hard_similar", 0)
     fusion_hs = summary["fusion-5sig"].get("mean_hard_similar", 0)
     delta_hs = round(fusion_hs - cosine_hs, 4)
@@ -224,19 +231,19 @@ def main():
     print(f"\n  Fusion - Cosine: overall={delta_overall:+.4f}, "
           f"hard_similar={delta_hs:+.4f}", flush=True)
 
-    # Per-seed sign check
     n_positive_hs = sum(
         1 for f, c in zip(results["fusion-5sig"], results["cosine-only"])
         if f.get("hard_similar", 0) > c.get("hard_similar", 0)
     )
     print(f"  Seeds where fusion > cosine on hard_similar: {n_positive_hs}/5", flush=True)
 
-    # -- Track 2 prep: disagreement pairs --
+    # Track 2 prep: disagreement pairs.
     print("\n" + "=" * 60)
     print("TRACK 2 PREP: Disagreement pair identification")
     print("=" * 60)
 
-    # Use the median-performing seed's weights for disagreement selection
+    # Select disagreements with the seed whose held-out hard_similar accuracy
+    # is the median of the 5.
     hs_by_seed = [(i, results["fusion-5sig"][i].get("hard_similar", 0)) for i in range(5)]
     hs_by_seed.sort(key=lambda x: x[1])
     median_idx = hs_by_seed[2][0]  # middle seed
@@ -257,7 +264,8 @@ def main():
     print(f"    Cosine correct: {n_cosine_right}", flush=True)
     print(f"  Concordant pairs: {len(concordant)}", flush=True)
 
-    # If fewer than 20 disagreements, supplement with closest-margin concordant
+    # Below 20 disagreements, add closest-margin concordant pairs, up to 40
+    # pairs in total.
     supplement = []
     if len(disagreements) < 20:
         n_supplement = min(40 - len(disagreements), len(concordant))
@@ -265,7 +273,6 @@ def main():
         print(f"  Supplementing with {n_supplement} closest-margin concordant pairs",
               flush=True)
 
-    # -- Save results --
     out = pathlib.Path(args.output)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -302,7 +309,6 @@ def main():
     (out / "eval.json").write_text(json.dumps(report, indent=2))
     print(f"\n-> {out / 'eval.json'}", flush=True)
 
-    # Save disagreement pairs for Track 2
     track2_pairs = {
         "median_seed": median_seed,
         "fusion_weights": w_fusion_median.tolist(),
@@ -312,7 +318,7 @@ def main():
     (out / "track2_pairs.json").write_text(json.dumps(track2_pairs, indent=2))
     print(f"-> {out / 'track2_pairs.json'}", flush=True)
 
-    # Save per-seed weights
+    # Per-seed weights, read back by bootstrap_heldout.py.
     (out / "weights.json").write_text(json.dumps(per_seed_weights, indent=2))
     print(f"-> {out / 'weights.json'}", flush=True)
 

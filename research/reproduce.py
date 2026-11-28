@@ -1,13 +1,15 @@
 """Re-run the paper's result chain and compare it with the committed artifacts.
 
-Needs the embedding files in research/data/fsld/ (research/README.md says
-how to build them from the Freesound Loop Dataset). Runs, in order, the
-scripts behind every paper-facing artifact (see research/README.md for what
-each one is), writes their outputs to a scratch directory, and reports the
-largest numeric difference against the versions committed under artifacts/.
-Standard library only, so it runs the same on macOS, Linux and Windows; the
-scripts it calls need numpy and the backend package (research/README.md,
-"Prerequisites").
+- Needs the embedding files in research/data/fsld/ (research/README.md says
+  how to build them from the Freesound Loop Dataset).
+- Runs, in order, the scripts behind every paper-facing artifact (see
+  research/README.md for what each one is) and writes their outputs to a
+  scratch directory.
+- Reports the largest numeric difference against the versions committed
+  under artifacts/.
+- Standard library only, so it runs the same on macOS, Linux and Windows.
+  The scripts it calls need numpy and the backend package
+  (research/README.md, "Prerequisites").
 
     python research/reproduce.py                 # everything, about 20 minutes
     python research/reproduce.py --only fusion   # one step
@@ -160,9 +162,9 @@ def main() -> int:
     failures = 0
     print(f"{'step':16} {'time':>7}  {'max |diff|':>11}  result")
     for step in steps:
-        # Inputs are passed as repo-relative paths (the subprocess runs with
-        # cwd=ROOT) because the artifacts record them verbatim; absolute paths
-        # would show up as a spurious difference in items_file / split_file.
+        # Inputs are repo-relative paths (the subprocess runs with cwd=ROOT).
+        # The artifacts record them verbatim, so absolute paths would show up
+        # as a spurious difference in items_file / split_file.
         fmt = {"data": "research/data/fsld", "out": str(out), "art": "artifacts"}
         cmd = [sys.executable, str(ROOT / "research" / step["script"])]
         cmd += [a.format(**fmt) for a in step["args"]]

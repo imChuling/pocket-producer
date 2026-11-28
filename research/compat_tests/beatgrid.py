@@ -1,9 +1,9 @@
 """Beat-synchronous features on a constant-tempo grid.
 
 A clip gets one regular grid (tempo and phase). Chroma and onset strength
-are then pooled per beat, or per subdivision of a beat, on that grid. The
-grid can come from a different clip than the one being pooled, so a
-candidate stem can be cut on its context's beats.
+are pooled per beat, or per subdivision of a beat, on that grid. The grid
+can come from a different clip, so a candidate stem can be cut on its
+context's beats.
 """
 
 from dataclasses import dataclass
@@ -12,7 +12,7 @@ import numpy as np
 
 SAMPLE_RATE = 22050
 HOP_LENGTH = 512
-SILENT_RMS = 10 ** (-50 / 20)
+SILENT_RMS = 10 ** (-50 / 20)  # -50 dBFS
 PHASE_STEP_SECONDS = 0.002
 # The onset envelope peaks about one frame after the onset that causes it.
 ONSET_LAG_SECONDS = HOP_LENGTH / SAMPLE_RATE
@@ -54,7 +54,7 @@ class Frames:
     """Frame-level analysis of one clip at SAMPLE_RATE / HOP_LENGTH.
 
     Computed once per clip and pooled on as many grids as needed, so a
-    candidate can be cut on another context's beats without touching its
+    candidate can be cut on another context's beats without reading its
     audio again.
     """
 
@@ -120,7 +120,7 @@ def grid_from_frames(clip: Frames) -> BeatGrid | None:
 
 
 def pool_chroma(clip: Frames | None, grid: BeatGrid) -> np.ndarray:
-    """Mean chroma per beat of `grid`, L2-normalised; quiet beats are zero rows."""
+    """Mean chroma per beat of `grid`, L2-normalized; quiet beats are zero rows."""
     n_beats = max(grid.beat_times.shape[0] - 1, 0)
     out = np.zeros((n_beats, 12), dtype=np.float64)
     if clip is None:
@@ -157,20 +157,21 @@ def pool_onsets(clip: Frames | None, grid: BeatGrid, subdivisions: int = 4) -> n
 def estimate_grid(audio: np.ndarray, sample_rate: int) -> BeatGrid | None:
     """Constant-tempo grid for a clip, or None for silence.
 
-    The tempo comes from the beat tracker. Its own tempo value is quantised
-    to whole frames of lag (120 BPM reads as 117.5), so the period is taken
-    from a least-squares line through the beats it tracked; with fewer than
-    four beats the tempo value is used as is. The phase is the offset within
-    one period that puts the most onset strength on the grid points, read
-    one frame after each point so that the points mark the onsets
-    themselves rather than the envelope's delayed response to them.
+    - Period: the beat tracker's own tempo value is quantized to whole frames
+      of lag (120 BPM reads as 117.5), so the period is the slope of a
+      least-squares line through the beats it tracked. With fewer than four
+      beats the tempo value is used as is.
+    - Phase: the offset within one period that puts the most onset strength
+      on the grid points. Strength is read one frame after each point, so the
+      points mark the onsets themselves and not the envelope's delayed
+      response to them.
     """
     clip = frames(audio, sample_rate)
     return grid_from_frames(clip) if clip is not None else None
 
 
 def beat_sync_chroma(audio: np.ndarray, sample_rate: int, grid: BeatGrid) -> np.ndarray:
-    """Mean chroma per beat, L2-normalised; beats quieter than -50 dBFS are zero."""
+    """Mean chroma per beat, L2-normalized; beats quieter than -50 dBFS are zero."""
     return pool_chroma(frames(audio, sample_rate), grid)
 
 

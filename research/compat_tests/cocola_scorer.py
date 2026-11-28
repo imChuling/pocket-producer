@@ -1,10 +1,12 @@
-"""COCOLA coherence as a scorer for the behavioural tests.
+"""COCOLA coherence as a scorer for the behavioral tests.
 
 Loads the COCOLA_HP_v1 checkpoint from a sibling checkout of the COCOLA
-repository and exposes it as embed + score: 16 kHz mono input, the first
-five seconds of the clip (zero-padded if shorter), harmonic/percussive mel
-features, encoder + layer norm + tanh, and the model's bilinear pairwise
-similarity.
+repository and exposes it as embed + score:
+- input: 16 kHz mono, the first five seconds of the clip (zero-padded if
+  shorter);
+- features: harmonic/percussive mel;
+- embedding: encoder + layer norm + tanh;
+- score: the model's bilinear pairwise similarity.
 """
 
 import pathlib
@@ -68,8 +70,9 @@ class CocolaScorer:
     def embed(self, audio: np.ndarray, sample_rate: int):
         """Embedding of the first five seconds of `audio`, resampled to 16 kHz.
 
-        Clips shorter than five seconds are zero-padded at the end. For a
-        ten-second analysis window this means only its first half is heard.
+        Clips shorter than five seconds are zero-padded at the end.
+        Limitation: of a ten-second analysis window, only the first half is
+        scored.
         """
         import librosa
         import torch

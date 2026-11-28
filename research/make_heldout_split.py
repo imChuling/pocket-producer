@@ -1,8 +1,8 @@
 """Generate a source-level held-out split and freeze it as an artifact.
 
-Samples a fraction of source_ids uniformly at random with a fixed seed,
-writes split.json with the held-out id list and its SHA-256, so the
-split can be committed BEFORE any evaluation touches it.
+Samples a fraction of source_ids uniformly at random with a fixed seed and
+writes split.json with the held-out id list and its SHA-256, so the split
+can be committed before any evaluation touches it.
 
 Usage:
   python research/make_heldout_split.py \

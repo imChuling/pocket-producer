@@ -3,35 +3,43 @@
 Replaces (part of) the cold-start pack co-membership proxy with the evidence
 the prototype was built to collect: within one served proposal list, an
 inserted fragment with at least one retained placement is preferred over an
-explicitly rejected one. Older accept-only attempts do not establish retention. Pairs come
-from the exposure log and feedback events, as the JSONL files written by
-the export script (allowlisted fields, user IDs replaced by a salted hash):
+explicitly rejected one. Older accept-only attempts do not establish
+retention.
+
+Pairs come from the exposure log and feedback events, read from the JSONL
+export (allowlisted fields, user IDs replaced by a salted hash):
 
   cd backend && FEEDBACK_EXPORT_SALT=... .venv/bin/python -m scripts.export_feedback \
     --out ../artifacts/feedback-export
 
 Do not dump the raw collections: they hold user IDs. Keep the export local.
 
-Training warm-starts at the shipped weights and is L2-anchored to them, so a
-few dozen decisions nudge the fusion rather than replace it. Accuracy is
-reported on the same pairs that were trained on (train fit, not a held-out
-estimate) and the output artifact says so.
+Training:
+- Warm-starts at the shipped weights and is L2-anchored to them, so a few
+  dozen decisions nudge the fusion without replacing it.
+- Accuracy is reported on the same pairs that were trained on (train fit,
+  not a held-out estimate), and the output artifact says so.
+- Signals logged after the base five (for example chroma_beat_aligned and
+  onset_pattern) are requested with --extra-signals and start at weight zero.
+- Logged vectors are reordered by candidate_signal_names; candidates whose
+  requested signals are unavailable are excluded. Unnamed legacy logs are
+  accepted only at the original five-signal canonical order.
 
-Signals logged after the base five (for example chroma_beat_aligned and
-onset_pattern) are requested with --extra-signals and start at weight zero.
-Training reorders logged vectors by candidate_signal_names and excludes
-candidates whose requested signals are unavailable. Unnamed legacy logs
-are accepted only at the original five-signal canonical order.
-The result must then pass the behavioural guardrail
-(research/compat_tests/guardrail.py) on a stored feature set; if it does
-not, no weights file is written. Evaluated runs write the verdict next to the
-output as guardrail.json. Existing output and verdict files are quarantined as
-*.previous-<run ID> before every attempt, so a rejected/aborted rerun leaves no
-stale artifact at the requested output path. Extended artifacts are research-only
-and cannot be loaded by the five-signal online fusion. Evaluation defaults to
-the inspected MUSDB cache identity manifest; another store requires its own
-explicit --guardrail-manifest. The accepted mean and per-seed weights are
-serialized without decimal rounding, preserving the exact gated vector.
+Guardrail (research/compat_tests/guardrail.py):
+- The result must pass the behavioral guardrail on a stored feature set. If
+  it does not, no weights file is written.
+- Evaluated runs write the verdict next to the output as guardrail.json.
+- Existing output and verdict files are quarantined as *.previous-<run ID>
+  before every attempt, so a rejected or aborted rerun leaves no stale
+  artifact at the requested output path.
+- Evaluation defaults to the inspected MUSDB cache identity manifest;
+  another store requires its own explicit --guardrail-manifest.
+
+Output:
+- The accepted mean and per-seed weights are serialized without decimal
+  rounding, so the file holds the exact vector the guardrail evaluated.
+- Extended artifacts (extra signals) are research-only and cannot be loaded
+  by the five-signal online fusion.
 
 Usage:
   backend/.venv/bin/python research/finetune_from_feedback.py \

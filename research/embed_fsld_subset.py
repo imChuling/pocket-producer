@@ -1,9 +1,11 @@
-"""Embed the annotated, well-cut FSLD subset with MS-CLAP.
+"""Embed the annotated, well-cut FSLD subset (MS-CLAP unless --adapter is given).
 
-Selection: manifest rows with human annotations, well_cut=true and
-research_ok=true. Output items carry the per-item license class so weak-pair
-artifacts can be filtered again at export time. Resumable: already-embedded
-ids are skipped on re-run; wav bytes only ever live in a temp file.
+- Selection: manifest rows with human annotations, well_cut=true and
+  research_ok=true.
+- Output items carry the per-item license class, so weak-pair artifacts can
+  be filtered again at export time.
+- Resumable: ids already embedded are skipped on re-run.
+- WAV bytes only ever live in a temp file.
 
 Usage:
   backend/.venv/bin/python research/embed_fsld_subset.py \
