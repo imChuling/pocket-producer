@@ -1,7 +1,7 @@
 # Why the Nexus SDK is patched
 
-This note explains the one-line local patch to the Audiotool Nexus SDK in
-`frontend/patches/@audiotool__nexus.patch`, which pnpm applies on install.
+`frontend/patches/@audiotool__nexus.patch` is a one-line local fix to the
+Audiotool Nexus SDK, applied by pnpm on install.
 
 ## The symptom
 

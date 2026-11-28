@@ -1,11 +1,13 @@
 # Reproducing the ISMIR 2026 LBD Results
 
 This directory holds the offline evaluation behind the Pocket Producer
-late-breaking demo, plus a separate set of label-free behavioral tests. This
-page says which script produces each committed result and how to run it again.
+late-breaking demo, plus a separate set of label-free behavioral tests. Each
+section names the script that produces a committed result and how to run it
+again.
 
 The versioned JSON files in `artifacts/` are the evidence for every reported
-number; section references (§2 to §4, Table 1) are to the paper.
+number. They can be read offline, with no credentials or audio. Section
+references (§2 to §4, Table 1) are to the paper.
 
 ## Terms used below
 
@@ -44,8 +46,8 @@ GPU, no torch). Run all commands from the repository root with the virtual
 environment active.
 
 The scripts start from embedding files in `research/data/fsld/`, which are
-not in this repository because they are derived from other people's audio.
-Build them once as described in the next section, then run:
+not in this repository because they are derived from other people's audio
+([DATA_CREDITS.md](../DATA_CREDITS.md)). Build them once as described in the next section, then run:
 
 ```bash
 python research/reproduce.py
@@ -53,7 +55,9 @@ python research/reproduce.py
 
 This re-runs every paper-facing script into a scratch directory and prints
 the largest numeric difference against the committed artifact for each one.
-Expected wall-clock on a laptop CPU, once the embedding files exist:
+From the original embedding files every artifact matches to 1e-6. Expected
+wall-clock on a laptop CPU, once the embedding files exist (about 20 minutes
+in total):
 
 | Step | Script | Time |
 |------|--------|------|
@@ -112,6 +116,10 @@ roughly 20 minutes for the MS-CLAP pass and 45 minutes for the LAION-CLAP
 pass, after the model weights download on first use. `embed_fsld_subset.py`
 is resumable, so an interrupted run continues where it stopped.
 
+The MERT file (`items_mert_packonly.jsonl`) is built from Freesound preview
+MP3s with `research/download_all_previews.py` and then
+`research/embed_mert_from_previews.py`.
+
 ### Regenerated embeddings will differ slightly
 
 Everything from the `items_*.jsonl` files onward is deterministic. The
@@ -129,8 +137,9 @@ report small differences in the third decimal, with the same conclusions.
 
 The exact files the paper used have the sha256 hashes listed in
 [`data/fsld/README.md`](data/fsld/README.md). I will share them with anyone
-who asks, for non-commercial research use only, since 263 of the 1,797
-pack-only loops are CC BY-NC or Sampling+ licensed.
+who asks, for non-commercial research use only, because some pack-only loops
+are CC BY-NC or Sampling+ licensed
+([DATA_CREDITS.md](../DATA_CREDITS.md#freesound-loop-dataset-fsld)).
 
 ## Corpus and split (§3)
 
@@ -232,9 +241,9 @@ python research/export_fusion_weights.py \
 | `artifacts/keymask-check/keymask_msclap.json` | `run_keymask_check.py` | train/serve key mismatch. Serving the shipped weights with key = 0 costs nothing on dev (+0.5 pp overall); retraining with key masked recovers +0.02 pp, so the shipped weights stay. Dev negatives cross the split, as in the factorial errata |
 | `artifacts/heldout-eval-mert/sensitivity.json` | `download_all_previews.py`, `embed_mert_from_previews.py`, then `run_heldout_correction.py --mode mert` | a third representation (MERT-v1-95M on Freesound preview MP3s). The fusion advantage persists, but the MERT cosine baseline is weaker (0.848 overall) |
 | `artifacts/heldout-eval-decoupled/sensitivity.json` | `run_heldout_correction.py --mode decoupled --items-mining research/data/fsld/items_mert_packonly.jsonl` | `hard_similar` negatives mined in MERT space, signals scored in LAION-CLAP space. CLAP cosine on `hard_similar` rises to 0.957 and the fusion advantage shrinks to +1.4 pp, so most of the CLAP-mined `hard_similar` gain comes from mining negatives in the space being scored |
+| `artifacts/heldout-eval-mert/sensitivity-comparison.png` | `render_three_rep_figure.py` | LAION-CLAP, MS-CLAP, MERT and decoupled side by side, per negative regime |
 | `artifacts/uploader-overlap-check/{msclap,laion}.json` | `run_uploader_overlap_check.py` | the pack-level split leaves 39 uploaders on both sides (58 of 121 held-out packs). Re-scoring the frozen pairs with the committed weights, on queries without a shared uploader, gives `hard_similar` +3.9 pp [−1.9, +10.3] (MS-CLAP) and +0.3 pp [−4.4, +4.6] (LAION-CLAP), against +9.9 pp [+4.4, +15.4] and +2.1 pp on all queries |
 | `artifacts/grouping-threshold/grouping_threshold.json` | `run_grouping_threshold.py` | the score threshold the product uses to group fragments, chosen on train packs and checked once on held-out packs ([protocol](protocol-grouping-threshold-v1.md), [results](results-grouping-threshold-v1.md)) |
-| not committed: written to the `--output` path, for example `artifacts/fusion-feedback/weights.json` | `finetune_from_feedback.py` | fusion weights fine-tuned offline on logged musician decisions (`ranking_requests.candidate_signals` and `ranking_feedback`), starting from the deployed weights. No run is committed |
 
 ## Behavioral tests, retrieval and assignment
 
@@ -256,13 +265,11 @@ Each protocol was frozen before its study was scored on MUSDB18-HQ.
 it came from among 50 contexts that are missing the same stem type. It
 measures whether a part fits a musical context, which is the question the
 session rankers answer (`beat-fit-v1`). Grouping in the product is a
-different question (emotional and thematic kinship). Same-role Recall@1:
-`classic_onset` 0.540 [0.496, 0.584] and fusion plus onset 0.604
-[0.559, 0.649], against MS-CLAP cosine 0.141 and the deployed fusion 0.207.
-Six of seven predictions held; prediction A1 (similarity at most 0.10) was
-not supported. Limits: it reuses the recordings of the other two studies, so
-it is not independent; the onset combination was chosen after seeing them;
-and the stems are studio multitrack with a steady beat.
+different question (emotional and thematic kinship). The README reports the
+headline same-role Recall@1 figures; fusion plus onset reaches 0.604
+[0.559, 0.649]. Six of seven predictions held; prediction A1 (similarity at
+most 0.10) was not supported. The study reuses the recordings of the other
+two, so it is not independent of them.
 
 ### Data
 
@@ -297,10 +304,10 @@ python -m research.compat_tests.run_behavioral features \
   --dataset musdb18hq --root /path/to/musdb18hq.zip \
   --store research/data/compat/musdb18_v1
 
-# 2. Reports: behavioural tests, retrieval and assignment on the same store
-python -m research.compat_tests.run_behavioral report \
+# 2. Reports: behavioral tests, retrieval and assignment on the same store
+python -m research.compat_tests.run_behavioral report --dataset musdb18hq \
   --store research/data/compat/musdb18_v1 --output research/data/compat/behavioral-report
-python -m research.compat_tests.run_retrieval \
+python -m research.compat_tests.run_retrieval --dataset musdb18hq \
   --store research/data/compat/musdb18_v1 --output research/data/compat/retrieval-report
 python -m research.compat_tests.run_assignment \
   --store research/data/compat/musdb18_v1 --output research/data/compat/assignment-report
@@ -310,7 +317,7 @@ python -m research.compat_tests.guardrail \
   --weights artifacts/fusion-deploy/weights.json \
   --output research/data/compat/verdict.json
 
-# Optional: redraw the behavioural figures
+# Optional: redraw the behavioral figures
 python -m research.compat_tests.render_report \
   --report research/data/compat/behavioral-report/report.json \
   --output research/data/compat/behavioral-report/figures
@@ -332,7 +339,13 @@ Everything is written under `research/data/compat/`, which git ignores. The
 committed reports in `artifacts/compat-behavioral-musdb18/`,
 `artifacts/compat-retrieval-musdb18/` and
 `artifacts/compat-assignment-musdb18/` are what steps 1 and 2 produced once,
-with the code as frozen. Compare a rerun with them; do not copy it over them.
+with the code as frozen. Compare the SHA-256 of each rerun `report.json` with
+the committed one, and keep the rerun in its own directory.
+
+A match from the same feature store confirms the step from features to
+report. It does not confirm feature extraction from the original audio: the
+full extraction environment and a per-window manifest of the raw audio were
+not rebuilt.
 
 ### The guardrail
 
@@ -344,33 +357,86 @@ deployed weights' rate. It reads the store at
 `research/data/compat/musdb18_v1` by default (`--store` changes it) and
 exits with code 1 when it rejects the weights or cannot verify the data.
 
-- It refuses an empty or partial store. It needs applicable perturbations,
-  finite scores, unique pairs, more than one song, and summaries for every
-  endpoint and for the gain criterion.
+- It refuses an empty or partial store before any comparison. It needs
+  applicable perturbations, finite scores, unique pairs, more than one song,
+  and summaries for every endpoint and for the gain criterion.
 - By default it requires the exact 594 pairs from 149 songs listed in
   `research/manifests/musdb18-behavioral-v1-cache.json`. That manifest was
   written on 2026-11-16, after the results, so it documents the cache; it
-  was not frozen before evaluation. For another inventory pass
-  `--manifest manifest.json` with explicit `pair_ids` and `track_ids`. The
-  gate checks pair and song identities; the cache file hashes in the
-  manifest are provenance records only.
+  was not frozen before evaluation. For another dataset, pass
+  `--manifest manifest.json` with non-empty, unique `pair_ids` and
+  `track_ids`.
+- The gate checks pair and song identities only. The cache file hashes in
+  the manifest are provenance records, and the gate does not check where
+  training data came from.
+- A complete evaluation protects only the endpoints the deployed weights
+  already pass, plus the gain criterion. It is neither an equivalence test
+  nor a fresh held-out confirmation after repeated model selection.
 - The deployed weights accepting themselves on a complete store is a sanity
   check, not evidence of P1 to P5 quality.
 - `research/finetune_from_feedback.py --guardrail-store` runs the same check
   on newly fitted weights and exits with code 2 on a rejection;
-  `--guardrail-manifest` overrides its manifest. Calling the check directly
-  from Python without a manifest is for development only.
+  `--guardrail-manifest` overrides its manifest.
+- Calling `check(..., manifest=None)` directly from Python is a development
+  shortcut and does not tie the result to the 594-pair set.
 
-[`docs/portfolio/REPRODUCE.md`](../docs/portfolio/REPRODUCE.md) describes the
-guardrail limits and how feedback pairs are built in more detail.
+## Feedback training
 
-## Corrections and current status
+`research/finetune_from_feedback.py` fine-tunes the fusion weights offline
+on logged decisions (`ranking_requests.candidate_signals` and
+`ranking_feedback`), starting from the deployed weights. It writes to its
+`--output` path (for example `artifacts/fusion-feedback/weights.json`) only
+after the weights pass the guardrail. No feedback-trained weights are
+committed.
 
-The behavioral and retrieval v1 protocols carry dated errata at the end
-(the factorial and MS-CLAP sensitivity protocols have their own); read them
-with the results files, which were updated to match. The raw result JSON
-and the frozen scorer definitions did not change. Three corrections matter
-most:
+Training pairs:
+
+- Each pair compares a proposal that was inserted and kept in the session
+  with an explicitly rejected proposal from the same served list.
+- Feedback marked unverified and rows with conflicting participant hashes
+  are dropped.
+- An accept without a logged insert counts only as an attempt.
+- Retries for the same region ID count once, and undo cancels that region.
+- Older exports lack region IDs, so the trainer counts unmatched insertions
+  in server timestamp order, using file order for ties or undated histories.
+  Duplicate events and incorrect attribution in those older logs cannot be
+  resolved.
+
+Signal vectors:
+
+- Vectors are matched by `candidate_signal_names`, and optional beat
+  measurements need an availability mask.
+- Older unnamed five-signal rows are read in their known order; ambiguous
+  extended rows are refused. A historical extended log without masks cannot
+  be repaired by reading a zero as a real measurement.
+- Seven-signal weights, which add the two beat signals, are for research
+  only: the online fusion loader accepts exactly its five signals.
+
+Before each training attempt, earlier output and verdict files are renamed
+with a run ID, so an old accepted file cannot be mistaken for a new one.
+
+Manual edits in the DAW and missing telemetry limit what the recorded
+outcomes establish. Accuracy on the training pairs and the logged display
+positions do not show that the weights generalize or that position bias is
+gone.
+
+The feedback report (`research/analyze_feedback.py`) groups Beat Fit lists
+by the code revision that served them. For older lists it uses the logged
+signal names to tell full-window from shared-beat measurements. Lists with
+neither field go into their own unknown-revision group.
+
+The [online design notes](design-online-signals.md) describe how the beat
+signals are computed and logged in the app, and what is not yet rolled out,
+such as the beat-frame backfill of older fragments.
+
+## Corrections
+
+The behavioral and retrieval v1 protocols carry dated errata (2026-11-16)
+at the end (the factorial and MS-CLAP sensitivity protocols have their own);
+read them with the results files, which were updated to match. The errata
+explain the limits of the results without changing any number: the raw
+result JSON and the frozen scorer definitions did not change. Three
+corrections matter most:
 
 - `COCOLA_HP_v1` was trained on MoisesDB, Slakh2100 and CocoChorales, not
   MUSDB18-HQ, and nobody has checked its training files for overlap with
@@ -381,15 +447,7 @@ most:
   aligning it, so it is neither a preference test nor a test of adapted
   loops.
 
-Feedback training matches logged vectors by their recorded signal names and
-availability masks. Weights with extra signals are research-only, and the
-online five-signal ranker cannot load them. Historical extended logs without
-masks cannot be repaired by reading a zero as a real measurement. Beat Fit
-is deployed as a selectable ranker, but older fragments have not been
-backfilled with beat frames, and no weights are updated online; see the
-[online design notes](design-online-signals.md).
-
-## Verification
+## Checking the paper numbers
 
 `check_paper_numbers.py` compares the numbers quoted in the paper with the
 artifact JSONs. It covers the paper only, not every behavioral or
@@ -403,8 +461,5 @@ quoting it.
 python research/check_paper_numbers.py
 ```
 
-Unit tests for the signal functions:
-
-```bash
-python -m pytest backend/tests/ranking -q
-```
+The unit tests, including those for the signal functions, are run as
+described in [VERIFICATION.md](../VERIFICATION.md#how-to-run-the-tests).

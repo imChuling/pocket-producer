@@ -1,16 +1,11 @@
 # Skills
 
-This file describes the five skills in [`backend/skills/`](backend/skills/):
-Markdown files of music and product rules that the Gemini tagging step and
-the two agents (memory and producer) read when they tag, compare and
-explain fragments. The agents load them through
-[Google ADK](https://github.com/google/adk-python) skill toolsets, which
-show an agent a skill's summary first and the full text only when it asks
-for it. All skills are licensed under [Apache 2.0](LICENSE).
-
-The skills decide how fragments are tagged, how two fragments are related,
-how a project's Rescue Score is explained, and when an agent should stop and
-ask the user. Ranking in an Audiotool session does not use them.
+The five skills in [`backend/skills/`](backend/skills/) are Markdown files
+of music and product rules, read by the Gemini tagging step and the two
+grouping agents (memory and producer). They decide how fragments are
+tagged, how two fragments are related, how a project's Rescue Score is
+explained, and when an agent should stop and ask the user. Ranking in an
+Audiotool session does not use them.
 
 ## Index
 
@@ -87,7 +82,7 @@ musical-knowledge/
 ├── SKILL.md                    # compatibility rules, edge cases, worked examples
 └── references/
     ├── key-compatibility.md    # key tables and the circle of fifths
-    ├── tempo-rules.md          # BPM zones, half and double time, normalisation
+    ├── tempo-rules.md          # BPM zones, half and double time, normalization
     └── genre-conventions.md    # conventions for each style tag
 ```
 
@@ -104,20 +99,15 @@ trap half-time and percussive audio with no key.
 
 Tells the producer agent how to explain a project's Rescue Score and what
 to suggest next. The score itself is computed in Python
-([`backend/tools/rescue_score.py`](backend/tools/rescue_score.py)):
-
-| Component | Max | What it measures |
-|---|--:|---|
-| Richness | 30 | Number of fragments and amount of text |
-| Structure | 30 | Verse, chorus, hook, bridge or a near-complete demo present |
-| Coherence | 20 | How strongly one emotion dominates the project's tags |
-| Freshness | 20 | Days since the most recent fragment |
+([`backend/tools/rescue_score.py`](backend/tools/rescue_score.py)); its
+components and tiers are in
+[ARCHITECTURE.md](ARCHITECTURE.md#rescue-score).
 
 The skill covers next actions for the weakest component (naming key, tempo
 or structural role when known), explanation templates by tier, and wording
 for the project list, a single project, a dormant-project notification and
 conversation. A low score means the project lacks material, structure,
-coherence or recent activity; it is not a judgement of the song. 6 worked
+coherence or recent activity; it is not a judgment of the song. 6 worked
 examples.
 
 ## refusal-rules
@@ -145,7 +135,12 @@ familiar.
 ## How skills are loaded
 
 **Agents.** [`backend/agents/_skills_loader.py`](backend/agents/_skills_loader.py)
-wraps the named skill folders in an ADK `SkillToolset`:
+wraps the named skill folders in a
+[Google ADK](https://github.com/google/adk-python) `SkillToolset`. ADK
+loads a skill progressively: the name and description from the frontmatter
+at startup, the `SKILL.md` body when the agent calls the skill, and
+reference files only when needed. This keeps most of the skill text out of
+each call.
 
 ```python
 def get_skill_toolset(skill_names: list[str]):
@@ -159,7 +154,8 @@ get_skill_toolset(["relationship-rules", "musical-knowledge", "refusal-rules"])
 get_skill_toolset(["rescue-scoring", "musical-knowledge", "refusal-rules", "music-tagging"])
 ```
 
-**Tagging step.** For fast capture, `_load_tagging_skill_context` in
+**Tagging step.** For fast capture, tagging bypasses ADK:
+`_load_tagging_skill_context` in
 [`backend/api/pipeline/tagging.py`](backend/api/pipeline/tagging.py) reads
 the music-tagging files directly into Gemini's system context. Text input
 gets `SKILL.md`, all four reference files and 3 of the worked examples
@@ -170,7 +166,8 @@ its first load.
 ## Reusing the skills
 
 Each skill folder is self-contained, and its `SKILL.md` frontmatter gives
-the name, description and license. To use one in another ADK project, copy
+the name, description and license. All skills are licensed under
+[Apache 2.0](LICENSE). To use one in another ADK project, copy
 the folder:
 
 ```bash

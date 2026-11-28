@@ -21,7 +21,7 @@ insert.
 - **Live app:** [pocketproducer.vercel.app](https://pocketproducer.vercel.app).
   It needs an Audiotool account. The backend sleeps when idle, so the first
   request after a quiet spell can take a minute or two.
-- **Reproduction guide:** [docs/portfolio/REPRODUCE.md](docs/portfolio/REPRODUCE.md)
+- **Reproduction guide:** [research/README.md](research/README.md)
 
 ## Abstract
 
@@ -193,9 +193,9 @@ Follow-up checks, including negative results, are in
 
 ## Limitations and reflection
 
-- **No musician has checked the rankings.** No listening study has been run,
-  so none of the scores is validated against what musicians would choose.
-  Grouping and edit conditioning are also unevaluated.
+- **No musician has checked the rankings.** None of the scores is validated
+  against what musicians would choose. Grouping and edit conditioning are
+  also unevaluated.
 - **The label-free tests are narrow.** Each changes one property; shifting a
   stem also changes which audio falls inside the analysis window. They use
   studio stems with a steady beat, and the onset comparison was chosen after
@@ -243,9 +243,8 @@ More detail: [ARCHITECTURE.md](ARCHITECTURE.md), [MODEL_CARD.md](MODEL_CARD.md),
 ```bash
 # Backend (Python 3.11+)
 cd backend
-python -m venv .venv && ./.venv/bin/pip install -r requirements.txt pytest ruff
+python -m venv .venv && ./.venv/bin/pip install -r requirements.txt
 cp .env.example .env                       # fill in credentials
-./.venv/bin/pytest -q && ./.venv/bin/ruff check .
 POCKET_ENABLE_CLAP=1 ./.venv/bin/uvicorn api.main:app --reload --port 8080
 ```
 
@@ -262,34 +261,20 @@ Dockerfile does it:
 cd frontend
 pnpm install                 # pnpm is required: it applies patches/ to @audiotool/nexus
 cp .env.example .env.local   # API URL, Firebase web config, Audiotool client id
-pnpm run check               # eslint + tsc + vitest
 pnpm run dev                 # http://127.0.0.1:3000 (Audiotool rejects localhost redirect URIs)
 ```
 
-Deployment goes through `backend/deploy/deploy.sh` (Cloud Run) and
+Tests and linting are covered in
+[VERIFICATION.md](VERIFICATION.md#how-to-run-the-tests). Deployment goes
+through `backend/deploy/deploy.sh` (Cloud Run) and
 `vercel --prod` (frontend).
 
 ## Reproducing the paper
 
-`python research/check_paper_numbers.py` cross-checks the committed
-artifacts with no download. Rebuilding the artifacts takes two stages:
-
-1. Download the Freesound Loop Dataset from
-   [Zenodo 3967852](https://zenodo.org/records/3967852) and build the
-   embedding files with the commands in
-   [research/README.md](research/README.md). Nothing derived from that audio
-   is redistributed here.
-2. Re-run the result chain:
-
-   ```bash
-   python -m venv .venv && source .venv/bin/activate
-   python -m pip install -r backend/requirements.txt
-   python research/reproduce.py        # about 20 minutes on a laptop CPU
-   ```
-
-   From the original embedding files every artifact matches to 1e-6.
-   Regenerated embeddings differ slightly because the embedding models pick
-   their analysis window at random.
+`python research/check_paper_numbers.py` checks the paper's numbers against
+the committed artifacts, with no download. Rebuilding the artifacts starts
+from the Freesound Loop Dataset. [research/README.md](research/README.md)
+gives every command and maps each number to the script that produces it.
 
 ## Repository layout
 
@@ -297,7 +282,7 @@ artifacts with no download. Rebuilding the artifacts takes two stages:
 |---|---|
 | `backend/api/` | FastAPI app: capture, analysis pipeline, ranking, projects, feedback |
 | `backend/agents/` | Memory and producer agents for grouping (Google ADK) |
-| `backend/skills/` | Rule files the agents and the tagger load |
+| `backend/skills/` | Rule files the agents and the tagger load ([SKILLS.md](SKILLS.md)) |
 | `backend/ranking/` | Rankers, signals, CLAP adapters, beat analysis |
 | `frontend/src/app/audiotool/`, `frontend/src/lib/audiotool/` | Session reading, ranking panel, insert and undo |
 | `research/` | Evaluation scripts, protocols, results, reproduction |

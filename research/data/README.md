@@ -8,8 +8,10 @@ participant audio and no audio it has no right to redistribute.
 
 1. Every data file must state its source, license, collection date,
    processing script and `sha256`.
-2. Feedback exports replace user IDs with a salted one-way hash
-   (`participant_hash`). No email address or OAuth token is exported.
+2. Feedback exports (`backend/scripts/export_feedback.py`) fetch only
+   allowlisted fields and replace user IDs with a salted one-way hash
+   (`participant_hash`). No email address or OAuth token is exported, and
+   exports stay on the author's machine.
 3. Public weakly labeled data (for example FSLD, the Freesound Loop
    Dataset) needs a per-item license check. "Creative Commons" is not treated
    as a blanket license; only items whose license permits research
@@ -17,9 +19,9 @@ participant audio and no audio it has no right to redistribute.
 4. Time-stretched, pitch-shifted or duplicate-hash variants of the same
    audio must not cross train, validation or test boundaries.
 5. Public weakly labeled data is split by pack; personal feedback is split
-   by time. The frozen FSLD split does not group by uploader: 58 of 121
-   held-out packs share an uploader with the train side (see
-   `artifacts/uploader-overlap-check/`).
+   by time. The frozen FSLD split does not group by uploader (see
+   `artifacts/uploader-overlap-check/` and the
+   [README evaluation](../../README.md#evaluation)).
 
 ## Directory layout
 

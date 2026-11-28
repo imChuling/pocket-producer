@@ -1,25 +1,40 @@
 # Verification Status
 
-This file lists what the automated tests check, what they do not check, and
-how to run them.
-
 ## How to run the tests
 
-The backend and research suites use the backend's Python environment (see
-the README for setup). The frontend suite needs `pnpm install` first.
+Setup:
+
+- Python 3.11 or newer, with the backend and research dependencies from
+  `backend/pyproject.toml` and the test tools:
+  `pip install -e "backend[research]" pytest ruff`.
+- Torch and torchvision must be a compatible pair, or pytest fails while
+  collecting the tests.
+- On a machine with restricted file permissions, point Numba at a writable
+  cache, for example `NUMBA_CACHE_DIR=/tmp/pocket-numba-cache` before each
+  pytest command.
+- The frontend suite needs `pnpm install` first.
 
 ```bash
 # From the repository root
 (cd backend && python -m pytest -q)   # 533 pass, 2 skipped, about 30 s
+(cd backend && ruff check .)
 python -m pytest -q research/tests    # 119 pass, about 3 min
 (cd frontend && pnpm run check)       # eslint, tsc, then 114 Vitest tests in 13 files
 ```
 
-The two skipped backend modules are real-model smoke tests
-(`test_msclap_adapter.py`, `test_mert_adapter.py`). They run when
-`POCKET_RESEARCH_MODELS=1` is set and the model weights are installed.
-The ladder end-to-end tests load the committed checkpoints under
-`artifacts/pocketrank-context-fsld-v1/` and skip only if those are missing.
+Reading the results:
+
+- The two skipped backend modules are real-model smoke tests
+  (`test_msclap_adapter.py`, `test_mert_adapter.py`). They run when
+  `POCKET_RESEARCH_MODELS=1` is set and the model weights are installed.
+- The ladder end-to-end tests load the committed checkpoints under
+  `artifacts/pocketrank-context-fsld-v1/` and skip only if those are missing.
+- The COCOLA tests skip when the separate COCOLA checkout, its checkpoint,
+  `lightning` or `efficientnet_pytorch` is missing (setup in
+  [research/README.md](research/README.md#models)). In every other test, an
+  import error from a missing dependency is a failure.
+- One API test uses a deliberately slow ranker, which logs an exception
+  after its timeout. Judge the run by the pytest exit code and counts.
 
 Unless a path is given, backend test files are in `backend/tests/ranking/`,
 `backend/tests/api/` or `backend/tests/`.
@@ -100,7 +115,7 @@ Unless a path is given, backend test files are in `backend/tests/ranking/`,
 
 | Gap | Why it matters | What exists instead |
 |---|---|---|
-| Ranking quality against what musicians would choose | The tests check that each signal is computed correctly. Nothing tests whether the rankings match a musician's choices. No listening study or human rating was run. | Offline experiments on proxy labels (pack co-membership, controlled perturbations, stem retrieval), reported with intervals in [MODEL_CARD.md](MODEL_CARD.md). Usage logs (previews, inserts, skips, undos) are recorded; an analysis script exists (`research/analyze_feedback.py`), and no analysis of them is reported. |
+| Ranking quality against what musicians would choose | The tests check that each signal is computed correctly. Nothing tests whether the rankings match a musician's choices. | Offline experiments on proxy labels (pack co-membership, controlled perturbations, stem retrieval), reported in the [README](README.md#evaluation) and [MODEL_CARD.md](MODEL_CARD.md#evaluation). Usage logs (previews, inserts, skips, undos) are recorded; an analysis script exists (`research/analyze_feedback.py`), and no analysis of them is reported. |
 | Embedding quality for users' own recordings | Adapter tests check that embeddings are finite, unit-norm and deterministic. Whether they capture musically meaningful similarity for what users record is untested. | The bakeoff harness measures pack co-membership recall on FSLD as a proxy. MS-CLAP and MERT are published models; the tests cover the wrapping code only. |
 | Real DAW playback | Beat signals are checked against the research implementation on the full beat grid. No automated test plays a session in Audiotool, so offsets, loops and effects are not covered. | The insert and undo flow is tested against a real Nexus document in Node. |
 | Beat-frame backfill | Fragments captured before beat frames were stored are skipped by `beat-fit-v1`. The backfill script has not been run on production data. | `backend/scripts/backfill_representations.py` exists. |

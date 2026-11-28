@@ -1,7 +1,7 @@
 # Data Credits and Attribution
 
-This file credits the external datasets, models and services Pocket
-Producer uses, with their licenses and how each is used. No audio, stems,
+The external datasets, models and services Pocket Producer uses, with
+their licenses and how each is used. No audio, stems,
 embeddings or per-item features from these datasets are distributed in this
 repository.
 
@@ -47,9 +47,7 @@ found.
   Weights `CLAP_weights_2023.pth`: MS-PL on the
   [Hugging Face card](https://huggingface.co/microsoft/msclap); the same
   file on [Zenodo record 8378278](https://zenodo.org/record/8378278) is
-  listed as CC BY 3.0 US. Every stored representation records the
-  checkpoint's SHA-256 (or the `msclap` package version if the file cannot
-  be located). Used at ingest, by `/session-embed`, to encode typed
+  listed as CC BY 3.0 US. Used at ingest, by `/session-embed`, to encode typed
   intent for `audio-cosine-v1`, and in research.
 - **LAION-CLAP** ([LAION-AI/CLAP](https://github.com/LAION-AI/CLAP)). Code:
   CC0-1.0 ([LICENSE](https://github.com/LAION-AI/CLAP/blob/main/LICENSE)).

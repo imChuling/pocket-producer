@@ -1,17 +1,11 @@
 # Model Card: Pocket Producer Ranking and Grouping
 
-This card describes the models that propose library fragments in an open
-Audiotool session and that group captured fragments into projects: what
-each one computes, what data it was fitted on, how it was evaluated, and
-where the evidence stops.
+The models that propose library fragments in an open Audiotool session, and
+the score that helps group captured fragments into projects: what each one
+computes, what it was fitted on, and how it was evaluated beyond the
+headline numbers in the [README](README.md#evaluation).
 
 ## Overview
-
-A musician captures audio and lyric fragments. Gemini tags them, and two
-agents (memory and producer) group them into projects. When the musician
-opens an Audiotool session, a ranker proposes fragments from their own
-library. The musician previews, inserts, skips or undoes each proposal, and
-those actions are logged.
 
 The goal is to propose fragments that would help continue the piece in the
 session. No model measures that directly. Every score is a proxy
@@ -20,11 +14,10 @@ makes every decision. Model weights do not change while the app runs.
 
 ## Rankers
 
-Nine rankers are registered in the deployment (`POCKET_ENABLE_CLAP=1`, with
-the fusion weights file present). The default is `rules-v1`; the others can
-be chosen in the panel. If a ranker cannot score a request, or does not
-answer within 2 seconds, the request is served by `rules-v1` and marked as a
-fallback.
+Nine rankers are registered in the deployment. The default is `rules-v1`;
+the others can be chosen in the panel. Registration, inputs and the
+fallback to `rules-v1` are described in
+[ARCHITECTURE.md](ARCHITECTURE.md#rankers).
 
 | Ranker | Fitted weights | What it computes |
 |---|---|---|
@@ -32,7 +25,7 @@ fallback.
 | `fusion-5sig-v1` | Yes, 5 weights | Weighted sum of five signals: mean and maximum MS-CLAP cosine to the session's audio regions (`audio_cos_mean` 6.843134, `audio_cos_max` 8.332282), tempo (1.980148), key (0.367365) and tag Jaccard overlap (1.497088). Weights: [`artifacts/fusion-deploy/weights.json`](artifacts/fusion-deploy/weights.json). |
 | `beat-fit-v1` | No | Beat-synchronous chroma agreement plus onset-pattern correlation on the project's beat grid, each standardized over the request's candidates. Rhythm is compared only on beats where both parts sound. Needs the project tempo, region positions and stored beat frames. |
 | `harmonic-fit-v1` | No | Similarity of the session's mean chroma and the candidate's 12-bin chroma under the best of 12 transpositions. It measures fit after transposing, and the product never transposes, so it cannot tell a candidate from a transposed copy (behavioral test P2: 0.49). |
-| `role-gap-v1` | No | Zero-shot CLAP probe of each candidate's instrument role; favors roles the session regions lack. |
+| `role-gap-v1` | No | Zero-shot CLAP probe of each candidate's instrument role (drums, bass, melody, and so on); favors roles the session regions lack. |
 | `audio-cosine-v1` | No | The typed intent is encoded into MS-CLAP's audio space and compared with each candidate's audio embedding. |
 | `text-only-v1` | No | Voyage `voyage-3` cosine between the typed intent and the candidate's text embedding. |
 | `mean-session-v1` | No | Cosine to the mean MS-CLAP embedding of the session's audio regions. |
@@ -46,9 +39,8 @@ Some details matter for reading the scores:
   never report a key, so the fusion key term is zero unless the intent
   states one. `beat-fit-v1` does not read the intent.
 - **Beat Fit coverage.** A rhythm value measured for just one candidate is
-  shown on its card but does not change the order. Fragments captured
-  before beat frames were stored are left out; the backfill script has not
-  been run on production data. See the
+  shown on its card but does not change the order. Fragments without stored
+  beat frames are left out; see the
   [design notes](research/design-online-signals.md).
 - **Session audio.** The fusion and cosine rankers use pooled region audio
   and metadata. `beat-fit-v1` adds approximate timeline placement from the
@@ -58,11 +50,11 @@ Some details matter for reading the scores:
 ### Audio representation
 
 MS-CLAP 2023 (1024 dimensions) is the deployed audio embedding.
-LAION-CLAP music and MERT-v1-95M were used in research only; MERT's
-license is non-commercial, and the audit of LAION-CLAP's training data
-provenance is incomplete. Every stored vector records its `model_id`, `revision` (for
-MS-CLAP, the SHA-256 of the checkpoint file when it can be located), `input_sha256`, `dims` and pooling
-method, so vectors from different models or revisions are never mixed.
+LAION-CLAP music and MERT-v1-95M were used in research only (licenses in
+[DATA_CREDITS.md](DATA_CREDITS.md#pretrained-models-code-and-services)),
+and the audit of LAION-CLAP's training data provenance is incomplete. How
+each stored vector records its model and revision is in
+[ARCHITECTURE.md](ARCHITECTURE.md#representation-contract-backendrankingrepresentationspy).
 
 ### Research models (not deployed)
 
@@ -85,64 +77,41 @@ figure is quoted here.
 
 ## Training data
 
-All fitted weights come from the Freesound Loop Dataset (FSLD), using pack
-co-membership as a weak label: two loops from the same sample pack are
-treated as belonging together, a proxy for "fits this session".
-
-**Fusion weights.** The pack-only corpus has 1,797 loops from 605 packs. A
-frozen split (seed 20260810) holds out 121 packs and leaves 484 packs
-(1,389 loops) for training. The five weights were trained on those 1,389
-loops with BPR (Bayesian Personalized Ranking, a pairwise loss that prefers
-the positive over each negative). The loss was source-weighted, so each
-pack contributes equally, and `hard_similar` negatives (the loop from
-another pack closest to the positive in embedding space) count double. The
-served weights are the mean over 5 seeds (20260725, 20260801 to 20260804). The split groups by
-pack only: 58 of the 121 held-out packs share an uploader with
-the training side.
+**Fusion weights.** The five weights were trained on the 1,389 loops of the
+484 training packs in the frozen Freesound Loop Dataset (FSLD) split
+described in the [README](README.md#evaluation). The weak label is pack
+co-membership: two loops from the same sample pack count as belonging
+together, a proxy for "fits this session". The loss is BPR (Bayesian
+Personalized Ranking, a pairwise loss that prefers the positive over each
+negative). It is source-weighted, so each pack contributes equally, and
+`hard_similar` negatives (the loop from another pack closest to the positive
+in embedding space) count double. The served weights are the mean over 5
+seeds (20260725, 20260801 to 20260804).
 
 **Ladder models.** 1,755 leave-one-out pairs from the 2,558 annotated,
 well-cut FSLD loops, split by pack into 1,236 training and 519 validation
 pairs (seed 20260725). Negatives are of three types: random, matched in
 tempo and key, and close in embedding space.
 
-**Licenses.** Each FSLD loop has its own license. Across the 9,493-item
-manifest: CC-BY 4,827, CC0 3,230, CC-BY-NC 1,215, Sampling+ 221. The
-1,389-loop training split behind the served weights is CC-BY 635, CC0 547,
-CC-BY-NC 129, Sampling+ 78. Details and attribution are in
-[DATA_CREDITS.md](DATA_CREDITS.md).
+**Licenses.** Each FSLD loop has its own license; the counts for the
+manifest and for the training split are in
+[DATA_CREDITS.md](DATA_CREDITS.md#freesound-loop-dataset-fsld).
 
-**Logged feedback.** Inserts, skips and undos can be turned into training
-pairs, and `research/finetune_from_feedback.py` can refit the fusion
-weights offline. The refit writes no weights unless they pass the
-behavioral guardrail (`research/compat_tests/guardrail.py`). A
-seven-signal variant that adds the two beat signals is research-only, and
-the online loader refuses it. No refit weights have been deployed.
+**Logged feedback.** An offline prototype can refit the fusion weights from
+logged inserts, skips and undos
+([research/README.md](research/README.md#feedback-training)). No refit
+weights have been deployed.
 
 ## Evaluation
 
-All results use proxy labels (pack co-membership, controlled perturbations
-of multitrack stems, stem retrieval). No listening study or human rating
-was run, so none of these numbers says whether musicians prefer the
-suggestions or whether the tool helps them create. Intervals are 95%
-bootstrap intervals.
-
-**Held-out pack co-membership.** The metric is pairwise accuracy: the
-fraction of (positive, negative) pairs in which the positive is ranked
-higher. On the 121 held-out packs, fusion minus MS-CLAP cosine is
-+9.9 pp [+4.4, +15.4] on `hard_similar` negatives and +2.6 pp [+1.0, +4.2]
-overall
-([`artifacts/msclap-sensitivity-correction/sensitivity.json`](artifacts/msclap-sensitivity-correction/sensitivity.json)).
-These numbers were obtained after a correction to the training protocol and
-are exploratory. Restricted to the 25 held-out query packs whose uploader
-has no pack on the training side (135 `hard_similar` queries), the
-difference is +3.9 pp [−1.9, +10.3]
-([`artifacts/uploader-overlap-check/msclap.json`](artifacts/uploader-overlap-check/msclap.json)),
-too few queries to say whether the larger gain depends on recognizing
-uploaders. With LAION-CLAP embeddings and unweighted BPR, the
-`hard_similar` difference is +2.1 pp [−1.0, +5.3]. The two setups differ in
-embedding, loss and mined negatives, so the gap shows configuration
-sensitivity. It does not show what causes the gain or which setup is
-better.
+**Held-out pack co-membership.** The README's held-out figures come from
+[`artifacts/msclap-sensitivity-correction/sensitivity.json`](artifacts/msclap-sensitivity-correction/sensitivity.json)
+and, for the queries whose uploader has no pack on the training side,
+[`artifacts/uploader-overlap-check/msclap.json`](artifacts/uploader-overlap-check/msclap.json).
+Their protocol correction is explained in
+[research/README.md](research/README.md#held-out-uncertainty-table-1). The
+135 uploader-disjoint `hard_similar` queries are too few to say whether the
+larger all-query gain depends on recognizing uploaders.
 
 **Behavioral tests** (MUSDB18-HQ stems with controlled changes such as
 transposition or a shift of a few beats;
@@ -151,20 +120,10 @@ The deployed fusion passes only the tape-speed test (P3). Beat-aligned chroma
 and onset pattern pass more of the five tests, which is why `beat-fit-v1`
 was built from them.
 
-**Retrieval and assignment** (MUSDB18-HQ). Given one stem, the task is to
-find the context it came from among 50 that lack the same stem type.
-Beat-aligned chroma plus onset pattern ranks the right context first for
-54.0% of 594 stems [49.6, 58.4], MS-CLAP cosine for 14.1% and the deployed
-fusion for 20.7%
-([`research/results-assignment-v1.md`](research/results-assignment-v1.md)).
-This study reuses the recordings of the earlier studies, the onset
-combination was chosen after seeing them, the stems are studio recordings
-with a steady beat, and one of its seven predictions (A1) was not supported.
-In stem retrieval, adding chroma to onset pattern did not improve on onset
-pattern alone (point estimates; no paired interval was computed). The
-`COCOLA_HP_v1` comparison model was trained on MoisesDB, Slakh2100 and
-CocoChorales, and its training files have not been checked for overlap with
-the evaluation data.
+**Stem retrieval** (MUSDB18-HQ,
+[`research/results-retrieval-v1.md`](research/results-retrieval-v1.md)).
+Adding chroma to onset pattern did not improve on onset pattern alone
+(point estimates; no paired interval was computed).
 
 **Ladder models** (weak labels, validation split,
 [`artifacts/pocketrank-context-fsld-v1/metrics.json`](artifacts/pocketrank-context-fsld-v1/metrics.json)):
@@ -178,49 +137,29 @@ the evaluation data.
 The two-parameter baseline beats both larger models. This benchmark mostly
 rewards embedding proximity, so it says little about musical usefulness.
 
-**Evaluation harness.** `backend/ranking/research/offline_eval.py` accepts
-only pairwise labels, counts examples a model cannot score as skips (never
-as zero), and can group logged pairs by hashed participant.
-
 ## Grouping
 
 Grouping answers a different question from ranking: which captured
-fragments belong to the same project, judged by feeling and theme.
+fragments belong to the same project, judged by feeling and theme. In the
+deployed `hybrid` mode Gemini decides and is shown the fusion score as a
+hint; in the undeployed `fusion` mode the score decides
+(`backend/ranking/grouping.py`). All three modes are described in
+[ARCHITECTURE.md](ARCHITECTURE.md#who-decides-grouping).
 
-In the deployed mode (`POCKET_GROUPING_MODE=hybrid`), Gemini decides from
-the tags, the text, the creator's notes and a summary of the creator's own
-edits. It is also shown the fusion score between fragments as a hint of how
-alike two recordings sound. Whether Gemini's choice agrees with what the
-fusion score alone would pick is recorded for each fragment. With `llm`, the
-default when the variable is unset, Gemini decides without the scores.
-
-A third mode, `fusion`, is implemented but not deployed. There the fusion
-score decides (`backend/ranking/grouping.py`) and Gemini only writes the
-narrative, project title and next action. Its threshold, 15.31, is the
-smallest score at which same-pack precision reaches 0.50 on the 484
-training packs. On the 121 held-out packs it gives precision 0.937
-[0.822, 0.995] and recall 0.325 [0.221, 0.480], and fusion's average
-precision is 0.127 [0.039, 0.206] above plain MS-CLAP cosine
+The fusion grouping threshold, 15.31, is the smallest score at which
+same-pack precision reaches 0.50 on the 484 training packs. On the 121
+held-out packs it gives precision 0.937 [0.822, 0.995] and recall 0.325
+[0.221, 0.480], and fusion's average precision is 0.127 [0.039, 0.206]
+above plain MS-CLAP cosine
 ([`research/results-grouping-threshold-v1.md`](research/results-grouping-threshold-v1.md)).
 Precision at a fixed threshold depends on library size, and in the app the
 tags, tempo and key come from the product's own analysis, so these numbers
-will not carry over exactly to a user's library. No grouping mode has been
-compared with how musicians group their own work.
+will not carry over exactly to a user's library.
 
 ## Limitations
 
-The limits of each evaluation are stated with its result above. Two more
-apply to the system as a whole:
-
-- **Edit summaries change prompts only.** With `POCKET_EDIT_CONTEXT=1` (on
-  in the deployment), Gemini is shown a summary of the user's own edits
-  (tags added or removed, titles replaced, suggestions completed or skipped)
-  when it writes tags, titles, suggestions and grouping decisions. Its
-  effect has not been evaluated, and the behavioral guardrail does not
-  cover it.
-- **Similarity is not fit.** Two loops can be close in every embedding and
-  still not belong in the same track. This is one reason `rules-v1` stays the
-  default.
+Model-specific limits are stated with each result above. The system-level
+list is in the [README](README.md#limitations-and-reflection).
 
 ## Ethical considerations
 
@@ -232,9 +171,8 @@ apply to the system as a whole:
   embeddings, chroma and beat frames. The application does not save it or
   send it to third parties, though the web framework may spool a large
   upload to a temporary file while parsing the request.
-- Feedback is exported with `backend/scripts/export_feedback.py`, which
-  fetches only allowlisted fields and replaces user IDs with a salted
-  one-way hash. Exports stay on the author's machine.
+- Feedback exports are pseudonymized and stay on the author's machine
+  ([research/data/README.md](research/data/README.md#rules)).
 
 ## Intended use
 

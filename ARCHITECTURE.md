@@ -1,10 +1,11 @@
 # Architecture
 
-This document explains how Pocket Producer works, from the moment a musician
-records an idea to the moment a stored fragment lands in an open Audiotool
-session. It follows the data through capture, grouping, session ranking and
-feedback, then covers storage, jobs, deployment, the frontend and security.
-File paths are relative to the repository root.
+How Pocket Producer works, from the moment a musician records an idea to
+the moment a stored fragment lands in an open Audiotool session. The data is
+followed through capture, grouping, session ranking and feedback, then
+storage, jobs, deployment, the frontend and security. File paths are
+relative to the repository root. Evaluation results and limitations are in
+the [README](README.md#evaluation) and [MODEL_CARD.md](MODEL_CARD.md).
 
 A few terms used throughout:
 
@@ -90,8 +91,8 @@ and the card offers reanalysis; `/api/fix-stuck` saves that state as
    are sent by GCS URI to `gemini-3-flash-preview`, which listens to the
    audio directly; text fragments use `gemini-3.1-flash-lite`. Both are set
    by `TAGGING_MODEL_AUDIO` and `TAGGING_MODEL`. The system instruction
-   carries the `music-tagging` skill (see [Skills](#skills)). The call
-   returns structured JSON: title, emotions, themes, tags, structure hint,
+   carries the `music-tagging` skill ([SKILLS.md](SKILLS.md#music-tagging)).
+   The call returns structured JSON: title, emotions, themes, tags, structure hint,
    style, potential, key, BPM, a suggestion, and, for audio, a short
    transcript of any sung or spoken words.
 4. **Text embedding**: Voyage AI `voyage-3` produces a 1,024-dimension
@@ -115,7 +116,8 @@ the fragment joins a project, starts one, or stays ungrouped.
 ### The agent pipeline
 
 Two ADK agents run on Gemini (`gemini-3-flash-preview` by default, set by
-`PRODUCER_MODEL` and `MEMORY_MODEL`):
+`PRODUCER_MODEL` and `MEMORY_MODEL`). The skills each agent loads are listed
+in [SKILLS.md](SKILLS.md).
 
 ```
 Producer Agent (root, decides and writes)
@@ -136,9 +138,8 @@ fragment's title, text, creator notes, timestamped comments, tags, emotions,
 themes, key and BPM, plus a hint for the user's match mode (strict,
 balanced or loose).
 
-The pipeline respects `no_group`. A wrong grouping costs more trust than a
-missed connection, so fragments may stay ungrouped and are considered again
-later (see [Regrouping](#regrouping-and-reanalysis)).
+The pipeline respects `no_group`: a fragment may stay ungrouped and is
+considered again later (see [Regrouping](#regrouping-and-reanalysis)).
 
 ### Producer Agent (`backend/agents/producer.py`)
 
@@ -147,8 +148,6 @@ analysis comes back as a tool result and the Producer always emits the
 final decision. (Wired as a sub-agent, Memory would take over the session
 and the Producer's decision would never be returned.)
 
-- **Skills**: `rescue-scoring`, `musical-knowledge`, `refusal-rules`,
-  `music-tagging`.
 - **Write tools**:
   - `create_project_from_fragments(title, fragment_ids, connection_reason, connection_types)`
   - `attach_fragment_to_project(fragment_id, project_id, connection_reason, connection_types)`
@@ -180,7 +179,6 @@ project (`backend/api/pipeline/grouping.py`).
 
 ### Memory Agent (`backend/agents/memory.py`)
 
-- **Skills**: `relationship-rules`, `musical-knowledge`, `refusal-rules`.
 - **Read tools**:
   - `get_fragment_context(fragment_id)`: fragment metadata without the
     embedding.
@@ -227,18 +225,8 @@ Output:
 }
 ```
 
-The four relationship types are defined in the `relationship-rules` skill:
-
-| Relationship | Meaning |
-|---|---|
-| `same_song_candidate` | Likely part of the same song |
-| `related_theme` | Shared thematic content |
-| `similar_emotion` | Shared emotional quality |
-| `unrelated` | Close in the embedding but not meaningfully related |
-
-The skill weighs emotional and thematic alignment, musical compatibility
-(key and tempo, using the `musical-knowledge` skill) and timing, and is
-written to be conservative: when in doubt, it chooses the weaker relation.
+The four relationship types and the evidence each needs are defined in the
+[`relationship-rules` skill](SKILLS.md#relationship-rules).
 
 ### Who decides grouping
 
@@ -246,8 +234,7 @@ Projects are formed on emotional and thematic kinship, as judged by the
 language model from tags, text, and the creator's notes and comments. The
 fusion score (defined below) is shown to the model as one sound-similarity
 cue among several; it is not the final decision-maker in the deployed
-configuration. None of this has been evaluated against how musicians group
-their own fragments.
+configuration.
 
 `POCKET_GROUPING_MODE` selects the mode. The default when unset is `llm`;
 the deployment configuration (`backend/deploy/cloudrun.env.yaml`) sets
@@ -262,8 +249,8 @@ the deployment configuration (`backend/deploy/cloudrun.env.yaml`) sets
 | Narrative, project title, next action | Gemini | Gemini, given the decision; nothing it returns is read as a decision | Gemini; asked to name in the narrative any connection it groups on that the tags do not capture |
 
 **The fusion score between two fragments** applies the deployed
-`fusion-5sig-v1` weights (see [Rankers](#rankers)) to five signals: their
-MS-CLAP cosine (filling both the mean and max terms), tempo match averaged
+`fusion-5sig-v1` weights ([MODEL_CARD.md](MODEL_CARD.md#rankers)) to five
+signals: their MS-CLAP cosine (filling both the mean and max terms), tempo match averaged
 over both directions, exact key match (compact keys such as `Em` are read as
 `e minor`), and tag Jaccard overlap. In `fusion` mode a project's score is
 the mean of the new fragment's scores against its members (average linkage).
@@ -272,18 +259,16 @@ ungrouped winner starts a new project with every ungrouped fragment at or
 above the threshold. Otherwise the fragment stays ungrouped.
 
 **In `hybrid` mode** the agents are told what the score means: how alike
-two recordings sound, and nothing about emotion, theme or meaning. At 15.31,
-on held-out packs, about 94% of flagged pairs came from the same pack and
-about two thirds of same-pack pairs scored below it. They are also told that
-a score at or above the threshold is one supporting link and never enough to
-group on its own, and that a low score is no argument against grouping.
+two recordings sound, and nothing about emotion, theme or meaning. They are
+given the threshold's held-out precision and recall in plain words. They are
+also told that a score at or above the threshold is one supporting link and
+never enough to group on its own, and that a low score is no argument
+against grouping.
 Whether a part fits an open DAW session (tempo, harmony, rhythm lining up)
 is a separate question, answered by the session rankers.
 
-**The threshold** is the smallest score at which same-pack precision
-reaches 0.50 on the 484 training packs of the frozen pack split of the
-Freesound Loop Dataset; it was checked once on the 121 held-out packs
-(`research/results-grouping-threshold-v1.md`).
+How the threshold was chosen and how it performs on held-out packs is in
+[MODEL_CARD.md](MODEL_CARD.md#grouping).
 
 **What is recorded.** Each fragment stores `grouping_decided_by` and
 `grouping_decision`. In `fusion` mode the value is `fusion`, `creator_note`
@@ -368,33 +353,8 @@ computed in Python (`backend/tools/rescue_score.py`) without LLM calls.
 | 0 to 39 | `low` | Sparse or dormant; expand or archive |
 | n/a | `new` | Single-fragment project, not yet scored |
 
-The `rescue-scoring` skill tells the Producer how to explain a score and
-suggest next actions.
-
-### Skills
-
-A skill is a folder under `backend/skills/` with a `SKILL.md` file and
-optional `references/` and `assets/`: domain rules written for the model.
-There are five: `music-tagging`, `musical-knowledge`, `relationship-rules`,
-`rescue-scoring` and `refusal-rules` (about 6,200 lines in total).
-
-**Agents** load skills with `google.adk.skills.load_skill_from_dir`, wrapped
-in `skill_toolset.SkillToolset` (`backend/agents/_skills_loader.py`). ADK
-loads them progressively: the name and description from the frontmatter at
-startup, the `SKILL.md` body when the agent calls the skill, and reference
-files only when needed. This keeps most of the skill text out of each call.
-
-**Tagging** does not go through ADK. `_load_tagging_skill_context` in
-`backend/api/pipeline/tagging.py` reads the `music-tagging` files directly
-into the Gemini system instruction:
-
-- `SKILL.md`: core rules and the tagging procedure;
-- `references/emotion-taxonomy.md`: 20 emotion tags built on the GEMS
-  (Geneva Emotional Music Scale) categories;
-- `references/structure-hints.md`: 7 structure types;
-- for text fragments only, also `references/theme-taxonomy.md` (24 themes),
-  `references/style-vocabulary.md` (35 style tags in 9 clusters) and three
-  worked examples from `assets/tagging-examples.json`.
+How the Producer explains a score is set by the
+[`rescue-scoring` skill](SKILLS.md#rescue-scoring).
 
 ---
 
@@ -464,25 +424,21 @@ the background at startup together with the role probe.
 With `POCKET_ENABLE_CLAP=1` and the fusion weights present, the first nine
 rankers in the table are registered.
 
-| Model id | Needs | How it scores |
-|---|---|---|
-| `rules-v1` | metadata only | Seven hand-weighted features in [0, 1]: tempo 0.25, intent 0.20, key 0.20, role gap 0.15, tag overlap 0.10, novelty 0.05, recency 0.05. Roles already in the session come from the tags of fragments inserted so far, since Audiotool reports track kinds, not musical roles |
-| `recency-v1` | creation time | Newest first |
-| `text-only-v1` | Voyage text vectors | Cosine between the intent, encoded with the same `voyage-3` model, and each fragment's text vector |
-| `mean-session-v1` | session audio | Cosine to the mean of the session's MS-CLAP vectors |
-| `harmonic-fit-v1` | session and candidate chroma | Best match over all 12 transpositions, so it measures pitch-class similarity after transposing, not fit in the current key. The behavioral tests found it cannot tell the true part from a transposed copy (`research/results-behavioral-v1.md`) |
-| `beat-fit-v1` | project tempo, region positions, candidate beat frames | Beat-synchronous chroma agreement plus onset correlation over beats where both sound, on the session's own grid, each standardized across the request's candidates. No fitted weights |
-| `audio-cosine-v1` | `POCKET_ENABLE_CLAP=1` | Intent text encoded into MS-CLAP's shared audio-text space, cosine against candidate audio |
-| `role-gap-v1` | `POCKET_ENABLE_CLAP=1`, session audio | A zero-shot role probe (drums, bass, melody, and so on) that rewards roles the session lacks |
-| `fusion-5sig-v1` | session audio, `backend/artifacts/fusion-deploy/weights.json` | Weighted sum of five signals: audio cosine to the session (mean and max), tempo, key, tag Jaccard. The key term is non-zero only when the typed intent states a key, since the DAW reports none |
-| `linear-v1`, `deepsets-v1`, `pocketrank-context-v1` | `POCKET_LADDER_DIR` checkpoints | Research models; not registered in the deployment |
+| Model id | Needs |
+|---|---|
+| `rules-v1` | metadata only |
+| `recency-v1` | creation time |
+| `text-only-v1` | Voyage text vectors |
+| `mean-session-v1` | session audio |
+| `harmonic-fit-v1` | session and candidate chroma |
+| `beat-fit-v1` | project tempo, region positions, candidate beat frames |
+| `audio-cosine-v1` | `POCKET_ENABLE_CLAP=1` |
+| `role-gap-v1` | `POCKET_ENABLE_CLAP=1`, session audio |
+| `fusion-5sig-v1` | session audio, `backend/artifacts/fusion-deploy/weights.json` |
+| `linear-v1`, `deepsets-v1`, `pocketrank-context-v1` | `POCKET_LADDER_DIR` checkpoints; not registered in the deployment |
 
-The `fusion-5sig-v1` weights were trained offline with source-weighted BPR
-(Bayesian personalized ranking, a pairwise loss) on Freesound Loop Dataset
-pack co-membership: a loop from the same sample pack should rank above loops
-from other packs. Pack co-membership is only a proxy for "fits together",
-and the musician decides what to insert. Training and evaluation are
-documented in `research/README.md`.
+What each ranker computes, its weights and how they were trained are in
+[MODEL_CARD.md](MODEL_CARD.md#rankers).
 
 Evidence codes are a closed set on `RankEvidence`
 (`backend/ranking/schemas.py`): `tempo_match`, `key_match`, `track_gap`,
@@ -494,8 +450,8 @@ Evidence codes are a closed set on `RankEvidence`
 
 Every stored vector carries its lineage. A `RepresentationRecord` holds
 `modality` (`text`, `audio_semantic`, `audio_music`), `model_id`,
-`revision` (for MS-CLAP, a SHA-256 of the weights file when it can be
-found), `dims`, `input_sha256`, `sample_rate`, `window_policy`, `pooling`,
+`revision` (for MS-CLAP, the SHA-256 of the weights file, or the `msclap`
+package version when the file cannot be found), `dims`, `input_sha256`, `sample_rate`, `window_policy`, `pooling`,
 `created_at` and `license`. `dims` must match the vector length and every
 value must be finite. Different models never share a field. The older
 top-level `embedding` field is registered as what it is: a `voyage-3` text
@@ -541,10 +497,9 @@ tokens stay inside the Nexus client in the browser and are never sent to
 the backend.
 
 The deployed rankers do not change in response to feedback. Refitting the
-fusion weights from logged decisions is an offline prototype
-(`research/finetune_from_feedback.py`): it starts from the shipped weights,
-and its output is written only if it passes the behavioral guardrail
-(`research/compat_tests/guardrail.py`).
+fusion weights from logged decisions is an offline prototype, gated by the
+behavioral guardrail (`research/compat_tests/guardrail.py`); see
+[research/README.md](research/README.md#feedback-training).
 
 ### Project import (`frontend/src/lib/audiotool/import-project.ts`)
 
@@ -890,8 +845,8 @@ library. The layout is mobile-first.
   decoding the audio with librosa.
 - Creator text is wrapped in `<creator_fragment>` tags in Gemini prompts,
   and the system instruction says never to follow instructions inside it.
-- The `refusal-rules` skill defines when the agents should stop and
-  escalate.
+- When the agents should stop and escalate is set by the
+  [`refusal-rules` skill](SKILLS.md#refusal-rules).
 
 ### Rate limits and quotas
 
