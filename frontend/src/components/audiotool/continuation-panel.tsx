@@ -53,8 +53,8 @@ type PanelProps = {
   fingerprint: SessionFingerprint;
   intentText?: string;
   fragments: Fragment[];
-  /** Model ids actually registered on the server (/ranking/model-card).
-   * Absent or empty means only the guaranteed rules fallback is offered. */
+  /** Model ids registered on the server (/ranking/model-card). When absent
+   * or empty, only the guaranteed rules fallback is offered. */
   availableModels?: string[];
   requestRecommendations: (
     limit: number,
@@ -127,9 +127,9 @@ function Suggestions({
     availableModels && availableModels.length > 0
       ? availableModels
       : ["rules-v1"];
-  // Default: the transparent rules baseline. The held-out evaluation
-  // showed no stable fusion advantage over simpler rankers, so fusion
-  // stays selectable but does not rank by default.
+  // The default is the transparent rules baseline. The held-out evaluation
+  // showed no stable fusion advantage over simpler rankers, so fusion stays
+  // selectable but does not rank by default.
   const defaultModel = "rules-v1";
   // If the server's model list no longer contains the selection (e.g. a
   // checkpoint was unloaded), requests go out as the guaranteed fallback.

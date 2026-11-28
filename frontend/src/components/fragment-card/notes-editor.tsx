@@ -29,7 +29,7 @@ export function NotesEditor({ fragmentId, notes, onUpdated }: NotesEditorProps) 
       setEditing(false);
       onUpdated?.();
     } catch {
-      // keep editing
+      // Save failed: stay in edit mode.
     } finally {
       setSaving(false);
     }

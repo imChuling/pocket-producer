@@ -1,14 +1,17 @@
 // Browser WASM loader for the Nexus document validator.
 //
-// The SDK's built-in loader refuses to run whenever `typeof process !==
-// "undefined"`, which it treats as "server-side". Next.js polyfills `process`
-// in the browser bundle, so that check misfires and `client.open()` throws
-// "server-side usage requires createDiskWasmLoader()". `createBrowserWasmLoader`
-// is not exported, so we implement the (tiny) public `WasmLoader` interface
-// ourselves and hand it to `createAudiotoolClient`.
+// Why the SDK's built-in loader cannot be used:
+// - It refuses to run whenever `typeof process !== "undefined"`, which it
+//   treats as "server-side".
+// - Next.js polyfills `process` in the browser bundle, so that check misfires
+//   and `client.open()` throws "server-side usage requires
+//   createDiskWasmLoader()".
+// - The SDK does not export `createBrowserWasmLoader`, so this file implements
+//   the small public `WasmLoader` interface and hands it to
+//   `createAudiotoolClient`.
 //
 // Assets come from the same CDN the SDK's own browser loader uses. The
-// uncompressed validator is ~37 MB in the package; the CDN serves a ~6 MB
+// validator is ~37 MB uncompressed in the package. The CDN serves a ~6 MB
 // gzipped build with `Content-Type: application/wasm`, so it can be compiled
 // as a stream.
 

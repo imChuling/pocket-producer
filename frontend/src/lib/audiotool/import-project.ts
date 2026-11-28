@@ -1,13 +1,15 @@
 // Import the audio samples of an open Audiotool project into the user's
-// fragment library. Each unique sample referenced by an audioRegion is
-// downloaded via the Nexus samples.download() API and posted to the existing
-// /api/ingest pipeline as a normal audio fragment, with a provenance note so
-// the fragment is traceable back to its source project. No new backend
-// surface: ingest, tagging, and CLAP embedding all reuse the standard path.
+// fragment library.
+// - Each unique sample referenced by an audioRegion is downloaded with the
+//   Nexus samples.download() API.
+// - It is posted to the existing /api/ingest pipeline as a normal audio
+//   fragment. Ingest, tagging, and CLAP embedding all take the standard path;
+//   there is no import-specific backend surface.
+// - A provenance note makes the fragment traceable to its source project.
 
 import type { NexusDocumentPort, NexusSamplesPort } from "@/types/audiotool";
 
-/** Start of the note on every fragment imported from Audiotool; the card looks for it. */
+/** Start of the note on every fragment imported from Audiotool. The fragment card looks for it. */
 export const AUDIOTOOL_PROVENANCE = "Imported from Audiotool";
 
 type EntityLike = {
@@ -91,8 +93,9 @@ export async function importProjectAsFragments(
   const sleep = (ms: number) =>
     new Promise<void>((resolve) => setTimeout(resolve, ms));
 
-  // A project with many samples can outrun the per-user ingest rate limit;
-  // honor Retry-After (or back off) rather than counting the sample as failed.
+  // A project with many samples can outrun the per-user ingest rate limit.
+  // postWithRetry honors Retry-After (or backs off) before it counts a sample
+  // as failed.
   const MAX_RETRY_AFTER_SECONDS = 60;
 
   async function postWithRetry(
@@ -114,9 +117,9 @@ export async function importProjectAsFragments(
       const retryable = response.status === 429 || response.status >= 500;
       if (!retryable || attempt === attempts - 1) return response;
       const retryAfter = Number(response.headers.get("Retry-After"));
-      // A Retry-After beyond a minute is the daily allowance, not the
-      // per-minute rate limit: waiting it out would hang the import for an
-      // hour per sample, so report the sample as failed instead.
+      // A Retry-After over a minute comes from the daily allowance, not the
+      // per-minute rate limit. Waiting it out would hang the import for an
+      // hour per sample, so the sample is reported as failed.
       if (Number.isFinite(retryAfter) && retryAfter > MAX_RETRY_AFTER_SECONDS) return response;
       const waitMs = Number.isFinite(retryAfter) && retryAfter > 0
         ? retryAfter * 1000

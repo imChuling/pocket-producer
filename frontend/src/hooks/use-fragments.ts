@@ -47,7 +47,6 @@ export function useFragments(before: string | null = null) {
     }
   }, [user, before, scope]);
 
-  // Initial fetch
   useEffect(() => {
     const id = window.setTimeout(() => {
       void refresh();
@@ -58,14 +57,15 @@ export function useFragments(before: string | null = null) {
     };
   }, [refresh]);
 
-  // Auto-poll while any fragment can still finish processing
+  // Poll while any fragment is still being analyzed.
   useEffect(() => {
     const hasProcessing = fragments.some(isAnalysisRunning);
 
     if (hasProcessing) {
       if (!timerRef.current) {
         timerRef.current = setInterval(() => {
-          // A hidden or idle tab gets the fresh list when the user is back.
+          // A hidden or idle tab skips the request. The first tick after the
+          // user is back fetches the fresh list.
           if (!shouldPoll()) return;
           void refresh();
         }, POLL_INTERVAL);

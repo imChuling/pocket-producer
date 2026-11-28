@@ -248,9 +248,9 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
       setSeconds(0);
       elapsedRef.current = 0;
       if (timerRef.current) clearInterval(timerRef.current);
-      // The cap is enforced from the interval, not inside the state updater:
-      // updaters must stay pure (StrictMode runs them twice in development,
-      // and stopping an already-inactive recorder throws).
+      // The duration cap is enforced here in the interval callback. A state
+      // updater must stay pure: StrictMode runs updaters twice in development,
+      // and stopping an already-inactive recorder throws.
       timerRef.current = setInterval(() => {
         elapsedRef.current += 1;
         setSeconds(elapsedRef.current);

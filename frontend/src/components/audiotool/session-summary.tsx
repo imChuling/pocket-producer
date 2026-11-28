@@ -7,13 +7,15 @@ import { parseIntent } from "@/lib/ranking-api";
 import type { ParsedIntent, SessionFingerprint } from "@/types/audiotool";
 
 // Shows exactly what was read from the Audiotool document. Fields the
-// document didn't provide render as "not available"; the UI never pretends
+// document did not provide render as "not available"; the UI never claims
 // to know more than Nexus reported.
 //
-// The intent input carries an LLM reading underneath: once the user pauses
-// typing, the server proposes structured chips (tags, roles, tempo, key).
-// Every chip is removable; only what the user leaves standing is echoed
-// back into the fingerprint and allowed to influence ranking.
+// The intent input carries an LLM reading underneath:
+// - Once the user pauses typing, the server proposes structured chips (tags,
+//   roles, tempo, key).
+// - Every chip is removable.
+// - Only the chips the user leaves standing go back into the fingerprint and
+//   influence ranking.
 export function SessionSummary({
   fingerprint,
   intentText = fingerprint.text_intent,
@@ -30,9 +32,10 @@ export function SessionSummary({
   onEditInterpretation?: () => void;
 }) {
   const [interpreting, setInterpreting] = useState(false);
-  // Only the newest request may report: a slow reading of an older text
-  // must not overwrite the chips for what the user has typed since, and
-  // nothing may report after unmount.
+  // Only the newest request may report:
+  // - A slow reading of an older text must not overwrite the chips for what
+  //   the user has typed since.
+  // - Nothing may report after unmount.
   const requestSeq = useRef(0);
   const trimmed = intentText.trim();
 

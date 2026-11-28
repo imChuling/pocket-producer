@@ -42,7 +42,7 @@ function NextActionCard({
       setCurrent(next ?? { action: "All caught up!", estimated_time: "" });
       onUpdate();
     } catch {
-      /* silent */
+      // No error is shown; the current action stays in place.
     } finally {
       setBusy(null);
     }
@@ -59,7 +59,7 @@ function NextActionCard({
       setCurrent(next);
       onUpdate();
     } catch {
-      /* silent */
+      // No error is shown; the current action stays in place.
     } finally {
       setBusy(null);
     }

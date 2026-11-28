@@ -44,7 +44,7 @@ export function AudioPlayer({
   const playingRef = useRef(false);
   const progressBarRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
-  // Track drag listeners so unmount mid-drag doesn't leave them behind.
+  // Tracks the drag listeners so an unmount mid-drag can remove them.
   const dragCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
@@ -206,7 +206,7 @@ export function AudioPlayer({
       playingRef.current = true;
       setPlaying(true);
     } catch {
-      /* silent */
+      // Load or playback failed; no error is shown.
     } finally {
       setLoadingAudio(false);
     }

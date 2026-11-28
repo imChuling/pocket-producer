@@ -44,8 +44,8 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
   const isAudiotool = Boolean(fragment.text && fragment.text.includes(AUDIOTOOL_PROVENANCE));
   const displayTitle = fragment.title || "Audio fragment";
 
-  // Reset the pipeline indicator when processing stops, adjusted during
-  // render (the React-docs pattern) instead of via setState in an effect.
+  // Reset the pipeline indicator when processing stops. The state is adjusted
+  // during render (the React-docs pattern), with no setState in an effect.
   const [prevProcessing, setPrevProcessing] = useState(isProcessing);
   if (prevProcessing !== isProcessing) {
     setPrevProcessing(isProcessing);
@@ -54,7 +54,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
 
   useEffect(() => {
     if (!isProcessing) return;
-    // Aborting closes the HTTP stream itself; a bare flag would leave the
+    // Aborting closes the HTTP stream itself. A bare flag would leave the
     // connection open server-side until the next event and then update a
     // card that is no longer mounted.
     const controller = new AbortController();
@@ -64,7 +64,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
         const { getIdToken } = await import("@/lib/firebase");
         const token = await getIdToken();
         if (signal.aborted) return;
-        // Straight to the backend, not through /api: the stream outlives the proxy timeout.
+        // Calls the backend directly: the stream outlives the /api proxy timeout.
         const url = `${process.env.NEXT_PUBLIC_API_URL || ""}/api/fragments/${fragment._id}/status-stream`;
         const res = await fetch(url, { headers: { Authorization: `Bearer ${token}` }, signal });
         if (!res.body) return;
@@ -116,7 +116,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
     try {
       const { getIdToken } = await import("@/lib/firebase");
       const token = await getIdToken();
-      // Straight to the backend, not through /api: the stream outlives the proxy timeout.
+      // Calls the backend directly: the stream outlives the /api proxy timeout.
       const directUrl = process.env.NEXT_PUBLIC_API_URL || "";
       const res = await fetch(`${directUrl}/api/fragments/${fragment._id}/reanalyze`, {
         method: "POST",
@@ -293,8 +293,8 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
         </div>
       )}
 
-      {/* Agent narrative: shown for ungrouped fragments too (refusals,
-          stands-on-its-own notes); connection_reason only makes sense with a project */}
+      {/* Agent narrative shows for ungrouped fragments too (refusals,
+          stands-on-its-own notes). connection_reason needs a project. */}
       {(fragment.agent_narrative || (fragment.project_id && fragment.connection_reason)) && (
         <div
           className="flex items-start gap-2.5 rounded-xl px-3.5 py-3"

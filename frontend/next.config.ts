@@ -9,10 +9,11 @@ const nextConfig: NextConfig = {
   env: {
     NEXT_PUBLIC_BUILD_ID: buildId,
   },
-  // Audiotool rejects `localhost` in OAuth redirect URIs, so development runs
-  // on 127.0.0.1. Next.js treats that as a cross-origin dev host and blocks
-  // its dev resources (HMR, fonts) by default, which stops the client from
-  // hydrating at all; allow it explicitly.
+  // Development runs on 127.0.0.1:
+  // - Audiotool rejects `localhost` in OAuth redirect URIs.
+  // - Next.js treats 127.0.0.1 as a cross-origin dev host and blocks its dev
+  //   resources (HMR, fonts) by default. The client then never hydrates, so
+  //   the host is allowed here.
   allowedDevOrigins: ["127.0.0.1"],
   experimental: {
     proxyClientMaxBodySize: "25mb",
@@ -24,8 +25,8 @@ const nextConfig: NextConfig = {
         source: "/api/:path*",
         destination: `${apiUrl}/api/:path*`,
       },
-      // Readiness probe, polled by the backend status banner, which wakes a
-      // scaled-to-zero backend.
+      // Readiness probe, polled by the backend status banner. The request
+      // wakes a scaled-to-zero backend.
       {
         source: "/ready",
         destination: `${apiUrl}/ready`,

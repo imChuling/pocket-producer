@@ -56,7 +56,7 @@ export default function AudiotoolPage() {
         if (!cancelled) setAvailableModels(cards.models.map((m) => m.id));
       })
       .catch(() => {
-        // Selector falls back to the guaranteed rules-v1 entry.
+        // Without the list, the selector offers only the guaranteed rules-v1 entry.
       });
     return () => {
       cancelled = true;
@@ -154,7 +154,7 @@ function OpenSession({
   const before = cursors.at(-1) ?? null;
   const { fragments, refresh, loading, error: libraryError, nextCursor } = useFragments(before);
   const [intent, setIntent] = useState("");
-  // LLM reading of the intent, already reviewed (chips) by the user.
+  // LLM reading of the intent, after the user has reviewed its chips.
   const [parsedIntent, setParsedIntent] = useState<ParsedIntent | null>(null);
   const [lastInsert, setLastInsert] = useState<{
     receipt: InsertReceipt;
@@ -175,9 +175,9 @@ function OpenSession({
     const names = listImportableSampleNames(doc);
     return names.length > 0 && names.every((name) => completed.has(name));
   });
-  // Tag sets of fragments inserted this session, in insert order.
-  // Kept as a list (not a flat set) so undoing an insert also retracts
-  // its tags from the fusion ranker's context.
+  // Tag sets of fragments inserted this session, in insert order. One entry
+  // per insert, so undoing an insert also retracts its tags from the fusion
+  // ranker's context.
   const [insertedTagSets, setInsertedTagSets] = useState<string[][]>([]);
   // Why audio-based rankers may have fallen back, shown next to the model chip.
   const [sessionAudioNote, setSessionAudioNote] = useState<string | null>(null);
@@ -191,8 +191,8 @@ function OpenSession({
     url?: string;
   } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
-  // Session vectors keyed by the regions' sample set, so asking again for
-  // an unchanged session does not re-download and re-encode its audio.
+  // Cached session audio results (key: see session-audio.ts). Asking again
+  // for an unchanged session does not re-download and re-encode its audio.
   const sessionAudioCacheRef = useRef<SessionAudioCache>(new Map());
 
   const releasePreview = useCallback(() => {
@@ -313,12 +313,14 @@ function OpenSession({
           },
           {
             audioBlob,
-            // The playhead is not read from Nexus; inserts start at the top.
+            // The playhead is not read from Nexus, so inserts land at the start
+            // of the timeline.
             playheadSeconds: 0,
             projectBpm: fingerprint?.bpm ?? null,
           },
         );
-        // Serialize this receipt's mirror writes, independently of timeline edits.
+        // Keep the link promise so undo can chain its unlink after it. The
+        // receipt's mirror writes stay in order without blocking timeline edits.
         const projectName = feedback.project_id;
         const display = audiotool.projects.find((p) => p.name === projectName)?.displayName ?? "";
         const mirrorLink = linkAudiotoolInsert({
@@ -459,8 +461,8 @@ function OpenSession({
         }
         setSessionAudioNote(describeSessionAudio(result));
       } catch (cause) {
-        // Session audio is best-effort; rules-v1 ranks without it,
-        // but the reason must be visible, not swallowed.
+        // Session audio is best-effort and rules-v1 ranks without it, but
+        // the reason must reach the user.
         console.warn("[session-audio] extraction failed:", cause);
         setSessionAudioNote(
           `Session audio unavailable: ${cause instanceof Error ? cause.message : String(cause)}`,

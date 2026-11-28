@@ -1,6 +1,6 @@
 // The registration URL carries the build id (?v=...), so each deployment
-// installs a fresh worker whose activate step drops the previous build's
-// cache instead of accumulating every build's hashed chunks forever.
+// installs a fresh worker. Its activate step deletes the caches of older
+// builds; without that, every build's hashed chunks would pile up.
 const BUILD = new URL(self.location.href).searchParams.get("v") || "dev";
 const CACHE_NAME = `pocket-producer-shell-${BUILD}`;
 const SHELL_ASSETS = [

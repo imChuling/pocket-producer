@@ -42,7 +42,7 @@ export function CommentsEditor({ fragmentId, comments, onUpdated }: CommentsEdit
       setAdding(false);
       onUpdated?.();
     } catch {
-      // keep editing
+      // Save failed: stay in edit mode.
     } finally {
       setSaving(false);
     }

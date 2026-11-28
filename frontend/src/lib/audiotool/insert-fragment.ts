@@ -1,11 +1,14 @@
 // Upload a fragment's audio as an Audiotool sample and insert it into the
 // open project, reversibly.
 //
-// Order is strict: the document is only modified after the sample bytes are
-// acknowledged by the server, so a failed upload never leaves a broken
-// sample entity in the user's project. The insert happens in one Nexus
-// transaction; on failure no partial timeline state exists. The receipt
-// records the inserted region and its routing so undo can preserve later copies.
+// Insert order is strict:
+// - Upload the sample and wait for the server to acknowledge the bytes. Only
+//   then is the document modified, so a failed upload never leaves a broken
+//   sample entity in the user's project.
+// - Insert in one Nexus transaction, so a failure leaves no partial timeline
+//   state.
+// - The receipt records the inserted region and its routing so undo can
+//   preserve later copies.
 
 import { secondsToTicks } from "@audiotool/nexus/utils";
 
@@ -131,8 +134,9 @@ export async function undoInsert(
     const owned = new Set(remaining);
     const shared = t.entities.pointingTo.entities(...remaining).get()
       .some((entity) => !owned.has(entity.id));
-    // A new region can reuse the track and sample. Keep their complete
-    // playback routing, including cables that have no incoming references.
+    // A later region can reuse this insert's track and sample. When anything
+    // else points at them, keep their complete playback routing, including
+    // cables that have no incoming references.
     if (shared) return;
     for (const id of remaining.reverse()) {
       if (t.entities.has(id)) t.removeWithDependencies(id);

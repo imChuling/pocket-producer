@@ -1,9 +1,9 @@
-// Shared "is anyone actually here?" signal for background polling.
-//
-// A forgotten open tab that polls around the clock keeps the scaled-to-zero
-// backend running. Pollers call `shouldPoll` before each request: hidden
-// tabs and tabs with no pointer or key activity for IDLE_AFTER_MS skip the
-// request, and `onActive` lets them refresh once when the user comes back.
+// Shared "is the user here?" signal for background polling. A forgotten open
+// tab that polls around the clock keeps the scaled-to-zero backend running.
+// - Pollers call `shouldPoll` before each request.
+// - Hidden tabs, and tabs with no input activity for IDLE_AFTER_MS, skip the
+//   request.
+// - `onActive` lets a poller refresh once when the user comes back.
 
 export const IDLE_AFTER_MS = 10 * 60 * 1000;
 

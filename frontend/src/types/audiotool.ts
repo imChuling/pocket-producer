@@ -2,9 +2,9 @@
 // and must not be renamed independently.
 
 /**
- * LLM reading of the free-text intent, mirrored from ParsedIntent in
- * backend/ranking/schemas.py. Always user-reviewed before it ranks:
- * the UI renders it as removable chips and echoes back what survives.
+ * LLM reading of the free-text intent. Mirrors ParsedIntent in
+ * backend/ranking/schemas.py. The user always reviews it before it ranks:
+ * the UI renders it as removable chips and sends back only what survives.
  */
 export type ParsedIntent = {
   tags: string[];
@@ -36,7 +36,7 @@ export type SessionFingerprint = {
   region_audio_embeddings?: number[][] | null;
   /** 12-dim chroma per session region, from the same backend encode call. */
   region_chroma_vectors?: number[][] | null;
-  /** User-approved LLM interpretation of text_intent; null degrades to raw text matching. */
+  /** User-approved LLM interpretation of text_intent. Null falls back to raw-text matching. */
   parsed_intent?: ParsedIntent | null;
   /** Beat-synchronous chroma and onsets; absent when the project tempo is unknown. */
   session_beats?: SessionBeats | null;
@@ -102,10 +102,10 @@ export type ProjectSummary = {
 
 /**
  * Structural ports over the parts of @audiotool/nexus we use.
- * Narrow on purpose: tests inject fakes, production adapts the real SDK.
- * OAuth tokens stay in this browser tab (lib/audiotool/client.ts copies them
- * once to build the samples client) and are never sent to the Pocket
- * Producer backend.
+ * - Narrow on purpose: tests inject fakes, production adapts the real SDK.
+ * - OAuth tokens stay in this browser tab and are never sent to the Pocket
+ *   Producer backend. lib/audiotool/client.ts copies them once, to build the
+ *   client that opens documents.
  */
 export type NexusDocumentPort = {
   start: () => Promise<void>;
@@ -139,8 +139,8 @@ export type NexusAuthResult =
   | { status: "unauthenticated"; error?: Error };
 
 /**
- * `interactive: false` means "use an existing session if there is one, but
- * never navigate the user away", used to finish the OAuth redirect on mount.
+ * `interactive: false` uses an existing session if there is one and never
+ * navigates the user away. It finishes the OAuth redirect on mount.
  */
 export type NexusAuthorize = (options?: {
   interactive?: boolean;

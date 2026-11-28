@@ -8,8 +8,8 @@ interface HourlyHeatmapProps {
 }
 
 /**
- * Radial clock heatmap: 24-hour ring where each segment's
- * radius and color intensity reflect fragment count.
+ * Radial 24-hour clock. Each segment's radius and color intensity reflect
+ * the fragment count for that hour.
  */
 export function HourlyHeatmap({ distribution }: HourlyHeatmapProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
@@ -118,13 +118,12 @@ export function HourlyHeatmap({ distribution }: HourlyHeatmapProps) {
     return () => cancelAnimationFrame(rafId);
   }, [distribution, max]);
 
-  // Also keep a simple bar below for detail on hover
   return (
     <div className="space-y-4">
       <div className="flex justify-center">
         <canvas ref={canvasRef} className="max-w-full" />
       </div>
-      {/* Mini linear bar below for fine detail */}
+      {/* Linear bar: exact per-hour counts on hover */}
       <div className="flex gap-[2px]">
         {hours.map((h) => {
           const val = distribution[String(h)] ?? 0;

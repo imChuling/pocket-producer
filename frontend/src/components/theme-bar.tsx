@@ -53,7 +53,6 @@ function ThemeBarRow({
   useEffect(() => {
     const el = barRef.current;
     if (!el) return;
-    // Animate width from 0
     el.style.width = "0%";
     const timeout = setTimeout(() => {
       el.style.transition = "width 800ms cubic-bezier(0.16,1,0.3,1)";

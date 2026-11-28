@@ -1,5 +1,5 @@
-// Mix multiple audio blobs into a single WAV by overlaying them at t=0.
-// Uses OfflineAudioContext so it runs entirely in the browser with no server.
+// Mix audio blobs into a single WAV by overlaying them at t=0.
+// OfflineAudioContext does the rendering, so it all runs in the browser.
 
 export async function mixSamplesToWav(blobs: Blob[]): Promise<Blob> {
   if (blobs.length === 0) throw new Error("No audio to mix");

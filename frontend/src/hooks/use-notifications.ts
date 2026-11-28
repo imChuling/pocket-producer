@@ -6,7 +6,7 @@ import { onActive, shouldPoll } from "@/lib/idle";
 import { useAuth } from "./use-auth";
 import type { Notification } from "@/types";
 
-const POLL_INTERVAL = 30_000; // 30 seconds, only while the tab is visible and in use
+const POLL_INTERVAL = 30_000; // ms; skipped while the tab is hidden or idle
 
 export function useNotifications() {
   const { user } = useAuth();
@@ -25,13 +25,12 @@ export function useNotifications() {
       setNotifications(data.notifications);
       setUnreadCount(data.unread_count);
     } catch {
-      /* silent */
+      // No error is shown; the next poll retries.
     } finally {
       setLoading(false);
     }
   }, [user]);
 
-  // Initial fetch
   useEffect(() => {
     if (!user) return;
     const id = window.setTimeout(() => {
@@ -63,7 +62,7 @@ export function useNotifications() {
         );
         setUnreadCount((c) => Math.max(0, c - 1));
       } catch {
-        /* silent */
+        // No error is shown; the notification stays unread.
       }
     },
     []
@@ -75,7 +74,7 @@ export function useNotifications() {
       setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
       setUnreadCount(0);
     } catch {
-      /* silent */
+      // No error is shown; the notifications stay unread.
     }
   }, []);
 

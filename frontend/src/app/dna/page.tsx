@@ -15,9 +15,7 @@ import { easeOutCubic } from "@/lib/format";
 
 const STRUCTURE_COLORS = ["#a0b5eb", "#d4a06a", "#c4a44e", "#8fa3d0", "#b8c8e8", "#96a8c8"];
 
-/* ═══════════════════════════════════════════════════════════════
-   Creative Personality: hero card with animated gradient border
-   ═══════════════════════════════════════════════════════════════ */
+// Hero card with an animated gradient border.
 function CreativePersonality({ dna }: { dna: DNAData }) {
   const emotionEntries = Object.entries(dna.emotions ?? {}).sort((a, b) => b[1] - a[1]);
   const topEmotion = emotionEntries[0]?.[0] ?? "n/a";
@@ -36,7 +34,7 @@ function CreativePersonality({ dna }: { dna: DNAData }) {
     return "The Explorer";
   })();
 
-  // Top 3 emotions as mini visual
+  // Top three emotions, drawn as mini bars.
   const top3 = emotionEntries.slice(0, 3);
   const emotionMax = top3[0]?.[1] ?? 1;
 
@@ -108,12 +106,9 @@ function CreativePersonality({ dna }: { dna: DNAData }) {
   );
 }
 
-/* ═══════════════════════════════════════════
-   Emotion color mapping: semantic hue by mood
-   ═══════════════════════════════════════════ */
-
-// Map each emotion keyword to a position on a warm↔cool spectrum (0 = coldest blue, 1 = warmest amber).
-// Similar emotions sit close together so their colors are naturally related.
+// Position of each emotion keyword on a cool-to-warm scale: 0 is the coldest
+// blue, 1 the warmest amber. Similar emotions sit close together, so their
+// colors are related.
 const EMOTION_HUE: Record<string, number> = {
   // Cold / melancholic: deep blues
   sadness: 0.0, melancholy: 0.05, longing: 0.1, bittersweet: 0.13,
@@ -129,7 +124,7 @@ const EMOTION_HUE: Record<string, number> = {
 
 function emotionColor(name: string): string {
   const key = name.toLowerCase().replace(/\s+/g, "_");
-  // Exact match or partial match
+  // Exact key first, then a substring match in either direction.
   let hue = EMOTION_HUE[key];
   if (hue === undefined) {
     for (const [k, v] of Object.entries(EMOTION_HUE)) {
@@ -138,16 +133,14 @@ function emotionColor(name: string): string {
   }
   if (hue === undefined) hue = 0.5; // neutral fallback
 
-  // Interpolate: cold blue (#6b85c2) ↔ warm amber (#d4a05a)
+  // Interpolate from cold blue (#6b85c2) to warm amber (#d4a05a).
   const r = Math.round(107 + hue * 105);  // 107 → 212
   const g = Math.round(133 + hue * 27);   // 133 → 160
   const b = Math.round(194 - hue * 104);  // 194 → 90
   return `rgb(${r},${g},${b})`;
 }
 
-/* ═══════════════════════════════════════════
-   Emotion Flow: Canvas flowing particle field
-   ═══════════════════════════════════════════ */
+// Canvas particle field, one lane per emotion.
 function EmotionFlow({ emotions }: { emotions: Record<string, number> }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -250,9 +243,7 @@ function EmotionFlow({ emotions }: { emotions: Record<string, number> }) {
   );
 }
 
-/* ═══════════════════════════════════════════
-   Structure Donut: Canvas with animation
-   ═══════════════════════════════════════════ */
+// Animated canvas donut.
 function StructureDonut({ structures }: { structures: { _id: string; count: number }[] }) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const total = structures.reduce((sum, s) => sum + s.count, 0);
@@ -359,9 +350,6 @@ function StructureDonut({ structures }: { structures: { _id: string; count: numb
   );
 }
 
-/* ═══════════════════════════════════════════
-   Stats Row
-   ═══════════════════════════════════════════ */
 function StatsRow({ dna }: { dna: DNAData }) {
   const emotionCount = Object.keys(dna.emotions ?? {}).length;
   const themeCount = Object.keys(dna.themes ?? {}).length;
@@ -391,9 +379,6 @@ function StatsRow({ dna }: { dna: DNAData }) {
   );
 }
 
-/* ═══════════════════════════════════════════
-   Peak Hours Insight
-   ═══════════════════════════════════════════ */
 function PeakHoursInsight({ peakHours, hours }: { peakHours: string; hours: Record<string, number> }) {
   const maxHour = Object.entries(hours).sort((a, b) => b[1] - a[1])[0];
   const totalFrags = Object.values(hours).reduce((sum, v) => sum + v, 0);
@@ -417,9 +402,6 @@ function PeakHoursInsight({ peakHours, hours }: { peakHours: string; hours: Reco
   );
 }
 
-/* ═══════════════════════════════════════════
-   Main Page
-   ═══════════════════════════════════════════ */
 export default function DNAPage() {
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();

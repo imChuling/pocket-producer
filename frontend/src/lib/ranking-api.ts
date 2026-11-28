@@ -1,9 +1,11 @@
 // Client for the /api/ranking endpoints.
 //
-// A rank request carries the session fingerprint (including the region
-// embeddings that /session-embed computed from the session audio, see
-// session-audio.ts) and candidate metadata. Candidate audio is not sent: the
-// server reads it by fragment id. No Audiotool OAuth material is included.
+// What a rank request carries:
+// - The session fingerprint, including the region embeddings that
+//   /session-embed computed from the session audio (see session-audio.ts).
+// - Candidate metadata. Candidate audio is not sent; the server reads it by
+//   fragment id.
+// - No Audiotool OAuth material.
 
 import { apiFetch, apiPost } from "@/lib/api";
 import type { Fragment } from "@/types";
@@ -26,7 +28,7 @@ export type CandidatePayload = {
 
 /**
  * Map library fragments to rank candidates. Fragments without real audio or
- * a measured duration are excluded rather than given invented values.
+ * a measured duration are left out; no values are invented for them.
  */
 export function toCandidates(fragments: Fragment[]): CandidatePayload[] {
   const candidates: CandidatePayload[] = [];
@@ -52,8 +54,8 @@ export type ModelCard = {
   id: string;
 } & Record<string, unknown>;
 
-/** Registered ranking models: drives the model selector so the UI never
- * advertises a model the server didn't actually load. */
+/** Ranking models the server has loaded. The model selector is built from
+ * this list, so the UI never offers a model that is not loaded. */
 export async function fetchModelCards(): Promise<{
   default: string;
   models: ModelCard[];
@@ -63,8 +65,8 @@ export async function fetchModelCards(): Promise<{
 
 /**
  * Ask the server's LLM to read a free-text intent as structured fields.
- * Null means "no usable reading"; the caller degrades to raw-text
- * matching and the user never sees an error for it.
+ * Null means no usable reading. The caller falls back to raw-text matching
+ * and the user never sees an error for it.
  */
 export async function parseIntent(text: string): Promise<ParsedIntent | null> {
   const result = await apiPost<{ parsed: ParsedIntent | null }>(
@@ -101,11 +103,12 @@ async function sendFeedback(payload: FeedbackPayload): Promise<void> {
   await apiPost("/ranking/feedback", payload);
 }
 
-// Feedback must never block creating: failed events queue locally and are
-// retried in the background, in order. The queue is bounded (oldest events
-// drop first), retries back off up to five minutes, and an event the server
-// rejects outright (4xx other than 429) or that belongs to a signed-out
-// session is dropped instead of blocking everything behind it.
+// Feedback must never block the user's work, so events go through a local queue:
+// - Failed events are retried in the background, in order.
+// - The queue is bounded; the oldest events drop first.
+// - Retries back off, up to five minutes apart.
+// - An event the server rejects outright (4xx other than 429), or one from a
+//   signed-out session, is dropped so it cannot block the events behind it.
 const MAX_QUEUED_FEEDBACK = 200;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 5 * 60_000;

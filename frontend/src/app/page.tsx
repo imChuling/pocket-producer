@@ -6,9 +6,7 @@ import { motion, useScroll, useTransform } from "motion/react";
 import { useAuth } from "@/hooks/use-auth";
 import { signInWithGoogle } from "@/lib/firebase";
 
-/* ═══════════════════════════════════════════════════════════════════════
-   NOISE TEXTURE: film grain for editorial feel
-   ═══════════════════════════════════════════════════════════════════════ */
+// Film-grain noise overlay.
 function NoiseTexture() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   useEffect(() => {
@@ -36,9 +34,7 @@ function NoiseTexture() {
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   INK CANVAS: organic generative background
-   ═══════════════════════════════════════════════════════════════════════ */
+// Generative ink background.
 function InkCanvas() {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -136,9 +132,7 @@ function InkCanvas() {
   return <canvas ref={canvasRef} className="absolute inset-0 w-full h-full" />;
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   REVEAL: scroll-triggered entrance with spring physics
-   ═══════════════════════════════════════════════════════════════════════ */
+// Scroll-triggered entrance with a spring transition.
 function Reveal({
   children,
   className = "",
@@ -169,9 +163,7 @@ function Reveal({
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   MARQUEE: kinetic horizontal scroll divider
-   ═══════════════════════════════════════════════════════════════════════ */
+// Horizontally scrolling text divider.
 function Marquee({ text, className = "" }: { text: string; className?: string }) {
   return (
     <div className={`overflow-hidden whitespace-nowrap ${className}`}>
@@ -188,9 +180,7 @@ function Marquee({ text, className = "" }: { text: string; className?: string })
   );
 }
 
-/* ═══════════════════════════════════════════════════════════════════════
-   LANDING PAGE: editorial, artistic, breaking the grid
-   ═══════════════════════════════════════════════════════════════════════ */
+// Landing page. The layout breaks the grid on purpose.
 function LandingPage() {
   const { scrollYProgress, scrollY } = useScroll();
   const heroOpacity = useTransform(scrollYProgress, [0, 0.12], [1, 0]);
@@ -203,11 +193,9 @@ function LandingPage() {
     <div className="overflow-hidden bg-[#fdfcfc]">
       <NoiseTexture />
 
-      {/* ═════════════════════════════════════════════════════════════
-          HERO: full-bleed typographic statement, not a neat grid
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Hero: full-bleed type, off the grid on purpose */}
       <section className="relative min-h-screen flex flex-col justify-end pb-16 md:pb-24 overflow-x-clip">
-        {/* Gradient wash: subtle warm→cool */}
+        {/* Gradient wash, warm to cool */}
         <div
           className="absolute inset-0"
           style={{
@@ -237,10 +225,10 @@ function LandingPage() {
           </span>
         </motion.div>
 
-        {/* Headline: staggered type, breaking alignment */}
+        {/* Headline: staggered lines, misaligned on purpose */}
         <motion.div style={{ opacity: heroOpacity }} className="relative z-20 px-6 md:px-12">
           <div className="mb-8 md:mb-12 max-w-[1300px] mx-auto">
-            {/* "Nothing": massive, left flush */}
+            {/* "Nothing": oversized, flush left */}
             <motion.h1
               initial={{ opacity: 0, y: 40, filter: "blur(14px)" }}
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
@@ -251,7 +239,7 @@ function LandingPage() {
               <span style={{ fontSize: "clamp(4.5rem, 13vw, 11rem)" }}>Nothing</span>
             </motion.h1>
 
-            {/* "is lost": indented, "is" italic & faded; visual tension */}
+            {/* "is lost": indented, with "is" italic and faded */}
             <motion.div
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
@@ -327,9 +315,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          MARQUEE DIVIDER: kinetic energy
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Marquee divider */}
       <div className="py-6 border-y border-chalk/60">
         <Marquee
           text="CAPTURE · REMEMBER · CONNECT · DISCOVER · CREATE"
@@ -337,9 +323,7 @@ function LandingPage() {
         />
       </div>
 
-      {/* ═════════════════════════════════════════════════════════════
-          PHILOSOPHY: editorial 12-col asymmetry
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Philosophy: asymmetric 12-column layout */}
       <section className="py-32 md:py-48 px-6 md:px-12">
         <div className="max-w-[1300px] mx-auto grid md:grid-cols-12 gap-8 md:gap-4 items-start">
           {/* Oversized editorial number */}
@@ -379,9 +363,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          THREE PILLARS: overlapping collage, not a neat 3-col grid
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Three pillars: overlapping collage, not a 3-column grid */}
       <section id="how" className="py-20 md:py-32 relative">
         {/* Atmosphere wash */}
         <div
@@ -475,9 +457,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          FRAGMENT SHOWCASE: floating UI pieces + oversized "AI"
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Fragment showcase: floating UI pieces and an oversized "AI" */}
       <section className="py-32 md:py-48 px-6 md:px-12 relative overflow-hidden">
         <div className="max-w-[1300px] mx-auto grid md:grid-cols-12 gap-8 items-center">
           {/* Text side */}
@@ -571,9 +551,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          FEATURES: magazine-style list with sideways label
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Features: magazine-style list with a sideways label */}
       <section className="py-32 md:py-44 px-6 md:px-12">
         <div className="max-w-[1300px] mx-auto grid md:grid-cols-12 gap-8">
           {/* Rotated sideways label */}
@@ -618,9 +596,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          QUOTE: cinematic full-bleed typography
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Quote: full-bleed typography */}
       <section className="py-40 md:py-56 relative overflow-hidden">
         <div
           className="absolute inset-0 pointer-events-none"
@@ -637,9 +613,7 @@ function LandingPage() {
         </Reveal>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          CTA: horizon line + cinematic ending
-          ═════════════════════════════════════════════════════════════ */}
+      {/* CTA with a horizon line */}
       <section className="py-32 md:py-44 relative overflow-hidden">
         {/* Gradient horizon */}
         <div
@@ -679,9 +653,7 @@ function LandingPage() {
         </Reveal>
       </section>
 
-      {/* ═════════════════════════════════════════════════════════════
-          FOOTER: minimal, asymmetric
-          ═════════════════════════════════════════════════════════════ */}
+      {/* Footer */}
       <footer className="py-12 md:py-16 px-6 md:px-12 border-t border-chalk/40">
         <div className="max-w-[1300px] mx-auto flex flex-col md:flex-row items-start md:items-end justify-between gap-4">
           <div>
@@ -701,7 +673,7 @@ function LandingPage() {
   );
 }
 
-/* Signed-in visitors go straight to /capture; everyone else sees the landing page. */
+// Signed-in visitors go straight to /capture. Everyone else sees the landing page.
 export default function HomePage() {
   const { user, loading } = useAuth();
   const router = useRouter();

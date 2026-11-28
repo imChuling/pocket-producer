@@ -1,11 +1,12 @@
-// Extract unique audio samples from the open Nexus document and send them to
-// the backend for CLAP encoding. Returns the resulting embeddings so the
-// caller can populate SessionFingerprint.region_audio_embeddings.
+// Extract the unique audio samples of the open Nexus document and send them
+// to the backend for CLAP encoding. The caller copies the returned embeddings
+// into SessionFingerprint.region_audio_embeddings.
 //
-// Audio blobs are read via the Nexus samples.download() API; audio never
-// touches our backend in any other form. The backend receives raw WAV bytes,
-// CLAP-encodes them, and returns float vectors. Deduplication is by sampleName
-// so a sample used in multiple regions is only downloaded and encoded once.
+// - Blobs are read with the Nexus samples.download() API.
+// - The backend receives raw WAV bytes, CLAP-encodes them, and returns float
+//   vectors. Session audio reaches our backend in no other form.
+// - Samples are deduplicated by sampleName, so one used in several regions is
+//   downloaded and encoded once.
 
 import type { NexusDocumentPort, NexusSamplesPort, SessionBeats } from "@/types/audiotool";
 
@@ -71,10 +72,10 @@ const MAX_SAMPLES = 8;
 const BEAT_WINDOW_SECONDS = 10;
 
 /**
- * Rankers that never read the session's audio, chroma or beat grid. For
- * these, no session sample is downloaded or sent to the backend. Any other
- * id (including ones added later) gets session audio, so a new audio ranker
- * is not silently starved.
+ * Rankers that never read the session's audio, chroma, or beat grid.
+ * - For these, no session sample is downloaded or sent to the backend.
+ * - Every other id gets session audio, including ids added later, so a new
+ *   audio ranker is not silently starved.
  */
 const RANKERS_WITHOUT_SESSION_AUDIO = new Set([
   "rules-v1",
@@ -88,10 +89,11 @@ export function needsSessionAudio(modelId: string): boolean {
 }
 
 /**
- * Results keyed by the sorted set of sample names they were computed from.
- * A session whose regions did not change re-uses its vectors instead of
- * downloading and re-encoding up to eight samples on every request, which
- * also kept `/session-embed`'s 10/min allowance from being spent on repeats.
+ * Results keyed by the project tempo and by each sample's name and
+ * placements (see cacheKey in extractSessionAudio).
+ * - An unchanged session reuses its result, so its samples (up to eight) are
+ *   not downloaded and re-encoded on every request.
+ * - Repeats do not spend `/session-embed`'s 10/min allowance.
  */
 export type SessionAudioCache = Map<string, SessionAudioResult>;
 
@@ -146,7 +148,6 @@ export async function extractSessionAudio(
     }
   }
 
-  // Deduplicate: collect unique sampleNames referenced by audioRegions.
   const seen = new Set<string>();
   const uniqueSampleNames: string[] = [];
   const placementsBySample = new Map<string, RegionPlacement[]>();
@@ -182,10 +183,13 @@ export async function extractSessionAudio(
     return { ...EMPTY };
   }
 
-  // Moving a region or changing the tempo changes the beat data, not the vectors,
-  // but both live in one result, so either invalidates it. Each sample keeps
-  // its own placements in the key: sorting names on their own would let two
-  // samples swap positions and still hit the old beat data.
+  // Cache key:
+  // - Moving a region or changing the tempo changes the beat data and leaves
+  //   the vectors alone. Both live in one result, so either change
+  //   invalidates it.
+  // - Each sample keeps its own placements in the key. Sorting the names on
+  //   their own would let two samples swap positions and still hit the old
+  //   beat data.
   const cacheKey = JSON.stringify([
     bpm,
     [...uniqueSampleNames]
@@ -201,7 +205,6 @@ export async function extractSessionAudio(
     };
   }
 
-  // Download each sample as WAV and send to the backend for CLAP encoding.
   let failedCount = 0;
   const blobs: Blob[] = [];
   const names: string[] = [];
@@ -248,7 +251,7 @@ export async function extractSessionAudio(
       const body = (await response.json()) as { detail?: unknown };
       if (typeof body.detail === "string") detail = body.detail;
     } catch {
-      // keep the status text
+      // No JSON detail: keep the HTTP status.
     }
     return { ...EMPTY, sampleCount: blobs.length, failedCount, backendError: detail };
   }
@@ -270,8 +273,8 @@ export async function extractSessionAudio(
     backendError: null,
     sessionBeats: data.session_beats ?? null,
   };
-  // Only a complete, successful encode is worth re-using; a partial one
-  // should be retried next time.
+  // Cache only a complete, successful encode. A partial one should be
+  // retried next time.
   if (
     options.cache &&
     result.embeddings.length > 0 &&

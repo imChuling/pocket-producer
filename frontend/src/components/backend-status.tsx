@@ -4,9 +4,9 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 
 // The backend scales to zero between visitors (a deployment-cost choice), so
-// the first visit after a quiet period waits while
-// the container starts and loads the audio model. This banner says so, and
-// tracks /ready until the backend answers that it is up; then it disappears.
+// the first visit after a quiet period waits while the container starts and
+// loads the audio model. This banner says so and polls /ready until the
+// backend answers that it is up, then disappears.
 
 type Phase = "checking" | "starting" | "loading" | "ready" | "slow";
 
@@ -53,8 +53,8 @@ export function BackendStatus() {
     const started = Date.now();
     let timer: ReturnType<typeof setTimeout> | null = null;
 
-    // Only show the banner if the backend has not answered quickly: a warm
-    // backend replies in well under a second and nobody needs to see this.
+    // Show the banner only after SHOW_AFTER_MS without an answer. A warm
+    // backend replies in well under a second and needs no notice.
     const reveal = setTimeout(() => {
       setPhase((current) => (current === "checking" ? "starting" : current));
     }, SHOW_AFTER_MS);

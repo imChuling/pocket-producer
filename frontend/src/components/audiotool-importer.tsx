@@ -30,7 +30,7 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
     () => new Set(),
   );
   const handleConnect = useCallback(() => {
-    // Open Audiotool page in a new tab instead of redirecting away.
+    // A new tab, so this page is not navigated away.
     window.open("/audiotool", "_blank");
     setConnectOpened(true);
   }, []);
@@ -67,7 +67,6 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
         return;
       }
 
-      // Download all samples.
       const blobs: Blob[] = [];
       for (const name of sampleNames) {
         const blob = await samples.download(name, { format: "wav" });
@@ -85,11 +84,10 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
         return;
       }
 
-      // Mix all samples into one audio file.
       setStatus("Mixing audio...");
       const mixed = await mixSamplesToWav(blobs);
 
-      // Upload as a single fragment named after the project.
+      // The whole project becomes one fragment, named after the project.
       setStatus("Saving to library...");
       const formData = new FormData();
       formData.append("file", mixed, `${display}.wav`);
@@ -130,7 +128,7 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
     audiotool.status === "authorizing" ||
     audiotool.status === "error";
 
-  // Not connected: button opens /audiotool in new tab.
+  // Not connected: the button opens /audiotool in a new tab.
   if (notConnected) {
     return (
       <div>
@@ -152,7 +150,7 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
     );
   }
 
-  // Connected: project picker + import button.
+  // Connected: project picker and import button.
   const isProjectOpen = audiotool.status === "project-open" && selectedProject;
   const alreadyImported =
     selectedProject !== null && importedProjects.has(selectedProject);

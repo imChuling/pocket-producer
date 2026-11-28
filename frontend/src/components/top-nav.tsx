@@ -28,7 +28,7 @@ export function TopNav() {
   const [open, setOpen] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  // Close panel on outside click
+  // Close the panel on an outside click.
   useEffect(() => {
     if (!open) return;
     function handleClick(e: MouseEvent) {
@@ -40,13 +40,12 @@ export function TopNav() {
     return () => document.removeEventListener("mousedown", handleClick);
   }, [open]);
 
-  // Close panel on route change
+  // Close the panel on route change.
   useEffect(() => {
     const id = window.setTimeout(() => setOpen(false), 0);
     return () => window.clearTimeout(id);
   }, [pathname]);
 
-  // Hide nav on login page
   if (pathname === "/login") return null;
 
   return (
@@ -59,7 +58,7 @@ export function TopNav() {
           </span>
         </Link>
 
-        {/* Nav links: only show when logged in */}
+        {/* Nav links, signed-in users only */}
         {!loading && user && (
           <nav className="flex items-center gap-1">
             {navLinks.map(({ href, icon: Icon, label }) => {

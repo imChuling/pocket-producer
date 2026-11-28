@@ -7,10 +7,7 @@ interface EmotionRadarProps {
   emotions: Record<string, number>;
 }
 
-/**
- * Custom Canvas-drawn radar / flower chart with gradient fills,
- * animated draw-in, and glowing dots.
- */
+/** Canvas radar chart with gradient fill, animated draw-in, and glowing dots. */
 export function EmotionRadar({ emotions }: EmotionRadarProps) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
@@ -112,7 +109,7 @@ export function EmotionRadar({ emotions }: EmotionRadarProps) {
           let cp1y = p1[1] + (p2[1] - p0[1]) * tension;
           let cp2x = p2[0] - (p3[0] - p1[0]) * tension;
           let cp2y = p2[1] - (p3[1] - p1[1]) * tension;
-          // Clamp control points: don't exceed the farther data point's radius
+          // Clamp control points to the radius of the farther data point.
           const r1 = Math.hypot(p1[0] - cx, p1[1] - cy);
           const r2 = Math.hypot(p2[0] - cx, p2[1] - cy);
           const maxCpR = Math.max(r1, r2);

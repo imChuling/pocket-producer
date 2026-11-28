@@ -1,8 +1,8 @@
 // Derive a stable, minimal SessionFingerprint from a Nexus document.
-//
-// Only information needed for ranking leaves the browser; the full Audiotool
-// project is never uploaded. Fields the document does not provide (e.g. key
-// signature) are reported as null; never guessed.
+// - Only what ranking needs leaves the browser. The full Audiotool project is
+//   never uploaded.
+// - Fields the document does not provide (e.g. key signature) are reported as
+//   null, never guessed.
 
 import type { SessionFingerprint } from "@/types/audiotool";
 

@@ -209,8 +209,8 @@ describe("createAudiotoolController", () => {
     });
   });
 
-  // Regression: React StrictMode remounts run the effect cleanup between two
-  // mounts with the same controller, so cleanup must not make it unusable.
+  // React StrictMode runs the effect cleanup between two mounts that share
+  // one controller, so cleanup must leave the controller usable.
   it("stays usable after a close/reconnect cycle", async () => {
     const { client, doc } = fakeAuthenticated();
     const controller = createAudiotoolController({

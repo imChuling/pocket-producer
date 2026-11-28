@@ -1,9 +1,11 @@
-// Isolated Audiotool Nexus lifecycle.
+// The Audiotool Nexus lifecycle, isolated in one module.
 //
-// OAuth tokens never leave this browser tab. `exportTokens()` is used once, to
-// re-create the SDK client with a working WASM loader (see documentOpener);
-// the values are passed straight back into the SDK and are never sent to the
-// Pocket Producer backend, logged, or persisted by us.
+// OAuth tokens never leave this browser tab:
+// - `exportTokens()` is called once, to re-create the SDK client with a
+//   working WASM loader (see documentOpener).
+// - The values go straight back into the SDK.
+// - They are never sent to the Pocket Producer backend, logged, or persisted
+//   by us.
 
 import {
   audiotool,
@@ -26,8 +28,8 @@ import type {
 export type AudiotoolController = {
   connect: () => Promise<void>;
   /**
-   * Complete a pending OAuth redirect, or pick up an existing session, without
-   * ever navigating the user away. Safe to call on every mount.
+   * Complete a pending OAuth redirect or pick up an existing session. Never
+   * navigates the user away, so it is safe to call on every mount.
    */
   restore: () => Promise<void>;
   openProject: (projectName: string) => Promise<void>;
@@ -36,9 +38,9 @@ export type AudiotoolController = {
   subscribe: (
     listener: (state: AudiotoolControllerState) => void,
   ) => () => void;
-  /** The currently open document, if any. Exposed for fingerprint/insert modules. */
+  /** The open document, or null. Read by the fingerprint and insert modules. */
   document: () => NexusDocumentPort | null;
-  /** Sample upload API of the authenticated client, if connected. */
+  /** Samples API (upload and download) of the authenticated client, or null. */
   samples: () => NexusSamplesPort | null;
 };
 
@@ -191,12 +193,12 @@ type AuthenticatedNexus = {
 };
 
 /**
- * Build a client that can actually open documents.
+ * Build a client that can open documents.
  *
- * The client returned by `audiotool()` carries no WASM loader, so `open()`
- * fails in a Next.js bundle (see wasm-loader.ts). Re-create it from the same
- * tokens with an explicit browser loader. Tokens stay in this tab; they are
- * never sent to the Pocket Producer backend.
+ * - The client returned by `audiotool()` carries no WASM loader, so `open()`
+ *   fails in a Next.js bundle (see wasm-loader.ts).
+ * - It is re-created from the same tokens with an explicit browser loader.
+ * - Tokens stay in this tab and are never sent to the Pocket Producer backend.
  */
 function documentOpener(
   result: AuthenticatedNexus,
@@ -262,15 +264,15 @@ function adaptAuthenticated(
 }
 
 /**
- * Production authorize function using the full-page redirect flow.
+ * Production authorize function, using the full-page redirect flow.
  *
- * The popup flow is not usable: as of 2026-08-01 Audiotool's
- * `accounts.audiotool.com/oauth/popup/start` endpoint returns 404, and popups
- * are blocked by default anyway. `audiotool()` navigates the whole tab to the
- * consent screen and returns here, so no pop-up permission is ever needed.
- *
- * `redirectUrl` must match a redirect URI registered for the application
- * exactly, including the path.
+ * - The popup flow is unusable: as of 2026-08-01 Audiotool's
+ *   `accounts.audiotool.com/oauth/popup/start` endpoint returns 404, and
+ *   browsers block popups by default anyway.
+ * - The redirect flow sends the whole tab to the consent screen and back, so
+ *   it needs no popup permission.
+ * - `redirectUrl` must exactly match a redirect URI registered for the
+ *   application, including the path.
  */
 export function createRedirectAuthorize(config: {
   clientId: string;
@@ -284,7 +286,8 @@ export function createRedirectAuthorize(config: {
       scope: config.scope ?? "project:write sample:write",
     });
     if (result.status !== "authenticated") {
-      // Navigates away; the promise below never settles in practice.
+      // login() redirects the whole tab, so the value returned below only
+      // covers the moment before the page unloads.
       if (interactive) result.login();
       return { status: "unauthenticated", error: result.error };
     }

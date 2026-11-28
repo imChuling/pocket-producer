@@ -43,7 +43,7 @@ export function TextContent({ fragment, onUpdated }: TextContentProps) {
       setEditingText(false);
       onUpdated?.();
     } catch {
-      // keep editing on failure
+      // Save failed: stay in edit mode.
     } finally {
       setSavingText(false);
     }
@@ -70,7 +70,7 @@ export function TextContent({ fragment, onUpdated }: TextContentProps) {
     try {
       await apiPost(`/fragments/${fragment._id}/edit-history/${entryId}/delete`, {});
       setEditHistory((prev) => prev.filter((e) => e.id !== entryId));
-    } catch { /* silent */ }
+    } catch { /* No error is shown; the entry stays listed. */ }
   }
 
   return (
