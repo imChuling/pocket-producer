@@ -1,4 +1,4 @@
-"""Gemini-based fragment tagging: skill loading, structured output, fallback."""
+"""Fragment tagging with Gemini: skill context, structured output, librosa fallback."""
 
 import asyncio
 import json
@@ -179,7 +179,7 @@ Return ONLY a JSON object with these fields (flat structure, not nested):
 
 ONLY output the JSON object. No markdown wrapping, no explanation outside the JSON."""
 
-    # The user's own edit profile (empty unless enabled and the user has edits).
+    # The user's edit profile: "" unless enabled and the user has edits.
     prompt_text += user_context
 
     if audio_gcs_uri:

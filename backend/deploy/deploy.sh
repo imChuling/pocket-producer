@@ -5,8 +5,10 @@
 #   backend/deploy/deploy.sh            # build image from source and deploy
 #   backend/deploy/deploy.sh --config   # re-apply env/scaling only, no rebuild
 #
-# Env vars come from cloudrun.env.yaml, secrets from Secret Manager, scaling
-# from the flags below. Nothing here depends on what the previous revision had.
+# - Env vars come from cloudrun.env.yaml.
+# - Secrets come from Secret Manager.
+# - Scaling comes from the flags below.
+# Nothing here depends on what the previous revision had.
 set -euo pipefail
 
 SERVICE=pocket-producer
@@ -15,10 +17,10 @@ PROJECT=pocket-producer-ce3e9
 HERE="$(cd "$(dirname "$0")" && pwd)"
 BACKEND="$(cd "$HERE/.." && pwd)"
 
-# Scale to zero by default: a warm 2-vCPU/4Gi instance costs about USD 4 a
+# Scale to zero by default. A warm 2-vCPU/4Gi instance costs about USD 4 a
 # day, so pay for it only on demo days. The first visitor after an idle
-# period waits ~60 s for CLAP to load; before a poster session either open
-# the site yourself a few minutes early or run
+# period waits ~60 s for CLAP to load. Before a poster session, either open
+# the site yourself a few minutes early, or run
 #   MIN_INSTANCES=1 backend/deploy/deploy.sh --config
 # in the morning and set it back to 0 in the evening.
 MIN_INSTANCES="${MIN_INSTANCES:-0}"

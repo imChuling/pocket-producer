@@ -53,10 +53,12 @@ PROMPT_INJECTION_RE = re.compile(
 )
 
 def _rate_limit_key(request) -> str:
-    """Per-user when a bearer token is present, else per forwarded client IP.
+    """Rate-limit key: per user when a bearer token is present, else per client IP.
 
-    A conference room shares one NAT address, so keying on IP alone would make
-    every attendee share a single quota. The token is hashed, never stored.
+    - A conference room shares one NAT address, so keying on IP alone would
+      give every attendee the same quota.
+    - The token is hashed, never stored.
+    - Without a token: the first X-Forwarded-For address, else the peer address.
     """
     authorization = request.headers.get("Authorization", "")
     if authorization.startswith("Bearer ") and len(authorization) > 20:
@@ -71,8 +73,9 @@ def _rate_limit_key(request) -> str:
 limiter = Limiter(key_func=_rate_limit_key)
 
 # ---------------------------------------------------------------------------
-# Concurrent pipeline guard. A full guard answers False at once: uploads poll
-# it and so queue, edits and reanalysis answer 429.
+# Concurrent pipeline guard. acquire_pipeline_slot never waits:
+# - uploads poll it, so they queue
+# - edits and reanalysis answer 429 when it is full
 # ---------------------------------------------------------------------------
 MAX_CONCURRENT_PIPELINES = int(os.environ.get("MAX_CONCURRENT_PIPELINES", "2"))
 _pipeline_count = 0
@@ -94,10 +97,10 @@ async def release_pipeline_slot():
         _pipeline_count = max(0, _pipeline_count - 1)
 
 
-# Per-user agent-pipeline serialization: two fragments uploaded close
+# One agent pipeline per user at a time: two fragments uploaded close
 # together must not both create a project for the same neighborhood.
-# Weak values: a lock lives only while a pipeline holds it, so the map does
-# not grow by one entry per user ever seen for the life of the process.
+# Values are weak, so a lock lives only while a pipeline holds it and the map
+# does not keep an entry for every user the process has ever seen.
 _user_agent_locks: weakref.WeakValueDictionary[str, asyncio.Lock] = weakref.WeakValueDictionary()
 _user_agent_locks_guard = asyncio.Lock()
 
@@ -111,16 +114,20 @@ async def get_user_agent_lock(user_id: str) -> asyncio.Lock:
         return lock
 
 
-# DNA update debounce: collapse rapid successive triggers into one run.
-# Pending-ness is tracked per user: one user's debounce window must not
-# swallow another user's trigger, and a caller cancelled mid-wait (a
-# reanalyze stream the client closed) must not leave the flag set forever.
+# DNA update debounce: rapid successive triggers collapse into one run.
+# - Pending state is per user, so one user's debounce window cannot swallow
+#   another user's trigger.
+# - The flag is cleared even when the caller is cancelled mid-wait (for
+#   example a reanalyze stream the client closed).
 _dna_lock = asyncio.Lock()
 _dna_pending: set[str] = set()
 
 
 async def debounced_dna_update(user_id: str | None = None, delay: float = 2.0):
-    """Schedule a DNA update for one user, collapsing rapid triggers."""
+    """Run a DNA update for `user_id` (every user when None) after `delay` seconds.
+
+    Returns at once if an update for the same key is already pending.
+    """
     key = user_id or ""
     if key in _dna_pending:
         return
@@ -138,7 +145,7 @@ async def debounced_dna_update(user_id: str | None = None, delay: float = 2.0):
 
 # ---------------------------------------------------------------------------
 # Per-user daily quota for LLM-backed actions (uploads, intent parsing).
-# The Gemini bill is ours; this caps what one trial account can spend.
+# It caps what one trial account can add to our Gemini bill.
 # ---------------------------------------------------------------------------
 DAILY_LLM_QUOTA = int(os.environ.get("POCKET_DAILY_LLM_QUOTA", "30"))
 
@@ -146,9 +153,10 @@ DAILY_LLM_QUOTA = int(os.environ.get("POCKET_DAILY_LLM_QUOTA", "30"))
 def consume_daily_quota(db, user_id: str, bucket: str, limit: int = DAILY_LLM_QUOTA) -> None:
     """Count one `bucket` action for today; raise 429 once the user is over `limit`.
 
-    One document per (user, UTC day) with per-bucket counters, incremented
-    atomically. A rejected call is not counted, so the user gets exactly
-    `limit` successful actions per day.
+    - One document per (user, UTC day), with per-bucket counters incremented
+      atomically.
+    - A rejected call is not counted, so the user gets exactly `limit`
+      successful actions per day.
     """
     from datetime import UTC, datetime
 
@@ -199,7 +207,11 @@ def parse_object_id(value: str, label: str = "ID") -> ObjectId:
 
 
 def sanitize_creator_text(value: str | None) -> tuple[str | None, bool]:
-    """Normalize creator text and flag likely prompt-injection attempts."""
+    """Return (cleaned text, prompt-injection flag) for creator-supplied text.
+
+    Cleaning drops control characters except newline and tab, truncates to
+    MAX_TEXT_CHARS, and removes creator_fragment, system and instruction tags.
+    """
     if value is None:
         return None, False
     cleaned = "".join(

@@ -37,7 +37,7 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
     import librosa
     import numpy as np
 
-    # The temp file lives on Cloud Run's memory-backed disk, so it must go
+    # The temp file lives on Cloud Run's memory-backed disk, so it is deleted
     # on every path, including a download that fails halfway.
     tmp_path = ""
     try:
@@ -70,7 +70,7 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
 
     duration = float(librosa.get_duration(y=y, sr=sr))
 
-    # --- Core features ---
+    # Core features
     tempo_raw, beat_frames = librosa.beat.beat_track(y=y, sr=sr)
     tempo = float(np.mean(tempo_raw))
     chroma = librosa.feature.chroma_cqt(y=y, sr=sr)
@@ -83,13 +83,13 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
         [float(np.min(active)), float(np.max(active))] if len(active) > 0 else [0.0, 0.0]
     )
 
-    # --- Texture and dynamics ---
+    # Texture and dynamics
 
-    # RMS energy: overall loudness curve, segmented into ~4 equal bins
-    # Gives Gemini a sense of dynamic arc (e.g. build-up → drop)
+    # RMS energy curve in equal bins: one bin per 5 s of audio, capped at 4.
+    # It gives Gemini the dynamic arc (e.g. build-up → drop).
     rms = librosa.feature.rms(y=y)[0]
     rms_mean = round(float(np.mean(rms)), 4)
-    n_bins = min(4, max(1, int(duration // 5)))  # ~5 sec per bin, min 1
+    n_bins = min(4, max(1, int(duration // 5)))
     if n_bins > 1 and len(rms) >= n_bins:
         bin_size = len(rms) // n_bins
         energy_curve = [
@@ -99,46 +99,47 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
     else:
         energy_curve = [rms_mean]
 
-    # Spectral centroid: tonal "brightness" (low=warm/dark, high=bright/harsh)
+    # Spectral centroid in Hz: tonal brightness (low = warm/dark, high = bright/harsh).
     centroid = librosa.feature.spectral_centroid(y=y, sr=sr)[0]
     centroid_mean = round(float(np.mean(centroid)), 1)
 
-    # Onset density: how many note attacks per second (sparse vs dense texture)
+    # Onset density: note attacks per second (sparse vs dense texture).
     onsets = librosa.onset.onset_detect(y=y, sr=sr, units="time")
     onset_density = round(len(onsets) / max(duration, 0.1), 2)
 
-    # Major/minor confidence: helps Gemini verify key quality
-    # Compare energy in major vs minor triads across the chroma
-    major_profile = np.array([1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1])  # Major scale
-    minor_profile = np.array([1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0])  # Natural minor
+    # Mode estimate, so Gemini can check key quality: correlate the mean
+    # chroma, rotated to the estimated tonic, with each scale's pitch classes.
+    major_profile = np.array([1, 0, 1, 0, 1, 1, 0, 1, 0, 1, 0, 1])  # major scale
+    minor_profile = np.array([1, 0, 1, 1, 0, 1, 0, 1, 1, 0, 1, 0])  # natural minor
     chroma_mean = chroma.mean(axis=1)
     major_corr = float(np.corrcoef(np.roll(chroma_mean, -key_index), major_profile)[0, 1])
     minor_corr = float(np.corrcoef(np.roll(chroma_mean, -key_index), minor_profile)[0, 1])
     estimated_mode = "major" if major_corr > minor_corr else "minor"
 
-    # --- Niche-style discriminator features ---
+    # Style discriminators
 
-    # Rhythm complexity: std dev of inter-onset intervals (IOI)
-    # High = irregular timing (math-rock, jazz), low = steady pulse (four-on-floor, punk)
-    # Medium = shuffle/swing patterns (blues, soul)
+    # Rhythm complexity: standard deviation of inter-onset intervals, in seconds.
+    # - high: irregular timing (math-rock, jazz)
+    # - medium: shuffle or swing (blues, soul)
+    # - low: steady pulse (four-on-floor, punk)
     if len(onsets) >= 3:
         ioi = np.diff(onsets)
         rhythm_complexity = round(float(np.std(ioi)), 4)
     else:
         rhythm_complexity = 0.0
 
-    # Spectral flatness: how noise-like vs tonal the signal is (0=pure tone, 1=white noise)
-    # High (>0.1) = shoegaze wall-of-sound, ambient drones, noise textures
-    # Low (<0.02) = clean guitar, piano, vocals in front
-    # Use with energy to disambiguate: high flatness + high energy = shoegaze,
-    # high flatness + low energy = ambient
+    # Spectral flatness: 0 = pure tone, 1 = white noise.
+    # - high (> 0.1): shoegaze wall-of-sound, ambient drones, noise textures
+    # - low (< 0.02): clean guitar, piano, vocals in front
+    # - read with energy: high flatness + high energy = shoegaze,
+    #   high flatness + low energy = ambient
     spec_flat = librosa.feature.spectral_flatness(y=y)[0]
     spectral_flatness = round(float(np.mean(spec_flat)), 4)
 
-    # Dynamic range: ratio of 90th to 10th percentile RMS
-    # High (>4) = large dynamic swings (post-rock, classical, acoustic-ballad with climax)
-    # Low (<2) = compressed/consistent loudness (punk, metal, trap, lo-fi)
-    # Medium (2-4) = normal pop/rock dynamics
+    # Dynamic range: ratio of 90th to 10th percentile RMS.
+    # - high (> 4): large swings (post-rock, classical, acoustic ballad with a climax)
+    # - medium (2-4): normal pop/rock dynamics
+    # - low (< 2): compressed, consistent loudness (punk, metal, trap, lo-fi)
     if len(rms) >= 10:
         p90 = float(np.percentile(rms, 90))
         p10 = float(np.percentile(rms, 10))
@@ -166,5 +167,10 @@ def _extract_sync(audio_url: str) -> dict[str, Any]:
 
 
 async def extract_audio_features(audio_url: str) -> dict[str, Any]:
-    """Extract objective audio features (BPM, key, duration, pitch range) using librosa."""
+    """Audio features for a gs:// or allowlisted HTTPS URL, computed in a thread.
+
+    Returns tempo, key and mode estimates, duration, pitch range, and the
+    energy, texture and style descriptors. Uses the service at
+    AUDIO_SERVICE_URL when set, and in-process librosa otherwise.
+    """
     return await asyncio.to_thread(_extract_sync, audio_url)

@@ -51,9 +51,9 @@ target-version = "py311"
 select = ["E", "F", "I", "N", "W", "UP"]
 
 [tool.ruff.lint.per-file-ignores]
-# Agent and API modules carry long prompt and log strings; wrapping them
-# risks changing prompt content for no functional gain. ranking/, tools/ and
-# tests/ stay at the 100-column limit.
+# Agent and API modules carry long prompt and log strings, and wrapping them
+# risks changing prompt content. ranking/, tools/ and tests/ stay at the
+# 100-column limit.
 "api/main.py" = ["E501"]
 "api/pipeline/*" = ["E501"]
 "api/routes/fragments.py" = ["E501"]

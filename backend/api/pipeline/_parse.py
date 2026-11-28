@@ -1,4 +1,8 @@
-"""Robust JSON extraction from LLM responses."""
+"""Extract a JSON object from an LLM reply.
+
+Tolerates <thinking> blocks, Markdown code fences (closed or unclosed) and
+prose around the object.
+"""
 
 import json
 import logging

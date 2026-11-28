@@ -42,9 +42,9 @@ logger = logging.getLogger(__name__)
 # ---------------------------------------------------------------------------
 
 def _warm_clap_in_background() -> None:
-    # Loading msclap (torch import + 658 MB of weights) takes double-digit
-    # seconds; doing it here keeps the first /session-embed request fast.
-    # A daemon thread so startup readiness never waits on it.
+    # Loading msclap (torch import + 658 MB of weights) takes tens of seconds.
+    # Doing it at startup keeps the first /session-embed request fast, and a
+    # daemon thread keeps startup readiness from waiting on it.
     if os.environ.get("POCKET_ENABLE_CLAP") != "1":
         return
 
@@ -56,8 +56,8 @@ def _warm_clap_in_background() -> None:
                 return
             clap.encode_text(["warmup"])
             logger.info("CLAP warmup complete")
-            # role-gap-v1 encodes its role prompts on first use; do it now so
-            # the first request does not pay for it inside the rank timeout.
+            # role-gap-v1 encodes its role prompts on first use. Doing it here
+            # keeps that cost out of the first request's rank timeout.
             from api.routes.ranking import _service
 
             for adapter in _service._registry.adapters():
@@ -112,7 +112,6 @@ app.add_middleware(
     allow_headers=["Authorization", "Content-Type"],
 )
 
-# Mount route modules
 app.include_router(fragments_router)
 app.include_router(projects_router)
 app.include_router(notifications_router)
@@ -133,9 +132,11 @@ async def health():
 async def ready():
     """Dependency-level readiness: Mongo reachable, CLAP state, rankers registered.
 
-    /health stays shallow for the startup probe; this is what monitoring and a
-    human checking a deploy should look at. CLAP "loading" or "disabled" is
-    reported, not treated as unready, because rules-v1 serves without it.
+    - /health stays shallow for the startup probe. Monitoring and deploy
+      checks should read this endpoint.
+    - Returns 503 only when Mongo is unreachable.
+    - CLAP "loading" or "disabled" is reported and still counts as ready,
+      because rules-v1 serves without it.
     """
     from api.routes.ranking import registered_models
     from ranking.adapters import shared as clap
@@ -233,8 +234,8 @@ async def ingest_fragment(
 
     async def _ingest_pipeline():
         # A batch import can queue dozens of fragments behind the pipeline
-        # slots; waiting is cheap, so queue for a long time and say so in
-        # the status instead of failing the upload.
+        # slots. Waiting is cheap, so an upload queues for up to
+        # PIPELINE_QUEUE_SECONDS and its status says so; it fails only after that.
         queued_note_written = False
         for elapsed in range(PIPELINE_QUEUE_SECONDS):
             if await acquire_pipeline_slot():

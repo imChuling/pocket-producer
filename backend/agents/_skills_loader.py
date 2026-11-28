@@ -7,6 +7,6 @@ SKILLS_DIR = pathlib.Path(__file__).parent.parent / "skills"
 
 
 def get_skill_toolset(skill_names: list[str]):
-    """Load multiple skills and wrap them in a SkillToolset."""
+    """SkillToolset for the named skill directories under SKILLS_DIR."""
     skills = [load_skill_from_dir(SKILLS_DIR / name) for name in skill_names]
     return skill_toolset.SkillToolset(skills=skills)

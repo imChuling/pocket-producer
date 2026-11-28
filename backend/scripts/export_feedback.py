@@ -1,15 +1,15 @@
 """Export the proposal log and feedback events for local analysis.
 
-Writes two JSONL files that research/analyze_feedback.py and
-research/finetune_from_feedback.py read. Only allowlisted fields are
-fetched and written (ranking.research.export); the user ID is replaced by
-a salted one-way hash. The salt comes from FEEDBACK_EXPORT_SALT and is not
-stored with the export. Keep the output on this machine.
+Writes <out>/requests.jsonl and <out>/feedback.jsonl, which
+research/analyze_feedback.py and research/finetune_from_feedback.py read.
+
+- Only allowlisted fields are fetched and written (ranking.research.export).
+- The user ID is replaced by a salted one-way hash.
+- The salt comes from FEEDBACK_EXPORT_SALT and is not stored with the export.
+- Keep the output on this machine.
 
   cd backend && FEEDBACK_EXPORT_SALT=... .venv/bin/python -m scripts.export_feedback \
     --out ../artifacts/feedback-export
-
-Output: <out>/requests.jsonl and <out>/feedback.jsonl.
 """
 
 import argparse
@@ -41,7 +41,7 @@ def _encode(value):
 
 
 def export(db, out: pathlib.Path, salt: str) -> list[pathlib.Path]:
-    """Write both collections to `out`; return the files written."""
+    """Write both collections to `out` and return the files written."""
     if not salt:
         raise ValueError("FEEDBACK_EXPORT_SALT must be set to a non-empty value")
     out.mkdir(parents=True, exist_ok=True)

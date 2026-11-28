@@ -1,4 +1,4 @@
-"""Singleton clients for external services (GenAI, GCS)."""
+"""Process-wide clients for GenAI (Vertex AI) and GCS, created on first use."""
 
 import threading
 

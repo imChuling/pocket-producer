@@ -1,10 +1,12 @@
-"""When a fragment's analysis has stopped without reporting a result.
+"""Detect a fragment whose analysis stopped without reporting a result.
 
 Analysis runs in the background after the request returns. If the instance
-is stopped first, nothing marks the fragment as failed, so it would show as
-processing forever. An upload can wait up to 15 minutes for a pipeline slot
-and the analysis itself takes a few minutes, so 20 minutes without a result
-means it is no longer running.
+stops first, nothing marks the fragment as failed and it would show as
+processing forever.
+
+STALLED_AFTER is 20 minutes: an upload can wait up to 15 minutes for a
+pipeline slot (PIPELINE_QUEUE_SECONDS in api/main.py) and the analysis
+itself takes a few minutes.
 """
 
 from datetime import UTC, datetime, timedelta

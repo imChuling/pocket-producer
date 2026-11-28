@@ -15,9 +15,9 @@ def compute_rescue_score(
     project_id: str,
     now: datetime | None = None,
 ) -> dict[str, Any]:
-    """Compute rescue score for a project given its fragments.
+    """Rescue score for a project, in the schema of rescue-scoring/SKILL.md.
 
-    Returns the schema defined in rescue-scoring/SKILL.md.
+    A project with fewer than two fragments gets tier "new" and no score.
     """
     if now is None:
         now = datetime.now(UTC)
@@ -65,7 +65,7 @@ def _richness(fragments: list[dict]) -> int:
 def _structure_completeness(fragments: list[dict]) -> int:
     section_types: set[str] = set()
     for f in fragments:
-        # Support both nested tags.structure_hint and flat structure_hint
+        # structure_hint is flat on the fragment or nested under tags.
         hint = f.get("structure_hint", "")
         if not hint:
             tags = f.get("tags")
@@ -92,7 +92,7 @@ def _structure_completeness(fragments: list[dict]) -> int:
 def _emotional_coherence(fragments: list[dict]) -> int:
     all_emotions: list[str] = []
     for f in fragments:
-        # Support both flat emotions list and nested tags.emotion
+        # emotions is a flat list on the fragment or nested as tags.emotion.
         emotions = f.get("emotions", [])
         if not emotions:
             tags = f.get("tags")

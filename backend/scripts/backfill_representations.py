@@ -1,13 +1,16 @@
 """Re-encode stored fragments so every rank-ready representation exists.
 
-Fragments uploaded while CLAP was disabled have no audio_semantic vector;
-fragments uploaded before chroma or beat frames were added lack those. Each
-makes its rankers (fusion, mean-session, role-gap, harmonic-fit, beat-fit)
-silently skip the fragment. This walks every audio fragment and runs the same
-encoder the ingest path uses, which writes all three representations and skips
-fragments that are already current.
+A fragment can be missing a representation for two reasons:
 
-Runs from the repo's backend/ directory with .env loaded:
+- It was uploaded while CLAP was disabled, so it has no audio_semantic vector.
+- It predates chroma or beat frames, or carries an older revision of them.
+
+The rankers that need the missing one (fusion, mean-session, role-gap,
+harmonic-fit, beat-fit) silently skip the fragment. This script runs the
+ingest encoder on every audio fragment stored in GCS; the encoder writes all
+three representations and skips fragments that are already current.
+
+Run from backend/; .env is loaded if present:
 
   cd backend && POCKET_ENABLE_CLAP=1 .venv/bin/python -m scripts.backfill_representations
   cd backend && POCKET_ENABLE_CLAP=1 .venv/bin/python -m scripts.backfill_representations --dry-run

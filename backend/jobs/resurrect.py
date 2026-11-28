@@ -1,4 +1,10 @@
-"""Weekly job: find sleeping projects that match new fragments."""
+"""Weekly job: notify users when a new fragment matches a sleeping project.
+
+- New fragment: created within the last SLEEP_THRESHOLD_DAYS.
+- Sleeping project: no activity for SLEEP_THRESHOLD_DAYS.
+- Match: vector similarity at or above SIMILARITY_THRESHOLD to a fragment
+  in that project. One notification per (fragment, project).
+"""
 
 import os
 from datetime import UTC, datetime, timedelta

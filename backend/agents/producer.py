@@ -1,11 +1,13 @@
-"""Producer Agent (Action layer): root orchestrator, actively running in the pipeline.
+"""Producer Agent (action layer): root orchestrator of the grouping pipeline.
 
-Responsibilities:
-- Receives a newly tagged fragment
-- Delegates to Memory Agent for relationship discovery
-- Makes the final decision: join project / create project / skip
-- Executes writes (create project, attach fragment, refresh rescue score)
-- Generates one concrete next_action for the creator
+- Receives a newly tagged fragment.
+- Delegates relationship discovery to the Memory Agent.
+- Makes the final decision: join project, create project, or skip.
+- Executes the writes (create project, attach fragment, refresh rescue score).
+- Generates one concrete next_action for the creator.
+
+Docstrings of functions wrapped in FunctionTool are sent to the model as
+tool descriptions, so editing one changes the prompt.
 """
 
 import asyncio
@@ -89,8 +91,8 @@ async def create_project_from_fragments(
     if count != len(oids):
         return _to_json({"error": "one_or_more_fragments_not_found"})
 
-    # Guard against duplicate projects: if these fragments are already grouped,
-    # reuse that project instead of creating a parallel copy.
+    # Duplicate guard: if any of these fragments is already grouped, return
+    # that project and create nothing.
     already = await asyncio.to_thread(
         lambda: list(db["fragments"].find(
             {"_id": {"$in": oids}, "user_id": user_id, "project_id": {"$exists": True}},
@@ -616,10 +618,9 @@ producer_agent = LlmAgent(
     name="producer",
     model=os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
     instruction=PRODUCER_INSTRUCTION,
-    # Memory is wired as an AgentTool (not a sub_agent): with sub_agents the
-    # AutoFlow transfer hands the session over and Memory's reply becomes the
-    # final response, so Producer never emits its decision JSON. As a tool,
-    # Memory's analysis returns to Producer and control stays here.
+    # Memory must stay an AgentTool. As a sub_agent, the AutoFlow transfer
+    # hands the session to Memory, its reply becomes the final response, and
+    # Producer never emits its decision JSON.
     tools=[
         AgentTool(agent=memory_agent),
         get_skill_toolset(["rescue-scoring", "musical-knowledge", "refusal-rules", "music-tagging"]),

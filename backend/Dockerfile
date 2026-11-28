@@ -6,8 +6,8 @@ RUN apt-get update && apt-get install -y \
     && apt-get install -y nodejs \
     && rm -rf /var/lib/apt/lists/*
 
-# Pinned to match the standalone mongodb-mcp service and avoid
-# @latest protocol/endpoint drift between builds.
+# Pinned to match the standalone mongodb-mcp service. @latest would let the
+# protocol and endpoints drift between builds.
 RUN npm install -g mongodb-mcp-server@1.10.0
 
 WORKDIR /app
@@ -17,12 +17,15 @@ RUN pip install uv
 COPY requirements.txt ./
 RUN uv pip install --system -r requirements.txt
 
-# CLAP stack (runtime-gated by POCKET_ENABLE_CLAP): CPU-only torch keeps the
-# image lean; msclap pulls its remaining deps against it. Weights are baked
-# at build time so a fresh instance never downloads them mid-request.
-# Pinned as a trio: torchaudio >= 2.9 decodes through torchcodec, and an
-# unpinned install can pull a torchaudio that needs torchcodec without
-# installing it, which breaks every CLAP encode at ingest.
+# CLAP stack, gated at runtime by POCKET_ENABLE_CLAP.
+# - CPU-only torch keeps the image lean; msclap resolves its remaining deps
+#   against it.
+# - Weights are baked in at build time, so a fresh instance never downloads
+#   them mid-request.
+# - torch, torchaudio and torchcodec are pinned together. torchaudio >= 2.9
+#   decodes through torchcodec, and an unpinned install can pull a torchaudio
+#   that needs torchcodec without installing it, which breaks every CLAP
+#   encode at ingest.
 RUN uv pip install --system --index-url https://download.pytorch.org/whl/cpu \
     --extra-index-url https://pypi.org/simple --index-strategy unsafe-best-match \
     "torch==2.13.0" "torchaudio==2.11.0" "torchcodec==0.15.0" \

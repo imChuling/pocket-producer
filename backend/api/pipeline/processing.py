@@ -1,4 +1,4 @@
-"""Background fragment processing: tagging, embedding, agent grouping orchestrator."""
+"""Background fragment processing: audio features, tagging, embedding, then grouping."""
 
 import asyncio
 import json
@@ -18,11 +18,11 @@ _clap_by_fragment: dict[str, asyncio.Task] = {}
 
 
 async def wait_for_clap(fragment_id: str, timeout: float) -> bool:
-    """Wait for this fragment's audio encoding if one is running here.
+    """Wait for this fragment's audio encoding, if one is running in this process.
 
-    Returns True when an encoding task finished within the timeout. Fusion
-    grouping uses it: the encoding is started in parallel with tagging and
-    may still be running when grouping begins.
+    Returns True when an encoding task finished within `timeout` seconds.
+    Fusion grouping calls it because the encoding starts in parallel with
+    tagging and may still be running when grouping begins.
     """
     task = _clap_by_fragment.get(fragment_id)
     if task is None:
@@ -35,8 +35,10 @@ async def wait_for_clap(fragment_id: str, timeout: float) -> bool:
 
 
 def _spawn_clap_encoding(db, user_id: str, fragment_id: str, gcs_uri: str) -> None:
-    """Fire-and-forget CLAP encoding so new fragments become rank-ready
-    without delaying the tagging pipeline."""
+    """Start CLAP encoding as a background task.
+
+    New fragments become rank-ready without delaying the tagging pipeline.
+    """
 
     async def _run():
         try:
@@ -60,7 +62,12 @@ def _spawn_clap_encoding(db, user_id: str, fragment_id: str, gcs_uri: str) -> No
 
 
 def save_analysis_fields(db, revision_query: dict, fields: dict) -> bool:
-    """Save results for the current input while preserving concurrent creator edits."""
+    """Save analysis results without overwriting fields the creator edited.
+
+    Returns False when no fragment matches `revision_query` any more: a newer
+    analysis took over, or the fragment was deleted. Retries when the
+    creator's edited fields change between the read and the write.
+    """
     fragments = db["fragments"]
     while (fragment := fragments.find_one(revision_query, {"user_edited_fields": 1})):
         edited = fragment.get("user_edited_fields")
@@ -88,9 +95,9 @@ async def process_fragment_background(
     db = get_db()
     current = {"_id": ObjectId(fragment_id), "user_id": user_id, "analysis_revision": revision}
     t0 = time.monotonic()
-    # Ranking needs the CLAP vector and chroma, not the LLM tags. Start that
-    # encoding first so a Gemini outage or quota error cannot leave a
-    # fragment unrankable.
+    # Ranking needs the CLAP vector and chroma, not the LLM tags. That encoding
+    # starts first, so a Gemini outage or quota error cannot leave a fragment
+    # unrankable.
     if audio_url and audio_url.startswith("gs://") and os.environ.get("POCKET_ENABLE_CLAP") == "1":
         _spawn_clap_encoding(db, user_id, fragment_id, audio_url)
     try:

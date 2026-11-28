@@ -1,34 +1,41 @@
-"""Grouping decided by the fusion score, with the language model writing words only.
+"""Project grouping with the fusion score: fusion and hybrid modes.
 
-Selected with POCKET_GROUPING_MODE=fusion (default "llm", the agent path).
-In fusion mode, for a newly processed fragment:
+POCKET_GROUPING_MODE selects the mode. The default, "llm", is the agent path.
 
-1. A creator note that explicitly says the fragment stands alone is
-   followed: no group. A note that names where it belongs goes to the agent
-   path, which reads the note and finds that place. Both are recorded as
-   decided by the creator note. The language model only classifies what
-   the note says; it does not judge the music. If that classification
-   fails, the agent path runs and the fragment is recorded as llm_fallback.
-2. A fragment without an audio vector (text-only, or uploaded before audio
-   encoding) cannot be scored and goes to the agent path, recorded as
-   llm_fallback.
-3. Otherwise ranking.grouping.decide_grouping makes the call in code from
-   the fusion score against GROUPING_THRESHOLD, and the code executes it.
-   The language model then writes the narrative, the project title and the
-   next action for that decision. Nothing it returns is read as a decision.
+fusion: the score decides and the language model only writes words. For a
+newly processed fragment, in order:
+
+1. Creator note. The language model classifies what the note says; it does
+   not judge the music.
+   - The note says the fragment stands alone: no group.
+   - The note names where it belongs: the agent path runs, reads the note
+     and finds that place.
+   - Both are recorded as "creator_note".
+   - The classification fails: the agent path runs, recorded as
+     "llm_fallback".
+2. No audio vector (text-only, or uploaded before audio encoding): the
+   fragment cannot be scored, so the agent path runs, recorded as
+   "llm_fallback".
+3. Otherwise ranking.grouping.decide_grouping decides in code from the
+   fusion score against GROUPING_THRESHOLD, and the code executes it. The
+   language model then writes the narrative, the project title and the next
+   action. Nothing it returns is read as a decision.
 
 Each fragment records grouping_decided_by ("fusion", "creator_note" or
 "llm_fallback") and grouping_decision (score, threshold, counts), so the
 share of each can be counted later.
 
-POCKET_GROUPING_MODE=hybrid runs the agent path as in "llm", and the
-language model makes the final call, but it is shown the fusion pair scores:
-the scores against the closest fragments in the library, the grouping that
-decide_grouping would choose, and, on every neighbour the memory agent
-considers, that neighbour's score (or "no score" without an audio vector).
+hybrid: the agent path runs as in "llm" and the language model makes the
+final call, shown this fusion evidence:
+
+- the scores against the closest fragments in the library
+- the grouping decide_grouping would choose
+- on every neighbor the memory agent considers, that neighbor's score, or
+  "no score" without an audio vector
+
 The fragment records grouping_decided_by "llm_with_fusion", the scores
-shown, and whether the final grouping agreed with what decide_grouping would
-have chosen. That agreement is computed, not enforced.
+shown, and whether the final grouping agreed with decide_grouping. The
+agreement is computed, never enforced.
 """
 
 import asyncio
@@ -116,8 +123,9 @@ def _creator_words(doc: dict) -> str:
 async def read_creator_instruction(words: str) -> str:
     """Classify an explicit grouping instruction in the creator's own words.
 
-    Returns stands_alone, names_a_home, none, or unread when the call fails.
-    Only explicit statements count; the model is not asked about the music.
+    Returns "stands_alone", "names_a_home" or "none", or "unread" when the
+    call fails. Only explicit statements count; the model is not asked about
+    the music.
     """
     if not words.strip():
         return "none"
@@ -166,7 +174,8 @@ async def read_creator_instruction(words: str) -> str:
 async def write_narrative(decision: GroupingDecision, source: dict, others: list[dict]) -> str:
     """A short message to the creator about a decision already made.
 
-    Returns text only. On failure a plain sentence is used instead.
+    Returns text only, capped at 1200 characters. On failure it returns a
+    fixed sentence for the decision's action.
     """
     names = [o.get("title") for o in others if o.get("title")][:4]
     fallback = {
@@ -211,7 +220,10 @@ async def write_narrative(decision: GroupingDecision, source: dict, others: list
 
 
 async def _wait_for_audio_vector(db, user_id: str, fragment_id: str, doc: dict) -> dict:
-    """Give a just-uploaded fragment's audio encoding a bounded chance to finish."""
+    """Wait up to CLAP_WAIT_SECONDS for a just-uploaded fragment's audio encoding.
+
+    Returns the re-read document when an encoding finished in time, else `doc`.
+    """
     if _scorable(doc) is not None:
         return doc
     from .processing import wait_for_clap
@@ -242,8 +254,8 @@ def _record(db, user_id: str, fragment_id: str, decided_by: str, detail: dict) -
 async def group_by_fusion(db, user_id: str, fragment_id: str) -> bool:
     """Decide and execute grouping in fusion mode.
 
-    Returns True when this function settled the fragment, False when the
-    caller should run the agent path (the reason is already recorded).
+    Returns True when the fragment is settled here, and False when the caller
+    should run the agent path. The reason for a False is already recorded.
     """
     source = await asyncio.to_thread(
         db["fragments"].find_one, {"_id": ObjectId(fragment_id), "user_id": user_id}, _FIELDS
@@ -262,7 +274,7 @@ async def group_by_fusion(db, user_id: str, fragment_id: str) -> bool:
         )
         return True
     if reading in ("names_a_home", "unread"):
-        # The agent path reads the note itself and finds the place it names.
+        # The agent path reads the note and finds the place it names.
         decided_by = "creator_note" if reading == "names_a_home" else "llm_fallback"
         _record(db, user_id, fragment_id, decided_by, {
             "note_reading": reading, "executed_by": "agent",
@@ -417,7 +429,11 @@ HYBRID: ContextVar[HybridContext | None] = ContextVar("hybrid_grouping", default
 
 
 def neighbour_score(source: dict, neighbour: dict) -> dict:
-    """A neighbour's pair score for the memory agent, or "no score" without vectors."""
+    """A neighbor's pair score for the memory agent.
+
+    The score is "no score" when either fragment lacks an audio vector or
+    the pair cannot be scored.
+    """
     me, other = _scorable({**source, "_id": source.get("_id", "")}), _scorable(
         {**neighbour, "_id": neighbour.get("_id", "")}
     )
@@ -437,7 +453,11 @@ def neighbour_score(source: dict, neighbour: dict) -> dict:
 
 
 async def prepare_hybrid(db, user_id: str, fragment_id: str) -> HybridContext:
-    """Score the library the way fusion mode would, without acting on it."""
+    """Score the library as fusion mode would, without acting on the result.
+
+    Considers the MAX_CANDIDATES most recent ready fragments with an audio
+    vector and keeps the SHOWN_TOP highest scores for the prompt.
+    """
     projects = await asyncio.to_thread(
         lambda: {str(p["_id"]) for p in db["projects"].find({"user_id": user_id}, {"_id": 1})}
     )
@@ -533,7 +553,11 @@ def hybrid_prompt_block(ctx: HybridContext | None) -> str:
 
 
 def record_hybrid_outcome(db, user_id: str, fragment_id: str, ctx: HybridContext) -> None:
-    """Store what was shown and whether the final grouping matched the fusion rule."""
+    """Store what was shown and whether the final grouping matched the fusion rule.
+
+    At most SHOWN_RECORDED scores are stored. Agreement is None when there
+    was no fusion suggestion.
+    """
     oid = ObjectId(fragment_id)
     doc = db["fragments"].find_one({"_id": oid, "user_id": user_id}, {"project_id": 1})
     if doc is None:

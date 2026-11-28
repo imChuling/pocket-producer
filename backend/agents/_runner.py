@@ -1,9 +1,9 @@
 """ADK Runner for the Producer → Memory agent pipeline.
 
-Entry point: group_fragment_with_agents(db, user_id, fragment_id)
+Entry point: group_fragment_with_agents(db, user_id, fragment_id).
 
 Producer (root) calls Memory as an AgentTool for relationship discovery,
-then executes project decisions.
+then executes the project decision.
 """
 
 from __future__ import annotations
@@ -71,12 +71,14 @@ async def group_fragment_with_agents(
     user_id: str,
     fragment_id: str,
 ) -> dict[str, Any] | None:
-    """Run the Producer → Memory agent pipeline for a processed fragment.
+    """Run the Producer → Memory pipeline for a processed fragment.
 
-    Sets ContextVars for both agents so their tools can access the DB
-    and enforce user_id scoping.
+    Returns the Producer's final JSON as a dict, or None when the run times
+    out (AGENT_TIMEOUT_SECONDS) or the reply holds no JSON object.
+
+    Both agents' ContextVars are set for the run, so their tools can reach
+    the DB and scope every query to user_id.
     """
-    # Set context for both Memory and Producer tools
     mem_user_token = memory_user_var.set(user_id)
     mem_db_token = memory_db_var.set(db)
     prod_user_token = producer_user_var.set(user_id)
@@ -146,7 +148,7 @@ async def group_fragment_with_agents(
             "reflect the creator's most current thinking.\n"
             f"{match_mode_hints.get(match_mode, match_mode_hints['balanced'])}"
         )
-        # Both are empty unless their flags are on, leaving the prompt unchanged.
+        # Both return "" unless their flags are on, so the default prompt is unchanged.
         from api.pipeline.fusion_grouping import HYBRID, hybrid_prompt_block
         from tools.edit_context import user_edit_context
 

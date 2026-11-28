@@ -1,4 +1,8 @@
-"""Memory/project agent grouping and next-action generation."""
+"""Project grouping for one fragment, and next-action generation.
+
+memory_and_project serializes grouping per user and dispatches on
+POCKET_GROUPING_MODE (see fusion_grouping.py).
+"""
 
 import asyncio
 import json
@@ -8,8 +12,8 @@ from bson import ObjectId
 
 logger = logging.getLogger(__name__)
 
-# Fields a fragment carries while it belongs to a project; all of them go when
-# it leaves one.
+# Fields a fragment carries while it belongs to a project. All of them are
+# unset when it leaves one.
 PROJECT_LINK_FIELDS = (
     "project_id", "project_title", "connection_reason", "connection_types",
     "agent_narrative", "grouping_decided_by", "grouping_decision",
@@ -154,8 +158,8 @@ async def _memory_and_project_locked(
     # The Producer's contract (agents/producer.py, "Output") returns decision,
     # project_id, match_id, reasoning, narrative, connection_types and
     # next_action. "recommendation", "group_with_ids", "target_project_id" and
-    # "analysis" are not in it; they are read only so off-contract output
-    # still degrades to a decision instead of failing.
+    # "analysis" are outside it. They are read only so that off-contract
+    # output still degrades to a decision.
     rec = result.get("recommendation", {})
     action = result.get("decision") or rec.get("action") or "no_group"
     group_ids = rec.get("group_with_ids", [])

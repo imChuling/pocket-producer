@@ -1,9 +1,13 @@
 """Memory Agent: finds related fragments and classifies their relationships.
 
-Responsibilities:
-- Vector search for similar past fragments (via MongoDB MCP or direct tools)
-- Relationship classification using relationship-rules + musical-knowledge skills
-- Returns structured analysis to Producer Agent (never writes to DB)
+- Vector search for similar past fragments, through the MongoDB MCP server
+  or direct pymongo.
+- Relationship classification with the relationship-rules and
+  musical-knowledge skills.
+- Returns a structured analysis to the Producer Agent. Never writes to the DB.
+
+Docstrings of functions wrapped in FunctionTool are sent to the model as
+tool descriptions, so editing one changes the prompt.
 """
 
 import asyncio
@@ -148,7 +152,7 @@ async def vector_search_fragment_neighbors(fragment_id: str, limit: int = 6) -> 
 
 
 # mongodb-mcp-server wraps result documents in untrusted-user-data tags and
-# prepends a human-readable summary block; extract only the JSON payload.
+# prepends a human-readable summary. Only the tagged JSON is the payload.
 _MCP_UNTRUSTED_RE = re.compile(
     r"<untrusted-user-data-[0-9a-f-]+>\s*(.*?)\s*</untrusted-user-data-[0-9a-f-]+>",
     re.DOTALL,
@@ -170,8 +174,8 @@ def _parse_mcp_documents(content: list[Any]) -> list[dict]:
         text = getattr(block, "text", None)
         if not text:
             continue
-        # The warning preamble itself mentions the tags, so several matches
-        # exist per block: only the JSON-parsable one carries the payload.
+        # The warning preamble also mentions the tags, so a block yields
+        # several matches. Only the JSON-parsable one carries the payload.
         candidates = _MCP_UNTRUSTED_RE.findall(text) or [text]
         for candidate in candidates:
             try:
@@ -185,8 +189,9 @@ def _parse_mcp_documents(content: list[Any]) -> list[dict]:
 class _GoogleIdTokenAuth(httpx.Auth):
     """Cloud Run service-to-service auth: attach a Google-signed ID token.
 
-    Fails open when no ambient credentials can mint an ID token (local dev
-    against a localhost MCP server stays unauthenticated).
+    - The token is cached and refreshed after 45 minutes.
+    - Fails open: when no ambient credentials can mint a token (local dev),
+      requests go out unauthenticated and minting is not retried.
     """
 
     def __init__(self, audience: str):
@@ -237,7 +242,12 @@ async def _mcp_vector_search(
     limit: int,
     mcp_url: str,
 ) -> list[dict]:
-    """Execute vector search through the MongoDB MCP server."""
+    """Vector search through the MongoDB MCP server.
+
+    Returns neighbors at or above `threshold` with status "ready", excluding
+    the fragment itself. Raises RuntimeError when the aggregate call
+    returns an error.
+    """
     from mcp import ClientSession
 
     from ._mcp_client import streamable_http_client
@@ -423,8 +433,8 @@ def _temporal_proximity(src_created: Any, nbr_created: Any) -> float:
     a, b = _to_dt(src_created), _to_dt(nbr_created)
     if a is None or b is None:
         return 0.0
-    # Mongo returns naive UTC datetimes, the MCP path returns aware ones;
-    # subtracting one from the other raises, so both are made aware first.
+    # pymongo returns naive UTC datetimes and the MCP path returns aware ones.
+    # Subtracting one from the other raises, so both are made aware first.
     a = a if a.tzinfo else a.replace(tzinfo=UTC)
     b = b if b.tzinfo else b.replace(tzinfo=UTC)
     days_apart = abs((a - b).total_seconds()) / 86400.0
@@ -460,11 +470,11 @@ def _structure_complement(src_hint: str | None, nbr_hint: str | None) -> float:
 def _compute_pairwise_signals(
     source: dict, neighbor: dict,
 ) -> dict[str, float]:
-    """Compute deterministic ranking signals between two fragments.
+    """Deterministic pairwise signals between two fragments, rounded to 3 places.
 
-    Reuses the same feature functions as the Audiotool ranker and adds
-    tag-level overlap signals so that the Memory Agent gets hard numbers
-    instead of having to infer compatibility from raw metadata.
+    Combines the Audiotool ranker's feature functions with tag overlaps and
+    audio-feature proximity, so the Memory Agent reads numbers and does not
+    have to infer compatibility from raw metadata.
     """
     src_bpm = source.get("bpm")
     nbr_bpm = neighbor.get("bpm")
@@ -483,7 +493,7 @@ def _compute_pairwise_signals(
     nbr_af = neighbor.get("audio_features") or {}
 
     return {
-        # --- from ranking/features.py (shared with Audiotool ranker) ---
+        # ranking/features.py, shared with the Audiotool ranker
         "tempo_match": round(ranking_features.tempo_match(src_bpm, nbr_bpm), 3),
         "key_match_exact": round(ranking_features.key_match(src_key, nbr_key, mode="exact"), 3),
         "key_match_relative": round(ranking_features.key_match(src_key, nbr_key, mode="relative"), 3),
@@ -495,15 +505,15 @@ def _compute_pairwise_signals(
             source.get("notes") or "", nbr_tags,
         ), 3),
         "recency": round(_recency(neighbor.get("created_at"), source.get("created_at")), 3),
-        # --- tag-level overlaps ---
+        # tag overlaps (Jaccard)
         "emotion_overlap": round(_jaccard(src_emotions, nbr_emotions), 3),
         "theme_overlap": round(_jaccard(src_themes, nbr_themes), 3),
         "style_overlap": round(_jaccard(src_style, nbr_style), 3),
-        # --- structural complementarity ---
+        # structural complementarity
         "structure_complement": round(_structure_complement(
             source.get("structure_hint"), neighbor.get("structure_hint"),
         ), 3),
-        # --- audio feature proximity (timbral compatibility) ---
+        # audio feature proximity (timbral compatibility)
         "brightness_proximity": round(_feature_proximity(
             src_af.get("brightness"), nbr_af.get("brightness"), 0.5,
         ), 3),
@@ -513,7 +523,7 @@ def _compute_pairwise_signals(
         "energy_proximity": round(_feature_proximity(
             src_af.get("energy_mean"), nbr_af.get("energy_mean"), 0.5,
         ), 3),
-        # --- temporal proximity (same creative session) ---
+        # temporal proximity (same creative session)
         "temporal_proximity": round(_temporal_proximity(
             source.get("created_at"), neighbor.get("created_at"),
         ), 3),
@@ -521,7 +531,7 @@ def _compute_pairwise_signals(
 
 
 def _with_fusion_guidance(result: dict) -> dict:
-    """In hybrid grouping mode, say what the neighbours' fusion scores mean."""
+    """In hybrid grouping mode, add guidance on what the fusion scores mean."""
     from api.pipeline.fusion_grouping import GROUPING_PRIORITY, SCORE_MEANING, grouping_mode
 
     if grouping_mode() != "hybrid":
@@ -539,7 +549,11 @@ def _with_fusion_guidance(result: dict) -> dict:
 async def enrich_neighbors_with_signals(
     fragment_id: str, neighbors: list[dict],
 ) -> list[dict]:
-    """Attach pre-computed pairwise signals to each neighbor document."""
+    """Attach `computed_signals` to each neighbor document.
+
+    In hybrid grouping mode each neighbor also gets its fusion pair score,
+    and the score is appended to the HybridContext for the outcome record.
+    """
     db = _db()
     user_id = _user_id()
     source = await asyncio.to_thread(
@@ -755,7 +769,11 @@ Collections available: fragments, projects, user_settings, notifications
 
 
 def build_memory_agent() -> LlmAgent:
-    """Build the Memory Agent with all tools and skills."""
+    """Build the Memory Agent.
+
+    Project lookups use mongo_mcp_find when MCP is enabled, and
+    get_project_context (direct pymongo) otherwise.
+    """
     tools: list[Any] = [
         get_skill_toolset(["relationship-rules", "musical-knowledge", "refusal-rules"]),
         FunctionTool(get_fragment_context),

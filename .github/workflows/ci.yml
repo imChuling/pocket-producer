@@ -84,8 +84,9 @@ jobs:
         run: pnpm exec eslint src && pnpm exec tsc --noEmit
       - name: Tests
         run: pnpm exec vitest run
-      # Firebase initialises at import, so the build needs a web config even
-      # though nothing is called; placeholders keep a broken build out of Vercel.
+      # Firebase initializes at import, so the build needs a web config even
+      # though nothing calls it. Building here with placeholders catches a
+      # broken build before it reaches Vercel.
       - name: Production build
         run: pnpm exec next build
         env:
@@ -102,6 +103,6 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.11"
-      # The paper source (docs/ismir2026/) may be kept out of the public tree;
-      # the artifact-side assertions still run, the tex presence checks skip.
+      # The paper source (docs/ismir2026/) may be absent from the public tree.
+      # Then the tex presence checks skip and the artifact-side assertions still run.
       - run: python research/check_paper_numbers.py

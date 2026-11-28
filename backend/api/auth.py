@@ -19,7 +19,7 @@ def _init_firebase():
 
 
 async def verify_firebase_token(authorization: str = Header(...)) -> str:
-    """Extract and verify Firebase ID token from Authorization header."""
+    """Return the uid from the Bearer Firebase ID token; 401 if the token is invalid."""
     _init_firebase()
     if not authorization.startswith("Bearer "):
         raise HTTPException(status_code=401, detail="Invalid auth header")

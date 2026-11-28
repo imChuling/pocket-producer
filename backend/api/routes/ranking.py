@@ -26,8 +26,8 @@ INTENT_TIMEOUT_SECONDS = 8.0
 
 _service = default_service()
 
-# Ranking gets its own small pool so a slow ranker that outlives its
-# timeout cannot occupy the default executor that DB and encoding calls use.
+# Ranking has its own small pool, so a slow ranker that outlives its timeout
+# cannot occupy the default executor that DB and encoding calls use.
 _rank_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="rank")
 
 
@@ -48,8 +48,8 @@ async def rank(
     try:
         rank_request = await asyncio.to_thread(attach_audio_embeddings, db, user_id, rank_request)
     except Exception:
-        # Without stored vectors the audio rankers refuse and the service
-        # falls back to rules, as it does for any other ranker failure.
+        # Without stored vectors the audio rankers refuse, and the service
+        # falls back to rules as it does for any other ranker failure.
         logger.warning("attaching audio embeddings failed for user=%s", user_id, exc_info=True)
     try:
         rank_request = apply_parsed_intent(rank_request)
@@ -82,11 +82,12 @@ async def rank(
 def _log_exposure(db, user_id: str, rank_request: RankRequest, response: RankResponse) -> None:
     """Persist the served list so feedback events have a denominator.
 
-    Ids and ranking metadata only: no text_intent, no embeddings, no OAuth
-    material. candidate_signals holds the per-candidate signal vector
-    when the serving ranker exposes one, named by candidate_signal_names,
-    so later decisions can supervise the fusion weights. A failed write must never fail the
-    rank request itself.
+    - Ids and ranking metadata only: no text_intent, no embeddings, no OAuth
+      material.
+    - candidate_signals holds the per-candidate signal vector when the
+      serving ranker exposes one, named by candidate_signal_names, so later
+      decisions can supervise the fusion weights.
+    - A failed write must never fail the rank request.
     """
     try:
         db["ranking_requests"].insert_one(
@@ -128,16 +129,17 @@ async def parse_intent_endpoint(
 ):
     """Interpret free-text creative intent as structured, editable fields.
 
-    The client shows the result as chips the user can correct, then echoes
-    the approved version back inside SessionFingerprint.parsed_intent. A
-    null result means the client should degrade to raw-text matching; it is
-    never an error the user has to see.
+    - The client shows the result as chips the user can correct, then sends
+      the approved version back in SessionFingerprint.parsed_intent.
+    - A null result (timeout, parse failure or exhausted daily quota) means
+      the client should fall back to raw-text matching. It is never an error
+      the user has to see.
     """
     try:
         await asyncio.to_thread(consume_daily_quota, get_db(), user_id, "intent")
     except HTTPException as quota:
-        # Over the daily LLM allowance: degrade to raw-text matching, same as
-        # a timeout, instead of surfacing an error for an optional feature.
+        # Over the daily LLM allowance: fall back to raw-text matching, as a
+        # timeout does. An optional feature should not surface an error.
         logger.info("intent parsing skipped for %s: %s", user_id, quota.detail)
         return {"parsed": None, "quota_exhausted": True}
     try:
@@ -154,20 +156,22 @@ async def parse_intent_endpoint(
 # --- Session audio CLAP encoding ------------------------------------------
 
 EMBED_TIMEOUT_SECONDS = 20.0
-# Each request may hold up to 8 decoded regions in memory while it waits on
-# the inference lock; two at a time keeps the worst case well inside 4 GiB.
+# A request holds decoded audio in memory while it waits on the inference
+# lock (one region at a time, of up to MAX_SESSION_FILES). Two requests at a
+# time keeps the worst case well inside the instance's 4 GiB.
 _embed_slots = asyncio.Semaphore(2)
 
 
 def _encode_region(waveform, sample_rate, abandoned: dict, *, need_beats: bool):
     """CLAP vector, 12-dim chroma and beat frames for one mono session region.
 
-    CLAP sees the model window (first 7 s); chroma is taken over the region
-    (capped at CHROMA_MAX_SECONDS), matching how candidate chroma is computed
-    at ingest and in the research corpus.
-
-    A thread cannot be interrupted once the request has timed out, so it
-    checks `abandoned` before each expensive step and returns None instead.
+    - CLAP sees the model window (first 7 s).
+    - Chroma is taken over the region, capped at CHROMA_MAX_SECONDS, as
+      candidate chroma is at ingest and in the research corpus.
+    - Beat frames are computed only when `need_beats` is set.
+    - A thread cannot be interrupted after the request times out, so this
+      checks `abandoned` before each expensive step and returns None once it
+      is set.
     """
     from ranking.adapters.msclap import prepare_waveform
     from ranking.harmonic_probe import chroma_from_audio
@@ -223,8 +227,8 @@ def _parse_placements(text: str | None, n_files: int) -> list[list[dict]] | None
 def _session_beats(bpm, region_positions, frames_by_file) -> dict | None:
     """Beat data over the session's first 10 s; None without a tempo or positions.
 
-    The grid comes from the project tempo, starting at timeline zero, and is
-    never estimated from the audio.
+    The beat grid comes from the project tempo, starting at timeline zero.
+    It is never estimated from the audio.
     """
     from ranking import beat_sync
 
@@ -251,7 +255,7 @@ def registered_models() -> list[str]:
 
 
 MAX_SESSION_FILES = 8
-MAX_FILE_SIZE = 20 * 1024 * 1024  # 20 MB
+MAX_FILE_SIZE = 20 * 1024 * 1024
 
 
 @router.post("/session-embed")
@@ -300,8 +304,8 @@ async def session_embed(
                 del raw
                 mono = to_mono(waveform)
                 del waveform
-                # Shielded so a timeout cancels this coroutine, not the thread's
-                # future: the future is what tells us when the thread is done.
+                # Shielded so a timeout cancels this coroutine and leaves the
+                # thread's future alone: that future signals when the thread is done.
                 need_beats = (
                     bpm is not None
                     and region_positions is not None
@@ -333,8 +337,8 @@ async def session_embed(
         timed_out = True
         abandoned["value"] = True
         if inflight is not None and not inflight.done():
-            # The encode thread keeps running; let it keep the slot until it
-            # returns so abandoned work cannot stack up behind the CLAP lock.
+            # The encode thread keeps running. It keeps the slot until it
+            # returns, so abandoned work cannot stack up behind the CLAP lock.
             slot_follows_thread = True
 
             def _release(done: asyncio.Future) -> None:

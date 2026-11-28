@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/fragments", tags=["fragments"])
 
-# Bounded per-fragment records of the user's own edits.
+# Caps on the per-fragment records of the user's own edits.
 TITLE_HISTORY_LIMIT = 10
 TAG_EDITS_LIMIT = 20
 
@@ -99,7 +99,7 @@ async def list_fragments(
             older.extend([{"created_at": {"$lt": created}}, {"created_at": None}])
         query["$or"] = older
 
-    # Use the id to break ties when several recordings share a timestamp.
+    # The id breaks ties when several recordings share a timestamp.
     fragments = await asyncio.to_thread(
         lambda: list(
             db["fragments"]
@@ -155,7 +155,7 @@ async def update_fragment_title(
     new_title = title.strip()
     update: dict = {"$set": {"title": new_title}}
     if current.get("title") and current["title"] != new_title:
-        # Kept so the app can take the user's own naming into account.
+        # Feeds the edit profile (tools/edit_context.py) with the user's own naming.
         update["$push"] = {"title_history": {
             "$each": [{"from": current["title"], "to": new_title, "at": datetime.now(UTC)}],
             "$slice": -TITLE_HISTORY_LIMIT,
@@ -212,8 +212,10 @@ MAX_COMMENT_CHARS = 2000
 
 
 async def _schedule_project_reeval(db, user_id: str, oid: ObjectId, fragment_id: str) -> None:
-    """Re-run memory/project grouping in the background after the creator's
-    notes or comments changed what the fragment is about."""
+    """Re-run project grouping in the background after notes or comments change.
+
+    Does nothing for a fragment without an embedding.
+    """
     frag = await asyncio.to_thread(
         db["fragments"].find_one, {"_id": oid, "user_id": user_id}, {"embedding": 1},
     )
@@ -327,8 +329,8 @@ async def update_fragment_tags(
     if not update:
         return {"updated": False, "message": "No fields to update"}
 
-    # What the user added to or removed from each list, so the app can take
-    # their own vocabulary into account.
+    # What the user added to or removed from each list. Feeds the edit profile
+    # (tools/edit_context.py) with their own vocabulary.
     tag_edits = []
     for field in ("tags", "emotions", "style"):
         if field in update:
@@ -356,7 +358,11 @@ async def update_fragment_tags(
 
 
 def _delete_fragment_sync(db, oid, user_id, fragment_id):
-    """Delete a fragment and clean up project references and GCS audio."""
+    """Delete a fragment, its project references and its GCS audio.
+
+    A project left with no fragments is deleted. A failed GCS delete is
+    logged and does not fail the request.
+    """
     fragment = db["fragments"].find_one(
         {"_id": oid, "user_id": user_id}, {"audio_url": 1}
     )
@@ -609,9 +615,11 @@ async def stream_audio(
 def parse_byte_range(header: str, size: int) -> tuple[int, int]:
     """First and last byte of a single `bytes=` range, clamped to the file.
 
-    Supports `start-end`, `start-` and the suffix form `-N` (the last N
-    bytes). A range that starts past the end of the file, or ends before it
-    starts, is unsatisfiable: 416 with `Content-Range: bytes */<size>`.
+    - Supports `start-end`, `start-` and the suffix form `-N` (the last N
+      bytes).
+    - Multiple ranges, a range that starts past the end of the file, and a
+      range that ends before it starts are unsatisfiable: 416 with
+      `Content-Range: bytes */<size>`.
     """
     unsatisfiable = HTTPException(
         status_code=416,

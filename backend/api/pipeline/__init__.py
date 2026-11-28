@@ -1,4 +1,4 @@
-"""Pipeline package: fragment processing, tagging, validation, and agent grouping.
+"""Fragment pipeline: processing, tagging, upload validation and grouping.
 
 Re-exports the entry points so callers can write ``from .pipeline import X``.
 """

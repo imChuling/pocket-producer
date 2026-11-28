@@ -1,4 +1,4 @@
-"""Daily aggregation job: computes Creative DNA data. No LLM calls."""
+"""Daily aggregation job: computes each user's Creative DNA. No LLM calls."""
 
 import os
 from datetime import UTC, datetime
@@ -17,7 +17,8 @@ def run(target_user_id: str | None = None):
         for user_id in user_ids:
             fragment_count = fragments.count_documents({"user_id": user_id})
 
-            # Flat array fields: emotions, themes, style, structure_hint
+            # emotions, themes and style are top-level arrays on a fragment;
+            # structure_hint is a top-level string.
             emotion_pipeline = [
                 {"$match": {"user_id": user_id, "emotions": {"$exists": True}}},
                 {"$unwind": "$emotions"},
@@ -62,7 +63,7 @@ def run(target_user_id: str | None = None):
             hours = list(fragments.aggregate(time_pipeline))
             peak = max(hours, key=lambda x: x["count"]) if hours else None
 
-            # Emotion timeline: emotions aggregated by week (ISO week)
+            # Emotion counts per ISO week.
             emotion_timeline_pipeline = [
                 {"$match": {"user_id": user_id, "emotions": {"$exists": True}}},
                 {"$unwind": "$emotions"},
@@ -76,7 +77,7 @@ def run(target_user_id: str | None = None):
                 {"$sort": {"_id.week": 1}},
             ]
             timeline_raw = list(fragments.aggregate(emotion_timeline_pipeline))
-            # Reshape: [{week, emotions: {name: count}}]
+            # Reshape to [{week, emotions: {name: count}}].
             weeks_map: dict[str, dict[str, int]] = {}
             for row in timeline_raw:
                 wk = row["_id"]["week"]

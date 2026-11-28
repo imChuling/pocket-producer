@@ -10,9 +10,9 @@ logger = logging.getLogger(__name__)
 _client = None
 _query_client = None
 
-# The rank path calls Voyage from a two-thread pool under a 2 s budget; the
-# library default is a 600 s timeout, so one outage could pin both workers
-# for half an hour while every /rank fell back to rules.
+# The rank path calls Voyage from a two-thread pool under a 2 s budget. The
+# library's default timeout is 600 s, so without this one outage could pin
+# both workers for minutes while every /rank fell back to rules.
 QUERY_TIMEOUT_SECS = 5.0
 
 
@@ -33,7 +33,10 @@ def _get_query_client() -> voyageai.Client:
 
 
 def embed_query(text: str) -> list[float]:
-    """One attempt, short timeout: for ranking, where failure means rules."""
+    """Query embedding for ranking: one attempt, QUERY_TIMEOUT_SECS timeout.
+
+    The caller falls back to rules on failure.
+    """
     result = _get_query_client().embed([text], model="voyage-3", input_type="query")
     return result.embeddings[0]
 
@@ -59,5 +62,9 @@ def _embed_sync(text: str, input_type: str) -> list[float]:
 
 
 async def generate_embedding(text: str) -> list[float]:
-    """Generate 1024-dim embedding using Voyage AI (MongoDB-provided)."""
+    """1024-dim voyage-3 document embedding.
+
+    Runs in a thread. Rate limits and transient errors are retried, up to
+    three attempts in total.
+    """
     return await asyncio.to_thread(_embed_sync, text, "document")

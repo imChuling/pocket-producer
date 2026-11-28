@@ -1,12 +1,13 @@
 """Streamable-HTTP MCP client with one calling convention across mcp releases.
 
-The agents open the MongoDB MCP server as
-``streamable_http_client(url=..., auth=...)``. mcp 1.x spelled the function
-``streamablehttp_client`` and takes ``auth``/``headers``/``timeout`` directly;
-mcp 1.27 added ``streamable_http_client``, which takes a ready-made
-``httpx.AsyncClient`` instead, and mcp 2.x keeps only that spelling. Passing
-``auth=`` to the new function raises TypeError, so this wrapper keeps the old
-calling convention and adapts to whichever function the installed mcp has.
+The agents call ``streamable_http_client(url=..., auth=...)``. The wrapper
+adapts that call to whichever function the installed mcp provides:
+
+- mcp 1.x: ``streamablehttp_client`` takes ``auth``/``headers``/``timeout``
+  directly.
+- mcp 1.27 added ``streamable_http_client``, which takes a ready-made
+  ``httpx.AsyncClient``. Passing ``auth=`` to it raises TypeError.
+- mcp 2.x keeps only the new spelling.
 """
 
 from __future__ import annotations
@@ -46,8 +47,8 @@ async def streamable_http_client(
             yield streams
         return
 
-    # mcp >= 2: the transport takes an httpx client that carries auth, headers
-    # and timeouts. Mirror the legacy defaults (long read timeout for SSE).
+    # mcp >= 2: auth, headers and timeouts travel on an httpx client. The
+    # timeouts mirror the legacy defaults, with a long read timeout for SSE.
     client = httpx.AsyncClient(
         auth=auth,
         headers=headers,

@@ -1,19 +1,22 @@
 """A summary of one user's own edits, given to the language model as context.
 
 Enabled with POCKET_EDIT_CONTEXT=1 (default 0). The profile is compiled in
-code from what the user changed by hand, not written by a model:
+code from what the user changed by hand; no model writes it:
 
-- tags, emotions and styles the user added to or removed from generated
-  ones (from `tag_edits` on fragments), with counts;
-- fragment titles the user replaced, with the title they replaced (from
-  `title_history`), most recent first;
-- next-action suggestions the user completed or skipped (from
-  `completed_actions` and `skipped_actions` on projects).
+- Tags, emotions and styles the user added to or removed from generated
+  ones (`tag_edits` on fragments), with counts.
+- Fragment titles the user replaced, with the previous title
+  (`title_history`), most recent first.
+- Next-action suggestions the user completed or skipped
+  (`completed_actions` and `skipped_actions` on projects).
 
-It is shown to the model as a delimited data block, never as instructions,
-and explicit creator notes on a fragment still take precedence. A user with
-no recorded edits gets an empty block, so their prompts are exactly what
-they were without this feature. Nothing here changes ranking weights.
+Constraints:
+
+- The model sees it as a delimited data block, never as instructions.
+- Explicit creator notes on a fragment take precedence.
+- A user with no recorded edits gets an empty block, so their prompts are
+  byte-identical to prompts without this feature.
+- Ranking weights are not affected.
 """
 
 import json
@@ -153,7 +156,7 @@ def user_edit_context(db, user_id: str, purpose: str) -> str:
         return ""
     profile = build_edit_profile(db, user_id)
     block = edit_context_block(profile, purpose)
-    # Counts only: the edits themselves are the user's text and stay out of logs.
+    # Log counts only. The edits are the user's own text and stay out of logs.
     logger.info(
         "Edit context for %s: %s (%d chars)",
         purpose,

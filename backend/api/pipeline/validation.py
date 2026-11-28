@@ -1,4 +1,4 @@
-"""Audio upload inspection and validation."""
+"""Audio upload validation: content type, size and duration limits from api/deps.py."""
 
 import asyncio
 import logging

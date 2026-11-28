@@ -29,7 +29,7 @@ async def get_dna(request: Request, user_id: str = Depends(verify_firebase_token
 
 
 def _get_dna_network_sync(db, user_id):
-    """Build the fragment/project network graph from DB."""
+    """Network graph: ready fragments as nodes, an edge per fragment pair in a project."""
     frags = list(db["fragments"].find(
         {"user_id": user_id, "status": "ready"},
         {"embedding": 0, "raw_text": 0, "edit_history": 0},
@@ -134,7 +134,7 @@ async def fix_stuck_fragments(
                 {"$set": {"status": status}},
             )
             fixed += result.modified_count
-        # An analysis that stopped without a result can be retried from the card.
+        # A stalled analysis is marked as an error so the card offers a retry.
         now = datetime.now(UTC)
         for fragment in list(fragments.find({"user_id": user_id, "status": "processing"})):
             if not analysis_stalled(fragment, now):
@@ -152,7 +152,7 @@ async def fix_stuck_fragments(
 
 
 def _reset_projects_sync(db, user_id):
-    """Delete all projects and unlink fragments."""
+    """Delete the user's projects and unlink their fragments; return the project count."""
     from ..pipeline.grouping import UNLINK_PROJECT
 
     deleted = db["projects"].delete_many({"user_id": user_id})
@@ -224,9 +224,10 @@ async def set_sensitivity(request: Request, user_id: str = Depends(verify_fireba
 
 
 # Match mode: how eagerly the pipeline connects fragments into projects.
-# strict  -- only high-confidence same-song connections (high vector floor)
-# balanced -- default behavior
-# loose   -- surface more speculative connections (low vector floor)
+# Each value is the vector-similarity floor for that mode.
+# - strict: only high-confidence same-song connections
+# - balanced: the default
+# - loose: more speculative connections
 MATCH_MODES = {
     "strict": 0.70,
     "balanced": 0.55,
@@ -270,7 +271,10 @@ async def set_match_mode(request: Request, user_id: str = Depends(verify_firebas
 
 
 def _delete_account_sync(db, user_id):
-    """Delete all user data from DB and GCS."""
+    """Delete the user's documents from the collections below, then their GCS audio.
+
+    A failed GCS delete is logged and does not fail the request.
+    """
     gcs_uris = []
     for frag in db["fragments"].find({"user_id": user_id}, {"audio_url": 1}):
         url = frag.get("audio_url")
@@ -327,8 +331,11 @@ def _delete_account_sync(db, user_id):
 @router.delete("/api/account")
 @limiter.limit("1/minute")
 async def delete_account(request: Request, user_id: str = Depends(verify_firebase_token)):
-    """Delete all user data: fragments (+ GCS audio), projects, DNA, settings,
-    notifications, ranking logs and usage counters."""
+    """Delete all of the user's data.
+
+    Covers fragments and their GCS audio, projects, DNA, settings,
+    notifications, ranking logs and usage counters.
+    """
     db = get_db()
     return await asyncio.to_thread(_delete_account_sync, db, user_id)
 
@@ -377,7 +384,11 @@ async def trigger_resurrect_job(authorization: str = Header(None)):
 
 
 def _resurrect_scan_sync(db, user_id):
-    """Run per-user resurrect scan: find connections between newest fragment and older ones."""
+    """Notify the user about projects that hold a close match to their newest fragment.
+
+    A close match is a vector score of 0.75 or more among the 5 nearest results.
+    One notification per (fragment, project).
+    """
     latest = db["fragments"].find_one(
         {"user_id": user_id, "status": "ready", "embedding": {"$exists": True}},
         sort=[("created_at", -1)],
@@ -459,11 +470,14 @@ async def user_resurrect_scan(
     request: Request,
     user_id: str = Depends(verify_firebase_token),
 ):
-    """Scan for connections between newest fragment and older fragments/projects.
+    """Scan for connections between the newest fragment and existing projects.
 
-    Unlike the weekly batch job, this runs per-user on demand, has no
-    sleeping-project age cutoff and uses a lower similarity threshold (0.75
-    against 0.85), so a recent library can show a connection.
+    Differences from the weekly batch job (jobs/resurrect.py), which let a
+    recent library show a connection:
+
+    - runs per user, on demand
+    - no sleeping-project age cutoff
+    - lower similarity threshold: 0.75 against 0.85
     """
     db = get_db()
     return await asyncio.to_thread(_resurrect_scan_sync, db, user_id)

@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class CompleteActionRequest(BaseModel):
-    note: str = ""  # optional: what the creator did
+    note: str = ""  # what the creator did
 
 
 class AudiotoolLinkRequest(BaseModel):
@@ -56,7 +56,8 @@ def _link_audiotool_sync(db, user_id, body):
     if db["fragments"].find_one(source, {"_id": 1}) is None:
         raise HTTPException(status_code=404, detail="Fragment not found")
     result = _change_audiotool_placement(db, user_id, body, link=True)
-    # A concurrent library deletion may have cleaned its mirrors before this write.
+    # A concurrent fragment deletion may have cleaned the mirrors before this
+    # write landed, so check again and undo the link if the fragment is gone.
     if db["fragments"].find_one(source, {"_id": 1}) is None:
         _change_audiotool_placement(db, user_id, body, link=False)
         raise HTTPException(status_code=404, detail="Fragment not found")
@@ -64,8 +65,9 @@ def _link_audiotool_sync(db, user_id, body):
 
 
 def _create_audiotool_project(projects, session, placement, title, now):
-    # Mongo's unique _id serializes simultaneous first inserts across API workers.
-    # Pre-existing mirrors retain their original ObjectId and title.
+    # The _id is derived from (user, Audiotool project), so simultaneous first
+    # inserts across API workers collide on Mongo's unique _id and one wins.
+    # Mirrors created earlier keep their original ObjectId and title.
     key = json.dumps([session["user_id"], session["audiotool_project_id"]]).encode()
     project_id = ObjectId(hashlib.sha256(key).digest()[:12])
     projects.insert_one({
@@ -103,8 +105,9 @@ def _change_audiotool_placement(db, user_id, body, *, link):
 
         placements = list(project.get("audiotool_insertions") or [])
         recorded = {p["fragment_id"] for p in placements}
-        # A fragment-only record represents one legacy membership. Older clients can
-        # still add/remove that membership alongside independently addressable regions.
+        # A fragment_ids entry with no insertion record is one legacy membership
+        # (insertion_id None). Older clients can still add or remove it alongside
+        # independently addressable regions.
         placements.extend(
             {"fragment_id": fid, "insertion_id": None}
             for fid in project.get("fragment_ids", []) if fid not in recorded
@@ -120,8 +123,9 @@ def _change_audiotool_placement(db, user_id, body, *, link):
             placements.remove(placement)
             response = {"unlinked": True, "project_deleted": not placements}
 
-        # Condition both mutation paths on the snapshot. Racing additions, removals or
-        # fragment deletions force a fresh read before we write or delete the mirror.
+        # Both the update and the delete are conditioned on the snapshot. A racing
+        # addition, removal or fragment deletion makes the write miss, and the loop
+        # reads again before it writes or deletes the mirror.
         snapshot = {
             **session,
             "_id": project["_id"],
@@ -150,10 +154,11 @@ async def link_audiotool_fragment(
     """Record an Audiotool insertion in the Projects view.
 
     Finds or creates the project mirroring this Audiotool session and adds
-    the inserted fragment to its fragment_ids.  The fragment document is
-    left untouched: stamping project_id on it would make the capture
-    pipeline's duplicate-group guard reuse the session project for
-    thematic grouping.
+    the inserted fragment to its fragment_ids.
+
+    The fragment document is left untouched. Stamping project_id on it would
+    make the capture pipeline's duplicate-group guard reuse the session
+    project for thematic grouping.
     """
     db = get_db()
     return await asyncio.to_thread(_link_audiotool_sync, db, user_id, body)
@@ -172,8 +177,9 @@ async def unlink_audiotool_fragment(
 ):
     """Undo the project-side record of an Audiotool insertion.
 
-    Removes one placement. The fragment stays visible while another placement remains.
-    The final removal deletes the empty mirror.
+    - Removes one placement.
+    - The fragment stays visible while another placement of it remains.
+    - Removing the last placement deletes the empty mirror project.
     """
     db = get_db()
     return await asyncio.to_thread(_unlink_audiotool_sync, db, user_id, body)
@@ -216,7 +222,7 @@ async def complete_action(
     body: CompleteActionRequest,
     user_id: str = Depends(verify_firebase_token),
 ):
-    """Mark the current next_action as done, refresh score, generate a new action."""
+    """Mark the current next_action as done, refresh the score and generate a new action."""
     db = get_db()
     oid = parse_object_id(project_id, "project_id")
     project = await asyncio.to_thread(
@@ -291,7 +297,7 @@ async def skip_action(
 
     from api.pipeline import _generate_next_action
 
-    # Recorded before generating the replacement, so the new suggestion can
+    # Recorded before the replacement is generated, so the new suggestion can
     # take this skip into account.
     skipped = project.get("next_action")
     if skipped:
