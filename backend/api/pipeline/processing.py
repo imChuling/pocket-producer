@@ -86,8 +86,13 @@ def _set_step(db, revision_query: dict, step: str):
 
 async def process_fragment_background(
     user_id: str, fragment_id: str, audio_url: str | None, text: str | None,
-    revision: str | None = None,
+    revision: str | None = None, regroup: bool = False,
 ):
+    """Analyze one fragment, then group it.
+
+    - regroup=False (ingest): a fragment already in a project keeps it.
+    - regroup=True (the refresh button): the agents decide its project again.
+    """
     import time
 
     from tools.embedding import generate_embedding
@@ -236,7 +241,7 @@ async def process_fragment_background(
                 try:
                     await memory_and_project(
                         db, user_id, fragment_id, embedding, t0,
-                        skip_if_grouped=True,
+                        skip_if_grouped=not regroup,
                     )
                     break
                 except Exception as exc:

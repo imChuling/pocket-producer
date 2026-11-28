@@ -685,6 +685,54 @@ def test_ingest_finishing_after_edit_preserves_current_text_and_features(client)
     assert saved["embedding"] == [0.9]
 
 
+@pytest.mark.parametrize(("regroup", "skip_if_grouped"), [(False, True), (True, False)])
+def test_background_analysis_regroups_only_when_asked(client, regroup, skip_if_grouped):
+    """A refresh regroups a fragment that is already in a project; ingest does not."""
+    import asyncio
+
+    from api.pipeline.processing import process_fragment_background
+
+    fragments = _stub_db["fragments"]
+    oid = fragments.insert_one(
+        {"user_id": FAKE_USER_ID, "text": "A", "project_id": "p1"}
+    ).inserted_id
+    group = AsyncMock()
+    with (
+        patch("tools.embedding.generate_embedding", new=AsyncMock(return_value=[0.1])),
+        patch("api.pipeline.processing.tag_fragment_direct", new=AsyncMock(return_value={})),
+        patch("api.pipeline.processing.memory_and_project", new=group),
+    ):
+        asyncio.run(process_fragment_background(
+            FAKE_USER_ID, str(oid), None, "A", regroup=regroup,
+        ))
+
+    assert group.await_count == 1
+    assert group.await_args.kwargs["skip_if_grouped"] is skip_if_grouped
+
+
+def test_reanalyze_asks_for_a_regroup(client):
+    fragments = _stub_db["fragments"]
+    oid = fragments.insert_one({
+        "user_id": FAKE_USER_ID, "text": "A", "status": "ready",
+        "audio_url": "gs://audio/test", "project_id": "p1",
+    }).inserted_id
+    analysis = AsyncMock()
+    with (
+        patch("api.routes.fragments.acquire_pipeline_slot", new=AsyncMock(return_value=True)),
+        patch("api.routes.fragments.release_pipeline_slot", new=AsyncMock()),
+        patch("api.routes.fragments.debounced_dna_update", new=AsyncMock()),
+        patch("api.pipeline.process_fragment_background", new=analysis),
+    ):
+        response = client.post(
+            f"/api/fragments/{oid}/reanalyze", headers={"Authorization": "Bearer fake"},
+        )
+        assert response.status_code == 200
+        response.read()
+
+    assert analysis.await_count == 1
+    assert analysis.await_args.kwargs.get("regroup") is True
+
+
 @pytest.mark.parametrize("is_audio", [False, True])
 def test_retry_edited_text_reports_provider_failure_and_retains_manual_tags(client, is_audio):
     fragments = _stub_db["fragments"]

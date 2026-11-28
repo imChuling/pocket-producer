@@ -323,11 +323,12 @@ Saving a note or comment, or editing a fragment's text, runs grouping
 again. The fragment first leaves its project (a project left with fewer
 than two fragments is dissolved), then the agents decide afresh.
 
-`POST /api/fragments/{id}/reanalyze` re-runs tagging and embedding and
-streams progress as newline-delimited JSON, with a heartbeat every 10 s.
-For a text fragment whose text the creator edited, it takes the text-edit
-path above. Otherwise a fragment that is already in a project keeps it, and
-only an ungrouped fragment goes through grouping again.
+`POST /api/fragments/{id}/reanalyze` (the refresh button) re-runs tagging
+and embedding, then grouping, and streams progress as newline-delimited
+JSON with a heartbeat every 10 s. For a text fragment whose text the creator
+edited, it takes the text-edit path above. Otherwise the fragment leaves its
+project the same way and the agents decide afresh. A newly ingested fragment
+that a parallel run has already grouped keeps its project.
 
 `POST /api/reprocess-projects` runs grouping for every ready, ungrouped
 fragment that has an embedding.

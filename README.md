@@ -68,9 +68,10 @@ the app loads.
 
 A fragment is one of four things: a browser recording (up to one minute), an
 uploaded audio file (MP3, WAV, M4A, WebM, OGG or FLAC, up to 10 MB), a typed
-lyric or idea saved as a text fragment, or the samples of an Audiotool project
-mixed into one file. Audio is stored in Google Cloud Storage. Notes and
-comments can be added to a fragment later.
+lyric or idea saved as a text fragment, or a sample imported from an open
+Audiotool project (up to eight per import, each its own fragment). Audio is
+stored in Google Cloud Storage. Notes and comments can be added to a fragment
+later.
 
 ### 2. Describe
 

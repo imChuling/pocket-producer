@@ -768,7 +768,7 @@ async def reanalyze_fragment(
                 )
             else:
                 analysis = process_fragment_background(user_id, fragment_id, frag.get("audio_url"),
-                                                       frag.get("text"), revision)
+                                                       frag.get("text"), revision, regroup=True)
             work = asyncio.ensure_future(analysis)
             try:
                 while True:
