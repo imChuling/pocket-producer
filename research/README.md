@@ -158,6 +158,16 @@ python research/make_heldout_split.py \
 Five-signal fusion against plain cosine, on 5 source-grouped splits of the
 train side only. The two numbers are overall and `hard_similar` accuracy.
 
+Correction (2026-11-30): the splits keep queries apart by source, not
+candidates. Pairs are mined from the whole train side before the split, so
+training queries meet negatives from validation sources. This is the defect
+recorded as erratum 3 of [`protocol-factorial-v1.md`](protocol-factorial-v1.md),
+which used the same inputs, pair seed and split seeds. The numbers do not
+change on a rerun, but neither they nor the leave-one-signal-out deltas below
+measure generalisation to unseen candidate sources; the held-out evaluation
+does. `protocol-heldout-v2.md` is not edited, because its freeze terms forbid
+later changes.
+
 ```bash
 python research/run_fusion.py \
   --items research/data/fsld/items_laion-clap-music_packonly_train.jsonl \
@@ -240,7 +250,7 @@ python research/export_fusion_weights.py \
 | `artifacts/standardize-check/` | `run_standardize_check.py` | standardizing each signal before BPR; worse on both the LAION-CLAP and MS-CLAP dev splits, so not adopted |
 | `artifacts/keymask-check/keymask_msclap.json` | `run_keymask_check.py` | train/serve key mismatch. Serving the shipped weights with key = 0 costs nothing on dev (+0.5 pp overall); retraining with key masked recovers +0.02 pp, so the shipped weights stay. Dev negatives cross the split, as in the factorial errata |
 | `artifacts/heldout-eval-mert/sensitivity.json` | `download_all_previews.py`, `embed_mert_from_previews.py`, then `run_heldout_correction.py --mode mert` | a third representation (MERT-v1-95M on Freesound preview MP3s). The fusion advantage persists, but the MERT cosine baseline is weaker (0.848 overall) |
-| `artifacts/heldout-eval-decoupled/sensitivity.json` | `run_heldout_correction.py --mode decoupled --items-mining research/data/fsld/items_mert_packonly.jsonl` | `hard_similar` negatives mined in MERT space, signals scored in LAION-CLAP space. CLAP cosine on `hard_similar` rises to 0.957 and the fusion advantage shrinks to +1.4 pp, so most of the CLAP-mined `hard_similar` gain comes from mining negatives in the space being scored |
+| `artifacts/heldout-eval-decoupled/sensitivity.json` | `run_heldout_correction.py --mode decoupled --items-mining research/data/fsld/items_mert_packonly.jsonl` | Post hoc, not defined in the MERT protocol: `hard_similar` negatives mined in MERT space, signals scored in LAION-CLAP space, with a different training recipe (source-weighted BPR, `hard_similar` weighted 2x). CLAP cosine on `hard_similar` rises from 0.879 to 0.957 and the fusion advantage moves from +2.1 pp to +1.4 pp; both intervals cross zero, so this does not show where the gain comes from |
 | `artifacts/heldout-eval-mert/sensitivity-comparison.png` | `render_three_rep_figure.py` | LAION-CLAP, MS-CLAP, MERT and decoupled side by side, per negative regime |
 | `artifacts/uploader-overlap-check/{msclap,laion}.json` | `run_uploader_overlap_check.py` | the pack-level split leaves 39 uploaders on both sides (58 of 121 held-out packs). Re-scoring the frozen pairs with the committed weights, on queries without a shared uploader, gives `hard_similar` +3.9 pp [−1.9, +10.3] (MS-CLAP) and +0.3 pp [−4.4, +4.6] (LAION-CLAP), against +9.9 pp [+4.4, +15.4] and +2.1 pp on all queries |
 | `artifacts/grouping-threshold/grouping_threshold.json` | `run_grouping_threshold.py` | the score threshold the product uses to group fragments, chosen on train packs and checked once on held-out packs ([protocol](protocol-grouping-threshold-v1.md), [results](results-grouping-threshold-v1.md)) |
@@ -370,12 +380,16 @@ exits with code 1 when it rejects the weights or cannot verify the data.
   the manifest are provenance records, and the gate does not check where
   training data came from.
 - A complete evaluation protects only the endpoints the deployed weights
-  already pass, plus the gain criterion. It is neither an equivalence test
-  nor a fresh held-out confirmation after repeated model selection.
+  already pass, plus the gain criterion. The deployed weights pass P3 only,
+  so P3 and the gain criterion are what bind. It is neither an equivalence
+  test nor a fresh held-out confirmation after repeated model selection.
+- The key and tag weights are not tested: stems carry no key or tags, so
+  those two terms score zero and any value of their weights passes.
 - The deployed weights accepting themselves on a complete store is a sanity
   check, not evidence of P1 to P5 quality.
 - `research/finetune_from_feedback.py --guardrail-store` runs the same check
-  on newly fitted weights and exits with code 2 on a rejection;
+  on newly fitted weights, always against the deployed weights (not the
+  `--weights` it starts from), and exits with code 2 on a rejection;
   `--guardrail-manifest` overrides its manifest.
 - Calling `check(..., manifest=None)` directly from Python is a development
   shortcut and does not tie the result to the 594-pair set.

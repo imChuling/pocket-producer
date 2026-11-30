@@ -94,3 +94,17 @@ representations differ.
   affect the layer-averaged MERT representation materially, but the
   difference is noted. Field `audio_source: "freesound_preview_mp3"`
   is recorded in every MERT item for traceability.
+
+## Deviations (2026-11-30, append-only)
+
+Recorded after a review; nothing above is changed and no result was re-run.
+
+1. Only the held-out run was produced, in `artifacts/heldout-eval-mert/`,
+   without a `provenance.json`. The dev run (`artifacts/fusion-mert/`), the
+   `artifacts/mert-sensitivity/` outputs and the pre-fixed 10-seed extension
+   described above were never run.
+2. `artifacts/heldout-eval-decoupled/` (negatives mined in MERT space,
+   signals scored in LAION-CLAP space) carries this protocol's name but is
+   not defined here. It is a post hoc analysis, and it also changed the
+   training recipe (source-weighted BPR with `hard_similar` weighted 2x),
+   so its delta is not directly comparable with the LAION-CLAP column.

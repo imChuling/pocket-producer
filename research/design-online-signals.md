@@ -144,11 +144,12 @@ tempo the helper returns no grid; malformed API input is rejected.
 
 The behavioral guardrail first checks its inputs: non-empty unique pairs,
 perturbations that apply, finite scores, at least two tracks and usable
-P1 to P5 and gain results. An optional manifest pins the exact pairs and
-tracks. The original cache had no manifest of its own, and one made later
+P1 to P5 and gain results. A manifest, the cache snapshot by default, pins
+the exact pairs and tracks. The original cache had no manifest of its own, and one made later
 cannot prove how the features were first extracted. After those checks the
 guardrail only protects the endpoints the baseline already passes (on this
-store mostly P3) and the direction of the gain test. Passing it is not a
+store only P3) and the direction of the gain test; the key and tag weights
+are not tested at all. Passing it is not a
 minimum standard for every endpoint, and it says nothing about what musicians
 prefer. Because models have been filtered on MUSDB repeatedly, it now works
 as a development set.

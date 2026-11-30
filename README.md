@@ -145,8 +145,9 @@ copied the region elsewhere first, the copy keeps its track and sample.
 The session log records which list was shown and what was previewed,
 inserted, skipped and undone. An offline prototype refits the fusion weights
 from inserts that were kept against explicit skips. A guardrail rejects any
-refit that fails a behavioral test the deployed weights pass. The refit is
-run by hand and is not part of the deployed app.
+refit that fails a behavioral test the deployed weights pass; the deployed
+weights pass only P3, and the stem tests cannot see the key and tag weights.
+The refit is run by hand and is not part of the deployed app.
 
 ## Evaluation
 

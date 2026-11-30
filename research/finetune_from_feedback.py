@@ -148,7 +148,9 @@ def main() -> int:
         verdict = guardrail.check(
             guardrail.WeightSet.of(names, mean_w),
             guardrail.iter_store(store),
-            guardrail.WeightSet.of(base.get("signals") or SIGNAL_NAMES, base["weights"]),
+            # Always the deployed weights, so refits chained from earlier
+            # refits cannot drift away step by step.
+            guardrail.WeightSet.from_file(guardrail.BASELINE_WEIGHTS),
             manifest=guardrail.load_manifest(args.guardrail_manifest),
         )
     except (OSError, ValueError, KeyError, TypeError) as exc:
