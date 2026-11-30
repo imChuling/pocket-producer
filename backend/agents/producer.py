@@ -137,6 +137,19 @@ async def create_project_from_fragments(
     return _to_json({"project_id": project_id, "title": project["title"]})
 
 
+def _leave_project(db, user_id: str, fragment_oid: ObjectId, project_id: str) -> None:
+    from api.pipeline.grouping import UNLINK_PROJECT
+
+    db["projects"].update_one(
+        {"_id": ObjectId(project_id), "user_id": user_id},
+        {"$pull": {"fragment_ids": str(fragment_oid)}},
+    )
+    others = {"user_id": user_id, "project_id": project_id, "_id": {"$ne": fragment_oid}}
+    if db["fragments"].count_documents(others) < 2:
+        db["projects"].delete_one({"_id": ObjectId(project_id), "user_id": user_id})
+        db["fragments"].update_many(others, UNLINK_PROJECT)
+
+
 async def attach_fragment_to_project(
     fragment_id: str,
     project_id: str,
@@ -175,14 +188,11 @@ async def attach_fragment_to_project(
     if not fragment:
         return _to_json({"error": "fragment_not_found"})
 
-    # A fragment belongs to one project: leave the previous one first.
+    # A fragment belongs to one project: leave the previous one first, and
+    # dissolve it if fewer than two fragments would be left, as regrouping does.
     previous = fragment.get("project_id")
     if previous and previous != project_id and ObjectId.is_valid(previous):
-        await asyncio.to_thread(
-            db["projects"].update_one,
-            {"_id": ObjectId(previous), "user_id": user_id},
-            {"$pull": {"fragment_ids": fragment_id}},
-        )
+        await asyncio.to_thread(_leave_project, db, user_id, fragment_oid, previous)
 
     reasons = project.get("connection_reasons", [])
     if connection_reason:

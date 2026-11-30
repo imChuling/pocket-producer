@@ -142,7 +142,7 @@ async def get_fragment(request: Request, fragment_id: str, user_id: str = Depend
 async def update_fragment_title(
     request: Request,
     fragment_id: str,
-    title: str = Form(...),
+    title: str = Form(..., max_length=200),
     user_id: str = Depends(verify_firebase_token),
 ):
     db = get_db()

@@ -241,12 +241,22 @@ async def process_fragment_background(
 
         if embedding:
             _set_step(db, current, "Searching memory for connections...")
+
+            def _project_now():
+                doc = db["fragments"].find_one(
+                    {"_id": ObjectId(fragment_id), "user_id": user_id}, {"project_id": 1},
+                )
+                return (doc or {}).get("project_id")
+
+            starting_project = _project_now()
             for _retry in range(3):
+                # A failed attempt restores the starting project, so a retry
+                # regroups again; one that placed the fragment elsewhere stands.
+                moved = _retry > 0 and _project_now() != starting_project
                 try:
                     await memory_and_project(
                         db, user_id, fragment_id, embedding, t0,
-                        # A retry must not take apart what an earlier attempt grouped.
-                        skip_if_grouped=not (regroup and model_answered) or _retry > 0,
+                        skip_if_grouped=not (regroup and model_answered) or moved,
                     )
                     break
                 except Exception as exc:

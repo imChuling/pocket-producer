@@ -728,6 +728,29 @@ def test_background_analysis_regroups_only_when_asked(client, regroup, tags, ski
     assert group.await_args.kwargs["skip_if_grouped"] is skip_if_grouped
 
 
+def test_a_retry_regroups_again_after_a_failed_attempt_restored_the_project(client):
+    import asyncio
+
+    from api.pipeline.processing import process_fragment_background
+
+    fragments = _stub_db["fragments"]
+    oid = fragments.insert_one(
+        {"user_id": FAKE_USER_ID, "text": "A", "project_id": "p1"}
+    ).inserted_id
+    group = AsyncMock(side_effect=[RuntimeError("429 RESOURCE_EXHAUSTED"), None])
+    with (
+        patch("tools.embedding.generate_embedding", new=AsyncMock(return_value=[0.1])),
+        patch("api.pipeline.processing.tag_fragment_direct",
+              new=AsyncMock(return_value={"tags": ["pad"]})),
+        patch("api.pipeline.processing.memory_and_project", new=group),
+        patch("api.pipeline.processing.asyncio.sleep", new=AsyncMock()),
+    ):
+        asyncio.run(process_fragment_background(FAKE_USER_ID, str(oid), None, "A", regroup=True))
+
+    assert group.await_count == 2
+    assert [call.kwargs["skip_if_grouped"] for call in group.await_args_list] == [False, False]
+
+
 def test_reanalyze_asks_for_a_regroup(client):
     fragments = _stub_db["fragments"]
     oid = fragments.insert_one({

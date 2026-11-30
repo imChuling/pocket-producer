@@ -148,9 +148,14 @@ def evaluate_examples(
             except SkipExampleError:
                 skipped += 1
                 continue
+            # A ranker returns at most `limit` candidates. A labelled id it did
+            # not return has no score, and a stand-in zero would fake a tie.
+            if label["preferred_id"] not in scores or label["rejected_id"] not in scores:
+                skipped += 1
+                continue
             outcome = {
-                "preferred_score": scores.get(label["preferred_id"], 0.0),
-                "rejected_score": scores.get(label["rejected_id"], 0.0),
+                "preferred_score": scores[label["preferred_id"]],
+                "rejected_score": scores[label["rejected_id"]],
             }
             outcomes.append(outcome)
             per_participant[example.get("participant_hash", "unknown")].append(

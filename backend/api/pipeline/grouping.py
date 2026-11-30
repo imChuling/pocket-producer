@@ -75,12 +75,7 @@ def _restore_if_ungrouped(db, user_id: str, fragment_id: str, snapshot: dict | N
     project = snapshot["project"]
     if project is not None:
         existing = db["projects"].find_one({"_id": project["_id"], "user_id": user_id}, {"_id": 1})
-        if existing:
-            db["projects"].update_one(
-                {"_id": project["_id"], "user_id": user_id},
-                {"$addToSet": {"fragment_ids": fragment_id}},
-            )
-        else:
+        if not existing:
             db["projects"].insert_one(project)
     for fid, fields in snapshot["links"].items():
         if fields and ObjectId.is_valid(fid):
@@ -88,6 +83,23 @@ def _restore_if_ungrouped(db, user_id: str, fragment_id: str, snapshot: dict | N
                 {"_id": ObjectId(fid), "user_id": user_id, "project_id": {"$exists": False}},
                 {"$set": fields},
             )
+    if project is None:
+        return True
+    # The run may have moved or deleted a sibling meanwhile: list only the
+    # fragments that point here, and dissolve if fewer than two are left.
+    project_id = str(project["_id"])
+    members = [
+        str(doc["_id"])
+        for doc in db["fragments"].find({"user_id": user_id, "project_id": project_id}, {"_id": 1})
+    ]
+    if len(members) < 2:
+        db["projects"].delete_one({"_id": project["_id"], "user_id": user_id})
+        db["fragments"].update_many({"user_id": user_id, "project_id": project_id}, UNLINK_PROJECT)
+        logger.info("No grouping decision for %s; its project could not be kept", fragment_id)
+        return False
+    db["projects"].update_one(
+        {"_id": project["_id"], "user_id": user_id}, {"$set": {"fragment_ids": members}},
+    )
     logger.info("No grouping decision for %s; restored its project", fragment_id)
     return True
 
@@ -110,7 +122,12 @@ async def memory_and_project(
             await _memory_and_project_locked(db, user_id, fragment_id, t0, skip_if_grouped)
             hybrid = HYBRID.get()
             if hybrid is not None:
-                await asyncio.to_thread(record_hybrid_outcome, db, user_id, fragment_id, hybrid)
+                # Bookkeeping only: a failure here must not fail a grouping
+                # that has already been written.
+                try:
+                    await asyncio.to_thread(record_hybrid_outcome, db, user_id, fragment_id, hybrid)
+                except Exception:
+                    logger.warning("Recording the hybrid outcome failed for %s", fragment_id, exc_info=True)
         finally:
             HYBRID.reset(token)
 
@@ -119,6 +136,31 @@ async def _memory_and_project_locked(
     db, user_id: str, fragment_id: str, t0: float,
     skip_if_grouped: bool = False,
 ):
+    existing = await asyncio.to_thread(
+        db["fragments"].find_one,
+        {"_id": ObjectId(fragment_id), "user_id": user_id},
+        {"_id": 1, "project_id": 1},
+    )
+    old_project_id = existing.get("project_id") if existing else None
+    if old_project_id and skip_if_grouped:
+        _set_step(db, fragment_id, user_id, "Grouped into a project")
+        logger.info("Fragment %s already grouped into %s by a sibling run, skipping", fragment_id, old_project_id)
+        return
+    snapshot = None
+    if old_project_id:
+        logger.info("Fragment %s removing from project %s for re-evaluation", fragment_id, old_project_id)
+        snapshot = _detach_for_regroup(db, user_id, fragment_id, old_project_id)
+
+    try:
+        await _group_after_detach(db, user_id, fragment_id, t0, snapshot)
+    except BaseException:
+        # Any failure after the detach, including cancellation, gives the
+        # fragment its project back unless something already placed it.
+        _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+        raise
+
+
+async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, snapshot: dict | None):
     import time
 
     from agents import group_fragment_with_agents
@@ -136,37 +178,22 @@ async def _memory_and_project_locked(
         refresh_project_score,
     )
 
-    existing = await asyncio.to_thread(
-        db["fragments"].find_one,
-        {"_id": ObjectId(fragment_id), "user_id": user_id},
-        {"_id": 1, "project_id": 1},
-    )
-    old_project_id = existing.get("project_id") if existing else None
-    if old_project_id and skip_if_grouped:
-        _set_step(db, fragment_id, user_id, "Grouped into a project")
-        logger.info("Fragment %s already grouped into %s by a sibling run, skipping", fragment_id, old_project_id)
-        return
-    snapshot = None
-    if old_project_id:
-        logger.info("Fragment %s removing from project %s for re-evaluation", fragment_id, old_project_id)
-        snapshot = _detach_for_regroup(db, user_id, fragment_id, old_project_id)
-
     from .fusion_grouping import HYBRID, group_by_fusion, grouping_mode, prepare_hybrid
 
-    try:
-        mode = grouping_mode()
-        if mode == "fusion" and await group_by_fusion(db, user_id, fragment_id):
-            return
-        if mode == "hybrid":
-            # The agent decides; it is shown the fusion scores (agents/_runner.py).
-            HYBRID.set(await prepare_hybrid(db, user_id, fragment_id))
-
-        result = await group_fragment_with_agents(db, user_id, fragment_id)
-    except Exception:
-        _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
-        raise
-    if not result and _restore_if_ungrouped(db, user_id, fragment_id, snapshot):
+    mode = grouping_mode()
+    if mode == "fusion" and await group_by_fusion(db, user_id, fragment_id):
         return
+    if mode == "hybrid":
+        # The agent decides; it is shown the fusion scores (agents/_runner.py).
+        HYBRID.set(await prepare_hybrid(db, user_id, fragment_id))
+
+    result = await group_fragment_with_agents(db, user_id, fragment_id)
+    if not result:
+        # A timeout or an empty reply is not a decision: record nothing about
+        # agreement with the fusion rule, and give back a detached project.
+        HYBRID.set(None)
+        if _restore_if_ungrouped(db, user_id, fragment_id, snapshot):
+            return
     logger.info(
         "Producer->Memory pipeline result for %s after %.1fs: %s",
         fragment_id, time.monotonic() - t0, result,

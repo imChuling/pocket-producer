@@ -16,7 +16,7 @@ logger = logging.getLogger(__name__)
 
 
 class CompleteActionRequest(BaseModel):
-    note: str = ""  # what the creator did
+    note: str = Field(default="", max_length=2000)  # what the creator did
 
 
 class AudiotoolLinkRequest(BaseModel):
@@ -35,6 +35,7 @@ class AudiotoolUnlinkRequest(BaseModel):
 router = APIRouter(prefix="/api/projects", tags=["projects"])
 
 SKIPPED_ACTIONS_LIMIT = 20
+COMPLETED_ACTIONS_LIMIT = 50
 
 
 @router.get("")
@@ -239,9 +240,12 @@ async def complete_action(
         {
             "$push": {
                 "completed_actions": {
-                    "action": old_action,
-                    "note": body.note,
-                    "completed_at": datetime.now(UTC),
+                    "$each": [{
+                        "action": old_action,
+                        "note": body.note,
+                        "completed_at": datetime.now(UTC),
+                    }],
+                    "$slice": -COMPLETED_ACTIONS_LIMIT,
                 }
             },
             "$set": {"last_activity_at": datetime.now(UTC)},

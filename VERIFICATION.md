@@ -122,3 +122,43 @@ Unless a path is given, backend test files are in `backend/tests/ranking/`,
 | Explanations in a live session | Component tests check that evidence is rendered. Whether it matches what the musician hears is untested. | Evidence labels state measurements only (`RankEvidence` in `backend/ranking/schemas.py`). |
 | Latency under concurrent load | A single slow ranker is tested to trigger the 2-second fallback, but there is no load test with many concurrent requests. | `test_slow_adapter_triggers_timeout_fallback` in `api/test_ranking_routes.py`. |
 | Corrupt or adversarial audio | Audio is accepted if `soundfile` can decode it; there are no tests with corrupt, truncated or adversarial files beyond what `soundfile` rejects. | Decode failures are reported per file by `/session-embed`; rankers leave out candidates they cannot score, and if none can be scored the request falls back to `rules-v1`. |
+
+## Known limitations left open
+
+Found in a code review on 2026-11-30 and not fixed in this version.
+
+- **Regrouping a two-fragment project replaces it.** When a fragment of a
+  two-fragment project is regrouped, the project is dissolved before the
+  agents decide, so a successful decision creates a new project: a new id
+  and title, without the old completed and skipped actions.
+- **Daily LLM allowance.** Only `/ingest` and `/intent` count against it.
+  Reanalysis, text edits, notes, comments and the grouping endpoints also
+  call the model. Rate limits are keyed on a hash of the bearer token, so a
+  refreshed token starts a new bucket.
+- **Reanalysis and client disconnects.** If the client disconnects during
+  `/reanalyze`, the pipeline slot is released while the analysis keeps
+  running, so the concurrency limit can be exceeded. `/session-embed` does
+  the same on cancellation.
+- **Model calls without an HTTP timeout.** The Gemini client has no request
+  timeout; `asyncio.wait_for` abandons the worker thread, which keeps the
+  shared thread pool busy until the call returns.
+- **Audiotool tokens.** The document client is built from exported tokens and
+  refreshes them independently of the browser client. If Audiotool rotates
+  refresh tokens, a long session may need to sign in again. Not yet checked
+  against a live session.
+- **Audiotool importer on Capture.** Switching the project quickly while one
+  is still opening can import the samples of one project under the other's
+  name. An error returned from Audiotool's consent screen is not shown.
+- **Unbounded request fields.** Embedding and chroma vectors in `/rank`
+  requests have no length limit, and tag lists have no size limit.
+- **Prompt injection.** Creator text is checked and the result is logged,
+  but titles are not sanitised and the grouping prompt does not wrap
+  creator text in a delimited block.
+- **Memory-agent MCP authentication.** One failed identity-token fetch
+  disables MCP authentication for the rest of that instance's life.
+- **Superseded queued uploads.** An upload that is edited, reanalysed or
+  deleted while it waits for a pipeline slot still runs its analysis; its
+  writes are discarded.
+- **Cross-instance grouping.** The per-user grouping lock is in-process; two
+  backend instances can group the same user's fragments at once.
+

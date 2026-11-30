@@ -11,6 +11,9 @@ def _matches(doc, flt):
         if isinstance(want, dict) and "$exists" in want:
             if (key in doc) != want["$exists"]:
                 return False
+        elif isinstance(want, dict) and "$ne" in want:
+            if doc.get(key) == want["$ne"]:
+                return False
         elif doc.get(key) != want:
             return False
     return True
@@ -146,6 +149,83 @@ def test_attaching_to_another_project_leaves_the_previous_one(library):
             producer._current_user_id.reset(user_token)
 
     assert json.loads(asyncio.run(attach()))["attached"] is True
-    assert db["projects"].find_one({"_id": pid})["fragment_ids"] == [b]
+    # Left with one fragment, the previous project dissolves, as in regrouping.
+    assert db["projects"].find_one({"_id": pid}) is None
+    assert "project_id" not in db["fragments"].find_one({"_id": ObjectId(b)})
     assert db["projects"].find_one({"_id": other})["fragment_ids"] == [a]
     assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == str(other)
+
+
+def _assert_restored(db, pid, a, b):
+    (project,) = db["projects"].docs
+    assert project["_id"] == pid
+    assert sorted(project["fragment_ids"]) == sorted([a, b])
+    for fid in (a, b):
+        assert db["fragments"].find_one({"_id": ObjectId(fid)})["project_id"] == str(pid)
+
+
+def test_a_failure_after_the_decision_still_restores(monkeypatch, library):
+    from agents import producer
+
+    db, pid, a, b = library
+    target = str(ObjectId())
+
+    async def agent(db, user_id, fragment_id):
+        return {"decision": "join_project", "project_id": target}
+
+    async def failing_attach(**kwargs):
+        raise RuntimeError("429 RESOURCE_EXHAUSTED")
+
+    monkeypatch.setattr(producer, "attach_fragment_to_project", failing_attach)
+    with pytest.raises(RuntimeError):
+        _run(monkeypatch, db, a, agent)
+    _assert_restored(db, pid, a, b)
+
+
+def test_a_cancelled_regroup_restores(monkeypatch, library):
+    db, pid, a, b = library
+
+    async def agent(db, user_id, fragment_id):
+        raise asyncio.CancelledError
+
+    with pytest.raises(asyncio.CancelledError):
+        _run(monkeypatch, db, a, agent)
+    _assert_restored(db, pid, a, b)
+
+
+def test_a_restore_keeps_only_fragments_that_still_point_here(monkeypatch, library):
+    db, pid, a, b = library
+
+    async def agent(db, user_id, fragment_id):
+        # The sibling is deleted while the run is in progress.
+        db["fragments"].docs = [d for d in db["fragments"].docs if str(d["_id"]) != b]
+        return None
+
+    _run(monkeypatch, db, a, agent)
+    assert db["projects"].docs == []
+    assert "project_id" not in db["fragments"].find_one({"_id": ObjectId(a)})
+
+
+def test_a_run_without_a_decision_is_not_recorded_as_one(monkeypatch, library):
+    import agents
+    from api.pipeline import fusion_grouping, grouping
+
+    db, pid, a, b = library
+    recorded = []
+
+    async def agent(db, user_id, fragment_id):
+        return None
+
+    async def prepare(db, user_id, fragment_id):
+        return {"action": "join_project"}
+
+    monkeypatch.setenv("POCKET_GROUPING_MODE", "hybrid")
+    monkeypatch.setattr(agents, "group_fragment_with_agents", agent)
+    monkeypatch.setattr(fusion_grouping, "prepare_hybrid", prepare)
+    monkeypatch.setattr(
+        fusion_grouping, "record_hybrid_outcome", lambda *args: recorded.append(args),
+    )
+
+    asyncio.run(grouping.memory_and_project(db, "u1", a, [0.1], 0.0))
+    assert recorded == []
+    _assert_restored(db, pid, a, b)

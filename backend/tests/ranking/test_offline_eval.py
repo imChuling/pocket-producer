@@ -98,6 +98,16 @@ class TestEvaluateExamples:
         assert set(per) == {"p1", "p2"}
         assert per["p1"]["n"] == 1
 
+    def test_a_labelled_candidate_outside_the_returned_list_is_skipped(self):
+        # Rankers return at most 10 candidates; the rejected one is the 12th.
+        crowded = example()
+        crowded["candidates"] = [crowded["candidates"][0]] + [
+            candidate(f"filler{i}", bpm=120, tags=["dark", "bass"]) for i in range(10)
+        ] + [crowded["candidates"][1]]
+        entry = evaluate_examples([crowded], ["rules-v1"])["models"]["rules-v1"]
+        assert entry["evaluated"] == 0
+        assert entry["skipped"] == 1
+
     def test_unknown_model_rejected(self):
         with pytest.raises(ValueError, match="unknown models"):
             evaluate_examples([example()], ["sota-magic-v9"])
