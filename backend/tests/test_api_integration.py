@@ -500,14 +500,21 @@ class TestCrossRoute:
             "created_at": datetime.now(UTC),
         })
 
+        _stub_db["fragments"].insert_one({
+            "user_id": FAKE_USER_ID, "text": "on its own", "tags": [], "status": "ready",
+            "agent_narrative": "This one stands on its own.", "created_at": datetime.now(UTC),
+        })
+
         resp = client.post("/api/reset-projects", headers={"Authorization": "Bearer fake"})
         assert resp.status_code == 200
         assert resp.json()["deleted_projects"] == 1
 
-        frag = _stub_db["fragments"].find_one({"user_id": FAKE_USER_ID})
+        frag = _stub_db["fragments"].find_one({"user_id": FAKE_USER_ID, "text": "walking in rain"})
         assert "project_id" not in frag
         assert "connection_reason" not in frag
         assert "agent_narrative" not in frag and "grouping_decided_by" not in frag
+        alone = _stub_db["fragments"].find_one({"user_id": FAKE_USER_ID, "text": "on its own"})
+        assert alone["agent_narrative"] == "This one stands on its own."
 
         resp = client.get("/api/projects", headers={"Authorization": "Bearer fake"})
         assert resp.json()["projects"] == []
@@ -685,8 +692,13 @@ def test_ingest_finishing_after_edit_preserves_current_text_and_features(client)
     assert saved["embedding"] == [0.9]
 
 
-@pytest.mark.parametrize(("regroup", "skip_if_grouped"), [(False, True), (True, False)])
-def test_background_analysis_regroups_only_when_asked(client, regroup, skip_if_grouped):
+@pytest.mark.parametrize(("regroup", "tags", "skip_if_grouped"), [
+    (False, {"tags": ["pad"]}, True),
+    (True, {"tags": ["pad"]}, False),
+    # Tagging failed: keep the project rather than dissolve it on a likely failing run.
+    (True, None, True),
+])
+def test_background_analysis_regroups_only_when_asked(client, regroup, tags, skip_if_grouped):
     """A refresh regroups a fragment that is already in a project; ingest does not."""
     import asyncio
 
@@ -699,7 +711,7 @@ def test_background_analysis_regroups_only_when_asked(client, regroup, skip_if_g
     group = AsyncMock()
     with (
         patch("tools.embedding.generate_embedding", new=AsyncMock(return_value=[0.1])),
-        patch("api.pipeline.processing.tag_fragment_direct", new=AsyncMock(return_value={})),
+        patch("api.pipeline.processing.tag_fragment_direct", new=AsyncMock(return_value=tags)),
         patch("api.pipeline.processing.memory_and_project", new=group),
     ):
         asyncio.run(process_fragment_background(

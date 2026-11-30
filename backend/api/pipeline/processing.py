@@ -148,6 +148,10 @@ async def process_fragment_background(
             except Exception as e:
                 logger.warning("Audio features extraction failed: %s", e)
 
+        # Regrouping first takes the fragment out of its project, and can dissolve
+        # that project. Only do it when the model is answering: if tagging failed,
+        # the grouping agent is likely to fail too, and nothing would be rebuilt.
+        model_answered = bool(tag_result)
         if not tag_result and features:
             logger.info("Gemini failed, building fallback tags from librosa features")
             tag_result = build_fallback_tags(features)
@@ -241,7 +245,7 @@ async def process_fragment_background(
                 try:
                     await memory_and_project(
                         db, user_id, fragment_id, embedding, t0,
-                        skip_if_grouped=not regroup,
+                        skip_if_grouped=not (regroup and model_answered),
                     )
                     break
                 except Exception as exc:

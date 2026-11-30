@@ -156,7 +156,9 @@ def _reset_projects_sync(db, user_id):
     from ..pipeline.grouping import UNLINK_PROJECT
 
     deleted = db["projects"].delete_many({"user_id": user_id})
-    db["fragments"].update_many({"user_id": user_id}, UNLINK_PROJECT)
+    db["fragments"].update_many(
+        {"user_id": user_id, "project_id": {"$exists": True}}, UNLINK_PROJECT,
+    )
     return deleted.deleted_count
 
 

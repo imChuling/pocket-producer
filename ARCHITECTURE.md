@@ -327,8 +327,10 @@ than two fragments is dissolved), then the agents decide afresh.
 and embedding, then grouping, and streams progress as newline-delimited
 JSON with a heartbeat every 10 s. For a text fragment whose text the creator
 edited, it takes the text-edit path above. Otherwise the fragment leaves its
-project the same way and the agents decide afresh. A newly ingested fragment
-that a parallel run has already grouped keeps its project.
+project the same way and the agents decide afresh, unless tagging fell back to
+the librosa tags: then the model is likely unavailable, and the fragment keeps
+its project rather than risk dissolving it with nothing to rebuild. A newly
+ingested fragment that a parallel run has already grouped keeps its project.
 
 `POST /api/reprocess-projects` runs grouping for every ready, ungrouped
 fragment that has an embedding.
