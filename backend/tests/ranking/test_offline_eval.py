@@ -98,15 +98,26 @@ class TestEvaluateExamples:
         assert set(per) == {"p1", "p2"}
         assert per["p1"]["n"] == 1
 
-    def test_a_labelled_candidate_outside_the_returned_list_is_skipped(self):
-        # Rankers return at most 10 candidates; the rejected one is the 12th.
+    def test_a_pair_with_one_candidate_returned_counts_as_ranked(self):
+        # Rankers return at most 10 candidates. The fillers match the tempo but
+        # not the intent, so "good" ranks first and "bad" falls off the list.
         crowded = example()
         crowded["candidates"] = [crowded["candidates"][0]] + [
-            candidate(f"filler{i}", bpm=120, tags=["dark", "bass"]) for i in range(10)
+            candidate(f"filler{i}", bpm=120) for i in range(10)
         ] + [crowded["candidates"][1]]
         entry = evaluate_examples([crowded], ["rules-v1"])["models"]["rules-v1"]
+        assert entry["evaluated"] == 1
+        assert entry["pairwise_accuracy"] == 1.0
+        assert entry["skipped_unreturned"] == 0
+
+    def test_a_pair_with_neither_candidate_returned_is_reported_apart(self):
+        crowded = example()
+        crowded["candidates"] = [
+            candidate(f"filler{i}", bpm=120, tags=["dark", "bass"]) for i in range(10)
+        ] + crowded["candidates"]
+        entry = evaluate_examples([crowded], ["rules-v1"])["models"]["rules-v1"]
         assert entry["evaluated"] == 0
-        assert entry["skipped"] == 1
+        assert (entry["skipped"], entry["skipped_unreturned"]) == (0, 1)
 
     def test_unknown_model_rejected(self):
         with pytest.raises(ValueError, match="unknown models"):

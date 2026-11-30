@@ -155,8 +155,12 @@ async def _memory_and_project_locked(
         await _group_after_detach(db, user_id, fragment_id, t0, snapshot)
     except BaseException:
         # Any failure after the detach, including cancellation, gives the
-        # fragment its project back unless something already placed it.
-        _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+        # fragment its project back unless something already placed it. A
+        # failing restore is logged so it does not hide the original error.
+        try:
+            _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+        except Exception:
+            logger.exception("Restoring the project of %s failed", fragment_id)
         raise
 
 

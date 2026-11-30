@@ -146,7 +146,7 @@ The session log records which list was shown and what was previewed,
 inserted, skipped and undone. An offline prototype refits the fusion weights
 from inserts that were kept against explicit skips. A guardrail rejects any
 refit that fails a behavioral test the deployed weights pass; the deployed
-weights pass only the varispeed test (P3 in the behavioral results), and the
+weights pass only the tape-speed test (P3 in the behavioral results), and the
 stem tests cannot see the key and tag weights.
 The refit is run by hand and is not part of the deployed app.
 

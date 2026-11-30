@@ -5,6 +5,10 @@
 - A model that cannot score an example (missing intent embedding, missing
   candidate vector, no session context) SKIPS it, and the skip is reported.
   Silent zeros would fake ties.
+- A ranker returns at most `limit` (10) candidates. If only one labelled
+  candidate is returned, it was ranked above the other, so the pair counts
+  as a win or a loss. If neither is returned the pair carries no
+  information and is reported separately as `skipped_unreturned`.
 """
 
 from collections import defaultdict
@@ -137,6 +141,7 @@ def evaluate_examples(
         outcomes = []
         per_participant: dict[str, list[dict]] = defaultdict(list)
         skipped = 0
+        unreturned = 0
         for example in examples:
             label = example["label"]
             if label.get("type") != "pairwise":
@@ -148,15 +153,15 @@ def evaluate_examples(
             except SkipExampleError:
                 skipped += 1
                 continue
-            # A ranker returns at most `limit` candidates. A labelled id it did
-            # not return has no score, and a stand-in zero would fake a tie.
-            if label["preferred_id"] not in scores or label["rejected_id"] not in scores:
-                skipped += 1
+            preferred = scores.get(label["preferred_id"])
+            rejected = scores.get(label["rejected_id"])
+            if preferred is None and rejected is None:
+                unreturned += 1
                 continue
-            outcome = {
-                "preferred_score": scores[label["preferred_id"]],
-                "rejected_score": scores[label["rejected_id"]],
-            }
+            if preferred is None or rejected is None:
+                # Only one made the returned list: it was ranked higher.
+                preferred, rejected = (1.0, 0.0) if rejected is None else (0.0, 1.0)
+            outcome = {"preferred_score": preferred, "rejected_score": rejected}
             outcomes.append(outcome)
             per_participant[example.get("participant_hash", "unknown")].append(
                 outcome
@@ -167,6 +172,7 @@ def evaluate_examples(
             ),
             "evaluated": len(outcomes),
             "skipped": skipped,
+            "skipped_unreturned": unreturned,
             "per_participant": {
                 participant: {
                     "accuracy": round(pairwise_accuracy(participant_outcomes), 4),

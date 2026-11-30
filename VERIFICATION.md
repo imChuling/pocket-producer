@@ -90,7 +90,7 @@ Unless a path is given, backend test files are in `backend/tests/ranking/`,
 |---|---|---|
 | Decision pairs and refitting | Within one served list, a retained logged insertion is paired with an explicit rejection; an accept without an insert is not a positive; undo cancels its insertion; a preview is not a decision; unverified or mismatched exposures are dropped; signals are aligned by name; warm-started BPR stays anchored to the base weights and is deterministic per seed | `test_feedback_pairs.py` |
 | Feedback export | Identity and auth fields stripped; participant ID hashed one-way and stably; an empty salt is refused; the script asks the database only for allowlisted fields and its output feeds the pair builder | `test_feedback_export.py`, `test_export_feedback_script.py` |
-| Offline evaluation and metrics | Only pairwise labels accepted; an unscorable example is a reported skip, never a zero; per-participant grouping; unknown models rejected. Pairwise accuracy (ties count 0.5), log loss, nDCG and MRR | `test_offline_eval.py`, `test_metrics.py` |
+| Offline evaluation and metrics | Only pairwise labels accepted; an unscorable example is a reported skip, never a zero; a pair with one candidate outside the returned list counts by rank, and one with neither returned is reported as `skipped_unreturned`; per-participant grouping; unknown models rejected. Pairwise accuracy (ties count 0.5), log loss, nDCG and MRR | `test_offline_eval.py`, `test_metrics.py` |
 | Weak pairs and representation bakeoff | Positives share the context's pack and negatives never do; negative types labeled; no pack in both splits; deterministic per seed. The bakeoff harness computes pack co-membership recall correctly on constructed data | `test_weak_pairs.py`, `test_bakeoff.py` |
 | Ladder models | Forward pass finite on CPU; token order and padding invariant; under the 500,000-parameter budget; save and load reproduce outputs; the adapter rejects bad inputs and falls back to rules; each checkpoint serves end to end; the capacity harness reports parameters and finite latencies | `test_training.py`, `test_model_ladder.py`, `test_ladder_adapter.py`, `test_ladder_e2e.py`, `test_capacity_harness.py` |
 
@@ -131,6 +131,12 @@ Found in a code review on 2026-11-30 and not fixed in this version.
   two-fragment project is regrouped, the project is dissolved before the
   agents decide, so a successful decision creates a new project: a new id
   and title, without the old completed and skipped actions.
+- **Moving a neighbour.** When the agents attach a fragment that sits in a
+  two-fragment project, that project is dissolved, as in regrouping. If the
+  same run then fails, only the regrouped fragment's own project is restored.
+- **Bridging projects.** The off-contract `bridge_projects` path deletes the
+  bridged projects before it names the merged one; a failure in between
+  loses them, and the restore does not cover them.
 - **Daily LLM allowance.** Only `/ingest` and `/intent` count against it.
   Reanalysis, text edits, notes, comments and the grouping endpoints also
   call the model. Rate limits are keyed on a hash of the bearer token, so a
