@@ -121,6 +121,8 @@ def diff(a, b, path="") -> tuple[float, list[str]]:
     if isinstance(a, bool) or isinstance(b, bool) or isinstance(a, str) or isinstance(b, str):
         return (0.0, []) if a == b else (math.inf, [f"{path}: {a!r} vs {b!r}"])
     if isinstance(a, (int, float)) and isinstance(b, (int, float)):
+        if a == b:
+            return 0.0, []
         # NaN must not pass as a match: max(0.0, nan) is 0.0.
         a_nan, b_nan = math.isnan(float(a)), math.isnan(float(b))
         if a_nan or b_nan:

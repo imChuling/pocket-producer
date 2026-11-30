@@ -146,7 +146,8 @@ The session log records which list was shown and what was previewed,
 inserted, skipped and undone. An offline prototype refits the fusion weights
 from inserts that were kept against explicit skips. A guardrail rejects any
 refit that fails a behavioral test the deployed weights pass; the deployed
-weights pass only P3, and the stem tests cannot see the key and tag weights.
+weights pass only the varispeed test (P3 in the behavioral results), and the
+stem tests cannot see the key and tag weights.
 The refit is run by hand and is not part of the deployed app.
 
 ## Evaluation
@@ -173,7 +174,10 @@ the gap measures sensitivity to configuration. The split groups by pack, and
 MS-CLAP gain is
 +3.9 pp [−1.9, +10.3] and the LAION-CLAP gain +0.3 pp [−4.4, +4.6]
 ([check](artifacts/uploader-overlap-check/), post hoc). On the development
-set, fusion and cosine are level (0.925 and 0.929 overall). An earlier corpus
+set, fusion and cosine are level (0.925 and 0.929 overall); those splits keep
+queries apart but not their negatives (see the
+[correction](research/README.md#dev-set-results-3-cosine-0929--08136-fusion-0925--08133)).
+An earlier corpus
 that also grouped loops by uploader gave fusion a +4.0 pp lead, which
 disappeared once the labels were true pack membership.
 

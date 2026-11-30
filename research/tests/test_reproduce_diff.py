@@ -19,3 +19,7 @@ def test_nan_in_both_runs_matches():
 def test_numbers_compare_by_absolute_difference():
     worst, notes = diff({"acc": [0.5, 0.25]}, {"acc": [0.5, 0.2]})
     assert math.isclose(worst, 0.05) and notes == []
+
+
+def test_equal_infinities_match():
+    assert diff({"x": math.inf}, {"x": math.inf}) == (0.0, [])
