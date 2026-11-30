@@ -351,6 +351,7 @@ def test_regrouping_takes_the_fragment_out_of_its_old_project(monkeypatch):
     source = fragment_doc(project=project_id)
     fragments = Collection([source])
     fragments.count_documents = lambda flt: 2
+    fragments.find = lambda flt, projection=None: []
 
     class Projects:
         updates = []

@@ -820,7 +820,12 @@ async def group_fragment_with_agent_endpoint(
 
     from agents import group_fragment_with_agents
 
-    result = await group_fragment_with_agents(db, user_id, fragment_id)
+    from ..deps import get_user_agent_lock
+
+    # Same per-user lock as the pipeline, so two runs cannot group the
+    # same neighbourhood at once.
+    async with await get_user_agent_lock(user_id):
+        result = await group_fragment_with_agents(db, user_id, fragment_id)
     return {
         "fragment_id": fragment_id,
         "pipeline": "producer->memory",

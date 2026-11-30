@@ -28,6 +28,70 @@ def _set_step(db, fragment_id: str, user_id: str, step: str):
     )
 
 
+def _detach_for_regroup(db, user_id: str, fragment_id: str, old_project_id: str) -> dict:
+    """Take a fragment out of its project before the agents decide again.
+
+    Returns what is needed to put it back if no decision arrives: the project
+    as it was, and the link fields of every fragment this unlinks.
+    """
+    project_oid = ObjectId(old_project_id) if ObjectId.is_valid(old_project_id) else None
+    project = (
+        db["projects"].find_one({"_id": project_oid, "user_id": user_id}) if project_oid else None
+    )
+    links = {}
+    for doc in db["fragments"].find(
+        {"user_id": user_id, "project_id": old_project_id}, dict.fromkeys(PROJECT_LINK_FIELDS, 1),
+    ):
+        links[str(doc["_id"])] = {k: doc[k] for k in PROJECT_LINK_FIELDS if k in doc}
+
+    db["fragments"].update_one({"_id": ObjectId(fragment_id), "user_id": user_id}, UNLINK_PROJECT)
+    if project_oid:
+        db["projects"].update_one(
+            {"_id": project_oid, "user_id": user_id}, {"$pull": {"fragment_ids": fragment_id}},
+        )
+    remaining = db["fragments"].count_documents({"user_id": user_id, "project_id": old_project_id})
+    if remaining < 2:
+        if project_oid:
+            db["projects"].delete_one({"_id": project_oid, "user_id": user_id})
+        if remaining == 1:
+            db["fragments"].update_many({"user_id": user_id, "project_id": old_project_id}, UNLINK_PROJECT)
+        logger.info("Dissolved project %s (only %d fragments left)", old_project_id, remaining)
+    return {"project": project, "links": links}
+
+
+def _restore_if_ungrouped(db, user_id: str, fragment_id: str, snapshot: dict | None) -> bool:
+    """Undo _detach_for_regroup when the agents produced no decision.
+
+    A failed or timed-out run must not cost the user a project. If the agents'
+    tools already placed the fragment somewhere, that placement stands.
+    """
+    if snapshot is None:
+        return False
+    current = db["fragments"].find_one(
+        {"_id": ObjectId(fragment_id), "user_id": user_id}, {"project_id": 1},
+    )
+    if current is None or current.get("project_id"):
+        return False
+    project = snapshot["project"]
+    if project is not None:
+        existing = db["projects"].find_one({"_id": project["_id"], "user_id": user_id}, {"_id": 1})
+        if existing:
+            db["projects"].update_one(
+                {"_id": project["_id"], "user_id": user_id},
+                {"$addToSet": {"fragment_ids": fragment_id}},
+            )
+        else:
+            db["projects"].insert_one(project)
+    for fid, fields in snapshot["links"].items():
+        if fields and ObjectId.is_valid(fid):
+            db["fragments"].update_one(
+                {"_id": ObjectId(fid), "user_id": user_id, "project_id": {"$exists": False}},
+                {"$set": fields},
+            )
+    logger.info("No grouping decision for %s; restored its project", fragment_id)
+    return True
+
+
 async def memory_and_project(
     db, user_id: str, fragment_id: str,
     embedding: list[float], t0: float,
@@ -82,35 +146,27 @@ async def _memory_and_project_locked(
         _set_step(db, fragment_id, user_id, "Grouped into a project")
         logger.info("Fragment %s already grouped into %s by a sibling run, skipping", fragment_id, old_project_id)
         return
+    snapshot = None
     if old_project_id:
         logger.info("Fragment %s removing from project %s for re-evaluation", fragment_id, old_project_id)
-        db["fragments"].update_one(
-            {"_id": ObjectId(fragment_id), "user_id": user_id}, UNLINK_PROJECT,
-        )
-        if ObjectId.is_valid(old_project_id):
-            db["projects"].update_one(
-                {"_id": ObjectId(old_project_id), "user_id": user_id},
-                {"$pull": {"fragment_ids": fragment_id}},
-            )
-        remaining = db["fragments"].count_documents({"user_id": user_id, "project_id": old_project_id})
-        if remaining < 2:
-            db["projects"].delete_one({"_id": ObjectId(old_project_id), "user_id": user_id})
-            if remaining == 1:
-                db["fragments"].update_many(
-                    {"user_id": user_id, "project_id": old_project_id}, UNLINK_PROJECT,
-                )
-            logger.info("Dissolved project %s (only %d fragments left)", old_project_id, remaining)
+        snapshot = _detach_for_regroup(db, user_id, fragment_id, old_project_id)
 
     from .fusion_grouping import HYBRID, group_by_fusion, grouping_mode, prepare_hybrid
 
-    mode = grouping_mode()
-    if mode == "fusion" and await group_by_fusion(db, user_id, fragment_id):
-        return
-    if mode == "hybrid":
-        # The agent decides; it is shown the fusion scores (agents/_runner.py).
-        HYBRID.set(await prepare_hybrid(db, user_id, fragment_id))
+    try:
+        mode = grouping_mode()
+        if mode == "fusion" and await group_by_fusion(db, user_id, fragment_id):
+            return
+        if mode == "hybrid":
+            # The agent decides; it is shown the fusion scores (agents/_runner.py).
+            HYBRID.set(await prepare_hybrid(db, user_id, fragment_id))
 
-    result = await group_fragment_with_agents(db, user_id, fragment_id)
+        result = await group_fragment_with_agents(db, user_id, fragment_id)
+    except Exception:
+        _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+        raise
+    if not result and _restore_if_ungrouped(db, user_id, fragment_id, snapshot):
+        return
     logger.info(
         "Producer->Memory pipeline result for %s after %.1fs: %s",
         fragment_id, time.monotonic() - t0, result,

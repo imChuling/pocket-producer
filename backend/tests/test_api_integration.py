@@ -500,6 +500,10 @@ class TestCrossRoute:
             "created_at": datetime.now(UTC),
         })
 
+        _stub_db["projects"].insert_one({
+            "user_id": FAKE_USER_ID, "title": "Audiotool: Night session",
+            "audiotool_project_id": "projects/abc", "fragment_ids": ["f9"],
+        })
         _stub_db["fragments"].insert_one({
             "user_id": FAKE_USER_ID, "text": "on its own", "tags": [], "status": "ready",
             "agent_narrative": "This one stands on its own.", "created_at": datetime.now(UTC),
@@ -515,9 +519,11 @@ class TestCrossRoute:
         assert "agent_narrative" not in frag and "grouping_decided_by" not in frag
         alone = _stub_db["fragments"].find_one({"user_id": FAKE_USER_ID, "text": "on its own"})
         assert alone["agent_narrative"] == "This one stands on its own."
+        mirrors = list(_stub_db["projects"].find({"user_id": FAKE_USER_ID}))
+        assert [m["audiotool_project_id"] for m in mirrors] == ["projects/abc"]
 
         resp = client.get("/api/projects", headers={"Authorization": "Bearer fake"})
-        assert resp.json()["projects"] == []
+        assert [p["title"] for p in resp.json()["projects"]] == ["Audiotool: Night session"]
 
     def test_edit_during_queue_pressure_preserves_the_pending_analysis(self, client):
         result = _stub_db["fragments"].insert_one({

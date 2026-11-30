@@ -152,10 +152,14 @@ async def fix_stuck_fragments(
 
 
 def _reset_projects_sync(db, user_id):
-    """Delete the user's projects and unlink their fragments; return the project count."""
+    """Delete the user's grouped projects and unlink their fragments; return the count."""
     from ..pipeline.grouping import UNLINK_PROJECT
 
-    deleted = db["projects"].delete_many({"user_id": user_id})
+    # Audiotool mirror projects record what was inserted where; grouping
+    # cannot rebuild them, so a reset leaves them alone.
+    deleted = db["projects"].delete_many(
+        {"user_id": user_id, "audiotool_project_id": {"$exists": False}},
+    )
     db["fragments"].update_many(
         {"user_id": user_id, "project_id": {"$exists": True}}, UNLINK_PROJECT,
     )

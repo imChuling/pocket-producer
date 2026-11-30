@@ -321,7 +321,9 @@ current thinking.
 
 Saving a note or comment, or editing a fragment's text, runs grouping
 again. The fragment first leaves its project (a project left with fewer
-than two fragments is dissolved), then the agents decide afresh.
+than two fragments is dissolved), then the agents decide afresh. If they
+return no decision or fail, the project is restored as it was, with its
+history and members; a placement the agents' tools already made stands.
 
 `POST /api/fragments/{id}/reanalyze` (the refresh button) re-runs tagging
 and embedding, then grouping, and streams progress as newline-delimited
@@ -329,11 +331,13 @@ JSON with a heartbeat every 10 s. For a text fragment whose text the creator
 edited, it takes the text-edit path above. Otherwise the fragment leaves its
 project the same way and the agents decide afresh, unless tagging fell back to
 the librosa tags: then the model is likely unavailable, and the fragment keeps
-its project rather than risk dissolving it with nothing to rebuild. A newly
+its project rather than risk dissolving it with nothing to rebuild. A retry
+after a failed attempt does not take apart what that attempt grouped. A newly
 ingested fragment that a parallel run has already grouped keeps its project.
 
 `POST /api/reprocess-projects` runs grouping for every ready, ungrouped
-fragment that has an embedding.
+fragment that has an embedding. `POST /api/reset-projects` deletes the
+grouped projects and unlinks their fragments; Audiotool session mirrors stay.
 
 ### Rescue Score
 

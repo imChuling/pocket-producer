@@ -170,10 +170,19 @@ async def attach_fragment_to_project(
     fragment = await asyncio.to_thread(
         db["fragments"].find_one,
         {"_id": fragment_oid, "user_id": user_id},
-        {"_id": 1},
+        {"_id": 1, "project_id": 1},
     )
     if not fragment:
         return _to_json({"error": "fragment_not_found"})
+
+    # A fragment belongs to one project: leave the previous one first.
+    previous = fragment.get("project_id")
+    if previous and previous != project_id and ObjectId.is_valid(previous):
+        await asyncio.to_thread(
+            db["projects"].update_one,
+            {"_id": ObjectId(previous), "user_id": user_id},
+            {"$pull": {"fragment_ids": fragment_id}},
+        )
 
     reasons = project.get("connection_reasons", [])
     if connection_reason:

@@ -245,7 +245,8 @@ async def process_fragment_background(
                 try:
                     await memory_and_project(
                         db, user_id, fragment_id, embedding, t0,
-                        skip_if_grouped=not (regroup and model_answered),
+                        # A retry must not take apart what an earlier attempt grouped.
+                        skip_if_grouped=not (regroup and model_answered) or _retry > 0,
                     )
                     break
                 except Exception as exc:
