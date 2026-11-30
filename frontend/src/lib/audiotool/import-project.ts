@@ -114,7 +114,10 @@ export async function importProjectAsFragments(
         body,
         signal: opts.signal,
       });
-      const retryable = response.status === 429 || response.status >= 500;
+      // 429 and 503 mean the request was turned away before it ran. Other 5xx
+      // may come from a proxy timeout while the upload is still being
+      // processed, and a retry would ingest the sample twice.
+      const retryable = response.status === 429 || response.status === 503;
       if (!retryable || attempt === attempts - 1) return response;
       const retryAfter = Number(response.headers.get("Retry-After"));
       // A Retry-After over a minute comes from the daily allowance, not the

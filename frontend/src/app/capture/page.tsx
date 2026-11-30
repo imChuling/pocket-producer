@@ -29,7 +29,7 @@ export default function CapturePage() {
 
 function CaptureDashboard() {
   const { user } = useAuth();
-  const { fragments, loading, refresh } = useFragments();
+  const { fragments, loading, refresh, error: libraryError } = useFragments();
   const [text, setText] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -242,7 +242,19 @@ function CaptureDashboard() {
                 </div>
               </div>
             )}
-            {!loading && fragments.length === 0 && (
+            {!loading && libraryError && fragments.length === 0 && (
+              <p role="alert" className="py-16 text-center text-sm text-red-600">
+                {libraryError}{" "}
+                <button
+                  type="button"
+                  onClick={() => void refresh()}
+                  className="underline underline-offset-2 hover:text-red-800"
+                >
+                  Retry
+                </button>
+              </p>
+            )}
+            {!loading && !libraryError && fragments.length === 0 && (
               <div className="flex flex-col items-center justify-center py-16 space-y-8 animate-fade-in">
                 <div
                   className="w-20 h-20 rounded-full opacity-50 morph-blob"

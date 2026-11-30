@@ -16,8 +16,12 @@ export async function apiFetch<T>(
   init?: RequestInit,
 ): Promise<T> {
   const headers = await authHeaders();
+  // Only reads are retried: a POST that timed out at the proxy may still be
+  // processed, and sending it again would duplicate the fragment or comment.
+  const method = (init?.method ?? "GET").toUpperCase();
+  const attempts = method === "GET" || method === "HEAD" ? 2 : 1;
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt < 2; attempt++) {
+  for (let attempt = 0; attempt < attempts; attempt++) {
     try {
       const res = await fetch(`${API_BASE}${path}`, {
         ...init,
@@ -36,7 +40,7 @@ export async function apiFetch<T>(
           }
           throw new RateLimitError(detail || "Too many requests. Please wait a moment and try again.");
         }
-        if (attempt === 0 && res.status >= 500) {
+        if (attempt < attempts - 1 && res.status >= 500) {
           await new Promise((r) => setTimeout(r, 1000));
           continue;
         }
@@ -46,7 +50,7 @@ export async function apiFetch<T>(
       return res.json();
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (attempt === 0 && !(e instanceof RateLimitError) && !lastError.message.startsWith("API ")) {
+      if (attempt < attempts - 1 && !(e instanceof RateLimitError) && !lastError.message.startsWith("API ")) {
         await new Promise((r) => setTimeout(r, 1000));
         continue;
       }
