@@ -16,12 +16,14 @@ export async function apiFetch<T>(
   init?: RequestInit,
 ): Promise<T> {
   const headers = await authHeaders();
-  // Only reads are retried: a POST that timed out at the proxy may still be
-  // processed, and sending it again would duplicate the fragment or comment.
+  // Reads are retried once on any server or network error. A write is retried
+  // only on 503, which the backend sends when it turned the request away (for
+  // example a concurrent project update); after a proxy timeout the write may
+  // still be processed, and sending it again would duplicate it.
   const method = (init?.method ?? "GET").toUpperCase();
-  const attempts = method === "GET" || method === "HEAD" ? 2 : 1;
+  const isRead = method === "GET" || method === "HEAD";
   let lastError: Error | null = null;
-  for (let attempt = 0; attempt < attempts; attempt++) {
+  for (let attempt = 0; attempt < 2; attempt++) {
     try {
       const res = await fetch(`${API_BASE}${path}`, {
         ...init,
@@ -40,7 +42,7 @@ export async function apiFetch<T>(
           }
           throw new RateLimitError(detail || "Too many requests. Please wait a moment and try again.");
         }
-        if (attempt < attempts - 1 && res.status >= 500) {
+        if (attempt === 0 && (isRead ? res.status >= 500 : res.status === 503)) {
           await new Promise((r) => setTimeout(r, 1000));
           continue;
         }
@@ -50,7 +52,7 @@ export async function apiFetch<T>(
       return res.json();
     } catch (e) {
       lastError = e instanceof Error ? e : new Error(String(e));
-      if (attempt < attempts - 1 && !(e instanceof RateLimitError) && !lastError.message.startsWith("API ")) {
+      if (attempt === 0 && isRead && !(e instanceof RateLimitError) && !lastError.message.startsWith("API ")) {
         await new Promise((r) => setTimeout(r, 1000));
         continue;
       }

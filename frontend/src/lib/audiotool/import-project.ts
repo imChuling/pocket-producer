@@ -114,8 +114,9 @@ export async function importProjectAsFragments(
         body,
         signal: opts.signal,
       });
-      // 429 and 503 mean the request was turned away before it ran. Other 5xx
-      // may come from a proxy timeout while the upload is still being
+      // 429 and 503 usually mean the request was turned away before it ran
+      // (a 503 can also come from an instance that died mid-request). Other
+      // 5xx may come from a proxy timeout while the upload is still being
       // processed, and a retry would ingest the sample twice.
       const retryable = response.status === 429 || response.status === 503;
       if (!retryable || attempt === attempts - 1) return response;
