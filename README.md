@@ -11,9 +11,7 @@ fragments against the session, shows the evidence behind each suggestion,
 and lets you preview a fragment, insert it into the timeline, and undo the
 insert.
 
-- **Video:** preview, insert and undo in Audiotool,
-  [youtu.be/i8HUDhZYcdE](https://youtu.be/i8HUDhZYcdE). It was recorded before
-  Beat Fit and the current Undo were added.
+- **Video:** [youtu.be/MaJJVM_RI6Q](https://youtu.be/MaJJVM_RI6Q)
 - **Paper:** *Pocket Producer: Session-Conditioned Retrieval as User-Controlled
   Proposal*, ISMIR 2026 Late-Breaking Demo
   ([program page](https://ismir2026program.ismir.net/lbd_609.html),
