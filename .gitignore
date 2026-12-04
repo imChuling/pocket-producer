@@ -27,3 +27,12 @@ CHANGELOG.md
 docs/_archive/
 docs/ismir2026/
 docs/security/
+docs/competitor-analysis-*.md
+research/data/human_eval.jsonl
+
+# Design and poster iterations
+artifacts/brand-*/
+artifacts/poster-*/
+artifacts/editable_figure1/
+artifacts/figure1-camera-ready/
+artifacts/cocola-audio/
