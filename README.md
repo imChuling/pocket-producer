@@ -6,7 +6,7 @@
 
 Musicians pile up voice memos, riffs and half-written lyrics that never become songs. Pocket Producer collects those fragments, figures out which ones could work together, and brings them back when you are arranging in [Audiotool](https://www.audiotool.com).
 
-**What it does, in short:**
+**In short:**
 
 1. You upload audio, type lyrics, record in the browser, or import from Audiotool.
 2. The app analyzes each fragment (tempo, key, audio embedding, AI-generated tags).
@@ -29,7 +29,7 @@ Every ranking comes with the evidence behind it. Every generated tag can be edit
 **(b) Session side** -- ranks your library every time you ask for suggestions while working in Audiotool.
 **(c) Training** -- runs offline on the Freesound Loop Dataset and produces only the five fusion weights the app loads.
 
-## How it works
+## Pipeline
 
 ### 1. Capture
 
@@ -44,7 +44,7 @@ Four ways to add a fragment:
 
 Each fragment is analyzed once in the background:
 
-| Tool | What it does |
+| Tool | Role |
 |---|---|
 | **librosa** | Measures tempo, key, loudness; stores beat-level chroma and onset frames (first 10 s) |
 | **MS-CLAP** | Embeds the first 7 s of audio into a vector |
@@ -60,13 +60,13 @@ Two agents (built with Google ADK) decide where a new fragment belongs:
 - The **memory agent** searches existing fragments by text similarity and reads the projects they are in.
 - The **producer agent** chooses: join an existing project, start a new one, or leave it standalone. It writes the project title and a suggested next step.
 
-In production the agents also see the audio compatibility score and what a fixed threshold would decide. They make the final call; the app records whether they agreed with the threshold.
+In production the agents also see the audio compatibility score and the decision a fixed threshold would produce. They make the final call; the app records whether they agreed with the threshold.
 
 ### 4. Rank for the session
 
-When you have an Audiotool project open, the app reads its tempo, tracks and samples. You can also type a line of intent ("darker, more cinematic"). Nine rankers are available; three matter most:
+With an Audiotool project open, the app reads its tempo, tracks and samples. You can also type a line of intent ("darker, more cinematic"). Nine rankers are available; three matter most:
 
-| Ranker | What it looks at | Weights |
+| Ranker | Signals | Weights |
 |---|---|---|
 | **rules-v1** (default) | tempo, key, missing role, intent, tag overlap, tag novelty, recency | hand-set |
 | **fusion-5sig-v1** | MS-CLAP cosine to session samples, tempo, key, tag overlap | trained offline |
@@ -244,11 +244,11 @@ This reruns every experiment and compares results against the committed artifact
 
 ### Note on reproducibility
 
-The embedding step was not seeded when the paper's files were made (MS-CLAP picks a random 7 s window in longer clips). The committed embedding files have sha256 hashes listed in [`research/data/fsld/README.md`](research/data/fsld/README.md). Regenerated embeddings will differ slightly (third decimal), with the same conclusions.
+The embedding step was not seeded during the original run (MS-CLAP picks a random 7 s window in longer clips). The committed embedding files have sha256 hashes listed in [`research/data/fsld/README.md`](research/data/fsld/README.md). Regenerated embeddings will differ slightly (third decimal), with the same conclusions.
 
 ## Evaluation summary
 
-No dataset tells you which sketches belong in an unfinished song, so the model is trained and tested on a proxy: loops from the same Freesound pack count as compatible.
+There is no dataset of sketches that belong in an unfinished song, so the model is trained and tested on a proxy: loops from the same Freesound pack count as compatible.
 
 **Held-out results** (fusion minus cosine, mean of 5 seeds, 95% bootstrap intervals):
 
@@ -273,7 +273,7 @@ The main lesson: sounding alike and fitting together are different things, and a
 
 ## Repository layout
 
-| Path | What is there |
+| Path | Contents |
 |---|---|
 | `backend/api/` | FastAPI app: capture, analysis pipeline, ranking, projects, feedback |
 | `backend/agents/` | Memory and producer agents for grouping (Google ADK) |
@@ -285,7 +285,7 @@ The main lesson: sounding alike and fitting together are different things, and a
 
 ## Key source files
 
-| File | What it does |
+| File | Purpose |
 |---|---|
 | [`backend/ranking/beat_sync.py`](backend/ranking/beat_sync.py) | Places the session and a candidate on one beat grid |
 | [`backend/ranking/beat_fit_ranker.py`](backend/ranking/beat_fit_ranker.py) | Turns beat measurements into a ranking with evidence |
@@ -293,7 +293,7 @@ The main lesson: sounding alike and fitting together are different things, and a
 | [`backend/api/pipeline/fusion_grouping.py`](backend/api/pipeline/fusion_grouping.py) | Shows the fusion score to the grouping agents |
 | [`frontend/src/lib/audiotool/insert-fragment.ts`](frontend/src/lib/audiotool/insert-fragment.ts) | Reversible insert: insert a sample, undo it, keep later copies |
 
-MS-CLAP, librosa and the Nexus SDK are existing tools. What was built here is how they are tied to the open session, how the evidence is shown, the grouping pipeline, and the reversible insert. More detail in [ARCHITECTURE.md](ARCHITECTURE.md), [MODEL_CARD.md](MODEL_CARD.md) and [VERIFICATION.md](VERIFICATION.md).
+MS-CLAP, librosa and the Nexus SDK are existing tools. The contribution is tying them to the open session, showing the evidence, the grouping pipeline, and the reversible insert. More detail in [ARCHITECTURE.md](ARCHITECTURE.md), [MODEL_CARD.md](MODEL_CARD.md) and [VERIFICATION.md](VERIFICATION.md).
 
 ## License
 
