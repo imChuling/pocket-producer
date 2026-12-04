@@ -10,6 +10,7 @@ authors:
 repository-code: https://github.com/imChuling/pocket-producer
 url: https://pocketproducer.vercel.app
 license: Apache-2.0
+date-released: 2026-11-01
 keywords:
   - music information retrieval
   - session-conditioned retrieval
