@@ -7,7 +7,6 @@ dist/
 node_modules/
 .next/
 .DS_Store
-firebase-admin-key.json
 *.m4a
 *.wav
 *.webm
@@ -48,10 +47,13 @@ artifacts/cocola-audio/
 *.pem
 *.p12
 *.pfx
+*.p8
+*.jks
 *.gpg
 *.bundle
 *service-account*.json
-*firebase-adminsdk*.json
+*service_account*.json
+*firebase-admin*.json
 credentials.json
 .application_default_credentials.json
 application_default_credentials.json
@@ -61,6 +63,8 @@ application_default_credentials.json
 **/pocket-producer-recovery/
 **/pocket-producer-releases/
 pocket-listening-*.json
+fragments.json
+projects.json
 *.bson
 *.sqlite
 *.sqlite3
@@ -76,6 +80,10 @@ pocket-listening-*.json
 *.M4A
 *.MP3
 *.WEBM
+*.mp4
+*.mov
+*.MP4
+*.MOV
 
 # Local authoring and release workspaces
 .claude/

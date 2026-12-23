@@ -6,9 +6,12 @@ The default grouping decision stays with Memory and Producer. Hybrid mode uses F
 
 ## Restore and check
 
-1. Check out the tag in a clean directory or extract its source archive. Use the committed frontend lockfile and the Nexus patch. Set up the backend and research dependencies as described in [Verification](../VERIFICATION.md).
-2. Use the example environment files as templates. Supply credentials through an authorized local environment only for normal use. The offline tests use local substitutes and do not need a live account.
-3. Run `bash e2e/rc-verify.sh core` and `cd frontend && npm run build -- --webpack`. For model and browser tests, follow the input and environment instructions in [Library and Projects](library-first.md). The optional COCOLA tests need the sibling checkout and checkpoint. Paper text checks require a separately held copy of the manuscript.
-4. Keep personal recordings, owner exports, local model checkpoints, licensed research inputs, credentials, manuscript sources, private logs and full-history bundles outside distributable archives. Export source only with `git archive --format=tar.gz --prefix=pocket-producer/ -o ../source.tar.gz library-first-v1.0.0`.
+1. For the original freeze, use the tag if available or commit `7ea536e` in the original repository. A source archive can be extracted without Git. Current documentation includes later setup corrections.
+2. Follow the [clean checkout instructions](../README.md#verify-a-clean-checkout) and [production build check](../VERIFICATION.md#frontend-production-build). The public tests use local substitutes. A connected app requires your own service configuration.
+3. For extended acceptance tests, install the [additional dependencies](release-r25.md) and follow the [offline verification steps](library-first.md#offline-verification). The optional COCOLA tests require a sibling checkout and checkpoint. Paper text checks require a separately held copy of the manuscript.
+
+## Source distribution
+
+From a clone containing the original freeze, export tracked files with `git archive --format=tar.gz --prefix=pocket-producer/ -o ../source.tar.gz 7ea536e`. Use `HEAD` instead to include subsequent documentation fixes. Inspect the file list before sharing. Keep personal recordings, owner exports, local checkpoints, licensed research inputs, credentials, manuscript sources, private logs and full-history bundles outside the distribution.
 
 The tag records local verification. It makes no change to a hosted application or to published results.

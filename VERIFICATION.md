@@ -2,6 +2,9 @@
 
 See [Library and Projects](docs/library-first.md) for the current workflow and offline checks. The [R25 release checks](docs/release-r25.md) and earlier measurements below describe archived experiments. They do not establish musician preference, intent recognition or correction accuracy in the product.
 
+<details>
+<summary>Archived experimental results from rounds 14–25</summary>
+
 [Round twenty-five](e2e/round-twenty-five.md) protected more shared entrances
 and simulated pickups. Continuous offset hits were unchanged on the primary
 window and some controlled corrections regressed. See the
@@ -62,20 +65,41 @@ tests, the independent project player, a live Audiotool draft and the limitation
 of the mixed-library retrieval diagnostic. The [product and literature review](docs/model-first-review.zh.md)
 is separate from the submitted work.
 
+</details>
+
 ## How to run the tests
 
-Setup:
+Start with the [clean checkout commands](README.md#verify-a-clean-checkout) for the public suites. They use the runtime requirements and test tools. The additional research packages below are optional for those checks.
+
+### Frontend production build
+
+From a clean checkout with the frontend dependencies installed, run the same build as [CI](.github/workflows/ci.yml). Firebase needs configuration at import time. These placeholders are for compilation only. The build may download public fonts.
+
+```bash
+(
+  cd frontend || exit 1
+  export NEXT_TELEMETRY_DISABLED=1
+  export NEXT_PUBLIC_API_URL=http://localhost:8080
+  export NEXT_PUBLIC_FIREBASE_API_KEY=ci-placeholder
+  export NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=ci-placeholder.firebaseapp.com
+  export NEXT_PUBLIC_FIREBASE_PROJECT_ID=ci-placeholder
+  export NEXT_PUBLIC_AUDIOTOOL_CLIENT_ID=ci-placeholder
+  pnpm exec next build
+)
+```
+
+### Additional research checks
 
 - Python 3.11 or newer, with the backend and research dependencies from
   `backend/pyproject.toml` and the test tools:
-  `pip install -e "backend[research]" pytest ruff`.
+  `python -m pip install -e "backend[research]"` in the environment above.
 - Torch and torchvision must be a compatible pair, or pytest fails while
   collecting the tests.
 - On a machine with restricted file permissions, point Numba at a writable
   cache, for example `NUMBA_CACHE_DIR=/tmp/pocket-numba-cache` before each
   pytest command.
 - Install FFmpeg and libsndfile for upload validation and WebM tests.
-- The frontend suite needs `pnpm install` first.
+- The frontend suite uses `pnpm install --frozen-lockfile` in `frontend/`.
 
 ```bash
 # From the repository root
@@ -104,6 +128,10 @@ Unless a path is given, backend test files are in `backend/tests/ranking/`,
 
 The [browser and live checks](e2e/README.md) cover the musician workflow
 and describe how to separate service availability from audio readiness.
+
+<details>
+<summary>Regression notes and historical measurements from rounds 5–13</summary>
+
 The [round five measurements](e2e/round-five.md) separate audio and text
 startup from Gemini grouping and list the live services used for each check.
 The [round six results](e2e/round-six.md) cover shared decoding, Gemini latency,
@@ -145,6 +173,8 @@ accompaniment evidence on 96 training songs, Gemini output limits, fresh
 process WebM timing and an Audiotool round trip. See
 `backend/tests/test_round_thirteen.py`, `backend/tests/test_compact_grouping.py`,
 `e2e/paired_music.py` and `e2e/first_webm.py`.
+
+</details>
 
 Run the additional MS-CLAP integration check from `backend/` with cached weights.
 

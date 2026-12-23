@@ -4,316 +4,120 @@
 [![Code: Apache 2.0](https://img.shields.io/badge/Code-Apache%202.0-cfdaf5?style=flat&labelColor=1a1a2e)](LICENSE)
 [![Try it](https://img.shields.io/badge/Try%20it-pocketproducer.vercel.app-ffa773?style=flat&labelColor=1a1a2e)](https://pocketproducer.vercel.app)
 
-Pocket Producer brings voice memos, instrumental takes and lyrics into one Library. It analyzes each fragment in the background and groups related ideas into projects. Listen to two takes together, move an entrance and keep the natural pace of each performance.
+A vocal memo you recorded today might belong with a piano take from last month. **Pocket Producer analyzes each fragment in your Library, finds connections across recordings and lyrics, and groups related ideas into Projects.** You can listen to a pair, adjust where one part enters and decide what to keep.
 
-> **[Video](https://youtu.be/MaJJVM_RI6Q)** · **[Live app](https://pocketproducer.vercel.app)** · **[Paper](https://ismir2026program.ismir.net/lbd_609.html)** (ISMIR 2026 Late-Breaking Demo)
+[Watch the demo](https://youtu.be/MaJJVM_RI6Q) · [Try the hosted app](https://pocketproducer.vercel.app) · [Read the ISMIR 2026 Late-Breaking Demo paper](https://ismir2026program.ismir.net/lbd_609.html)
+
+The demo and paper focus on retrieval inside Audiotool. This checkout also supports working directly in the Library and Projects. The hosted app may differ from this [frozen version](docs/freeze.md).
 
 ## Working with fragments
 
-1. Record, type or upload an idea. Edit its tags or add a note.
-2. In the Library, each new fragment is compared with earlier ideas. Memory and Producer can start a project, add a fragment to one or leave the idea available for later. In hybrid mode the learned Fusion score is one piece of evidence.
-3. In Projects, choose two ready recordings, even when a project also contains lyrics and other takes. Save the mix or export a preview of up to ten seconds. Source recordings stay unchanged.
-4. Optionally open an Audiotool session for session-aware ranking, preview, insert and undo.
+1. **Capture** a recording, upload a take or type a lyric. The app saves the idea first and analyzes it in the background. You can edit its title, tags and notes.
+2. **Explore the Library.** Memory retrieves related fragments and their projects. Producer can add the idea to a project, start one or leave it ungrouped. Use **Check ungrouped fragments** to revisit ideas as the Library grows.
+3. **Listen in Projects.** Pick any two playable takes in a project. Try **Together** to hear the overlap or **In turns** to hear one phrase answer another. Adjusting the entrance alone preserves each take’s internal timing. Save one mix per project or export a stereo WAV. The original recordings stay intact.
+4. **Continue in Audiotool** if you want to work against an open session. Review the evidence behind a suggestion, preview it, insert it or skip it. Undo removes the timeline placement. Uploaded samples can remain in Audiotool.
 
-[Release and restore](docs/freeze.md) · [Current local workflow and limits](docs/library-first.md) · [Archived R25 experiment](docs/release-r25.md). The video, published measurements and live app describe earlier configurations. New project controls are local until deployed.
-
----
+[Library and Projects](docs/library-first.md) covers timing, saved mixes, retries and the limits of the local experiments.
 
 ## System overview
 
-![System overview: capture, describe and group; rank for the session; offline training](docs/system-overview.png)
+![Capture and grouping in the Library, optional session ranking and offline training](docs/system-overview.png)
 
-<sub>AI disclosure: the icons in this figure were generated with GPT-6.2 Astra.</sub>
+<sub>The icons in this figure were generated with GPT-6.2 Astra.</sub>
 
-| Part | Role |
+| Stage | What the system uses |
 |---|---|
-| **(a) Library** | Analyzes each fragment and groups related ideas into projects |
-| **(b) Session** | Ranks your library every time you ask for suggestions in Audiotool |
-| **(c) Training** | Runs offline on the Freesound Loop Dataset; produces the five fusion weights the app loads |
+| Audio analysis | librosa for tempo, key, chroma and onsets. MS-CLAP for audio embeddings when enabled. |
+| Search and grouping | Gemini for descriptions and the two Google ADK agents. Voyage for text embeddings. In the hybrid configuration, the agents also see a [Fusion score](backend/api/pipeline/fusion_grouping.py). |
+| Session ranking | Rules by default. [Fusion](backend/ranking/fusion_ranker.py) combines mean and maximum MS-CLAP similarity, tempo, key and tag overlap. [Beat Fit](backend/ranking/beat_fit_ranker.py) compares chroma and onsets on a shared beat grid. |
+| Feedback | Edits can inform later prompts. The panel logs session actions. Refitting Fusion is an offline experiment, and deployment is a separate step. |
 
----
+<details>
+<summary>How edits, session choices and offline training differ</summary>
 
-## Pipeline
+![Library edits, session decisions and offline refitting](docs/human-in-the-loop.png)
 
-### 1. Capture
+<sub>The icons in this figure were generated with GPT-6.2 Astra.</sub>
 
-Four ways to add a fragment:
+</details>
 
-| Method | Limit |
-|---|---|
-| Record in the browser | 1 minute |
-| Upload audio (MP3, WAV, M4A, WebM, OGG, FLAC) | 10 MB |
-| Type a lyric or idea | saved as text |
-| Import samples from Audiotool | 8 per import |
+## Verify a clean checkout
 
-### 2. Describe
+Run this from the repository root with Python 3.11. It checks committed research artifacts without downloads or credentials. Checks that read the manuscript skip when its source is absent.
 
-Each fragment is analyzed once in the background:
+```bash
+python3.11 research/check_paper_numbers.py
+```
 
-| Tool | Role |
-|---|---|
-| **librosa** | Tempo, key, loudness; beat-level chroma and onset frames (first 10 s) |
-| **MS-CLAP** | Audio embedding (first 7 s) |
-| **Gemini** | Title, tags (emotion, theme, style, song section), vocal transcript |
-| **Voyage-3** | Text embedding (lyrics > transcript > generated tags) |
+For the local test suites, install FFmpeg, libsndfile, Node.js 24 and pnpm 11.3.0. Use pnpm so the [Audiotool Nexus patch](docs/nexus-patch.md) is applied. The commands below use a POSIX shell and require package downloads on first install.
 
-All generated fields can be edited. Edits carry into later analyses.
+```bash
+python3.11 -m venv backend/.venv
+. backend/.venv/bin/activate
+python -m pip install -r backend/requirements.txt
+python -m pip install pytest httpx python-dotenv matplotlib ruff==0.16.10
+(cd backend && ruff check . && python -m pytest -q tests)
+(cd research && ruff check .)
+python -m pytest -q research/tests
+(cd frontend && pnpm install --frozen-lockfile && pnpm run check)
+```
 
-### 3. Group
-
-Two agents (Google ADK) decide where a new fragment belongs:
-
-- **Memory agent** -- searches existing fragments by text similarity and reads their projects.
-- **Producer agent** -- picks one of three outcomes: join an existing project, start a new one, or stay standalone. Writes the project title and a suggested next step.
-
-The agents also see an audio compatibility score and the decision a fixed threshold would produce. They make the final call; the app records agreement.
-
-### 4. Rank for the session
-
-With an Audiotool project open, the app reads its tempo, tracks and samples. You can also type intent ("darker, more cinematic"). Three of the nine available rankers:
-
-| Ranker | Signals | Weights |
-|---|---|---|
-| **rules-v1** (default) | tempo, key, missing role, intent, tag overlap, recency | hand-set |
-| **fusion-5sig-v1** | MS-CLAP cosine to session, tempo, key, tag overlap | trained offline |
-| **beat-fit-v1** | chroma + onset patterns, beat by beat on the project grid | none |
-
-### 5. Preview, insert, undo
-
-Each suggestion shows the evidence behind its score.
-
-- **Preview** plays the fragment.
-- **Insert** places it in the timeline.
-- **Undo** removes exactly the inserted material.
-- **Skip** hides it for the current intent.
-
-### 6. Human in the loop
-
-![Human in the loop](docs/human-in-the-loop.png)
-
-<sub>AI disclosure: the icons in this figure were generated with GPT-6.2 Astra.</sub>
-
-Edit tags, adjust grouping strictness (strict / balanced / loose), add notes, refresh analysis. Session actions are logged. An offline prototype can refit fusion weights from those logs, gated by a behavioral guardrail.
-
----
-
-## Tech stack
-
-| Layer | Technology | Role |
-|---|---|---|
-| Frontend | Next.js, React, TypeScript on Vercel | Library UI, recorder, session panel |
-| DAW | Audiotool Nexus SDK | Reads the project, inserts and undoes regions |
-| Auth | Firebase, Audiotool OAuth | User and DAW session sign-in |
-| Backend | FastAPI (Python 3.11) on Cloud Run | Analysis, grouping, ranking, feedback |
-| Storage | MongoDB Atlas, Cloud Storage | Fragments, projects, logs, vector search; audio |
-| Audio | librosa, MS-CLAP | Tempo, key, chroma, onsets; audio embeddings |
-| Language | Gemini 3 Flash (Google ADK), Voyage-3 | Tagging, grouping agents; text embeddings |
-
----
+See [Verification](VERIFICATION.md) for the production build with placeholder settings, optional model tests and browser checks. [CI](.github/workflows/ci.yml) runs the public checks on pushes and pull requests to `main`.
 
 ## Run locally
 
-### Prerequisites
+The connected app uses external services that may incur charges. Use your own development resources and keep credentials outside Git. The checks above work without a cloud account.
 
-- Python 3.11+
-- Node.js 18+ and [pnpm](https://pnpm.io)
-- Google Cloud project with Vertex AI (for Gemini)
-- MongoDB Atlas cluster
-- Cloud Storage bucket
-- Firebase project (auth)
-- Audiotool OAuth client (DAW integration)
-
-### Backend
+1. Copy the templates with `cp -n backend/.env.example backend/.env` and `cp -n frontend/.env.example frontend/.env.local`. Set up [MongoDB Atlas and its vector index](ARCHITECTURE.md#vector-search-index), Firebase Auth, Cloud Storage, Vertex AI and a Voyage API key. Configure Application Default Credentials with `gcloud auth application-default login`. Set `CORS_ORIGINS=http://127.0.0.1:3000` in `backend/.env` and `NEXT_PUBLIC_API_URL=http://127.0.0.1:8080` in `frontend/.env.local`. Allow this development host in Firebase Auth.
+2. For audio embeddings, install the CPU audio dependencies described in the [Dockerfile](backend/Dockerfile). The backend template enables MS-CLAP. Set `POCKET_ENABLE_CLAP=0` to run without it. The default grouping path uses the agents alone. Set `POCKET_GROUPING_MODE=hybrid` to supply Fusion evidence when available.
+3. From the repository root, start the API with the virtual environment active. In another terminal, run the frontend command from the same root.
 
 ```bash
-cd backend
-python -m venv .venv && source .venv/bin/activate   # Windows: .venv\Scripts\activate
-pip install -r requirements.txt
+(cd backend && python -m uvicorn api.main:app --env-file .env --reload --port 8080)
 ```
-
-Install the audio stack (needed for audio-based rankers):
 
 ```bash
-pip install --index-url https://download.pytorch.org/whl/cpu \
-  "torch==2.13.0" "torchaudio==2.11.0" "torchcodec==0.15.0"
-pip install "msclap>=1.3,<2"
+(cd frontend && pnpm run dev)
 ```
 
-Configure and start:
-
-```bash
-cp .env.example .env          # fill in MongoDB, GCS, Firebase, Voyage, GCP project
-gcloud auth application-default login   # local Vertex AI access
-POCKET_ENABLE_CLAP=1 uvicorn api.main:app --reload --port 8080
-```
-
-### Frontend
-
-```bash
-cd frontend
-pnpm install                   # pnpm required: applies patches/ to @audiotool/nexus
-cp .env.example .env.local     # set API URL, Firebase config, Audiotool client ID
-pnpm run dev                   # http://127.0.0.1:3000
-```
-
-> Use `127.0.0.1`, not `localhost`. Audiotool rejects localhost redirect URIs.
-
-### Tests
-
-```bash
-cd backend && ruff check . && pytest -q
-cd frontend && pnpm run lint && pnpm run typecheck && pnpm run test
-```
-
-Details in [VERIFICATION.md](VERIFICATION.md).
-
-### Deploy
-
-| Part | Command |
-|---|---|
-| Backend | `backend/deploy/deploy.sh` (Cloud Run) |
-| Frontend | `vercel --prod` |
-
----
+Open [127.0.0.1:3000](http://127.0.0.1:3000). For optional Audiotool integration, configure an OAuth client with the matching `127.0.0.1` redirect URI.
 
 ## Reproduce the paper
 
-Full steps in [research/README.md](research/README.md). Summary below.
-
-### Quick check (no download)
-
-```bash
-python research/check_paper_numbers.py
-```
-
-Compares every number in the paper against committed artifact JSONs in `artifacts/`.
-
-### Full reproduction
-
-**1. Set up**
-
-```bash
-git clone https://github.com/imChuling/pocket-producer && cd pocket-producer
-python -m venv .venv && source .venv/bin/activate
-pip install -r backend/requirements.txt
-```
-
-**2. Download data**
-
-Get [FSL10K](https://zenodo.org/records/3967852) (8.8 GB). Place `FSL10K.zip` and `annotations.zip` in `research/data/fsld/`.
-
-**3. Install audio models**
-
-```bash
-pip install -e "backend[research]"   # torch, msclap, laion-clap
-```
-
-**4. Generate embeddings** (~20 min MS-CLAP, ~45 min LAION-CLAP on laptop CPU; resumable)
-
-```bash
-python research/build_fsld_manifest.py
-
-python research/embed_fsld_subset.py --zip research/data/fsld/FSL10K.zip \
-  --adapter msclap-2023 --out research/data/fsld/items.jsonl
-
-python research/embed_fsld_subset.py --zip research/data/fsld/FSL10K.zip \
-  --adapter laion-clap-music --out research/data/fsld/items_laion-clap-music.jsonl
-
-python research/extract_fsld_features.py \
-  --items research/data/fsld/items_laion-clap-music.jsonl
-```
-
-Filter to pack-only corpus:
-
-```bash
-python research/filter_pack_only.py \
-  --items research/data/fsld/items_laion-clap-music.jsonl \
-  --output research/data/fsld/items_laion-clap-music_packonly.jsonl
-
-python research/filter_pack_only.py \
-  --items research/data/fsld/items_laion-clap-music_packonly.jsonl \
-  --train-only artifacts/heldout-split-packonly/split.json \
-  --output research/data/fsld/items_laion-clap-music_packonly_train.jsonl
-
-python research/filter_pack_only.py \
-  --items research/data/fsld/items.jsonl \
-  --output research/data/fsld/items_msclap_packonly.jsonl
-
-python research/filter_pack_only.py \
-  --items research/data/fsld/items_msclap_packonly.jsonl \
-  --train-only artifacts/heldout-split-packonly/split.json \
-  --output research/data/fsld/items_msclap_packonly_train.jsonl
-```
-
-**5. Run experiments** (~20 min on laptop CPU)
-
-```bash
-python research/reproduce.py
-```
-
-Reruns every experiment and diffs against committed artifacts. Use `--only fusion` for a single step, `--out my-run` to keep outputs.
-
-### Reproducibility note
-
-The original embedding run was not seeded (MS-CLAP picks a random 7 s window in longer clips). Regenerated embeddings differ slightly (third decimal), same conclusions. Exact sha256 hashes in [`research/data/fsld/README.md`](research/data/fsld/README.md).
-
----
+The [research guide](research/README.md) covers the corpus, splits, embedding generation, training, evaluation and protocol corrections. The original MS-CLAP run sampled windows from longer clips without a fixed seed, so regenerated embeddings can differ. See the [dataset hashes](research/data/fsld/README.md) and [data credits](DATA_CREDITS.md).
 
 ## Evaluation
 
-No dataset labels sketches that belong in an unfinished song. The model trains on a proxy: loops from the same Freesound pack count as compatible.
+Can a ranker recover a loop from the same Freesound pack as the query? Pack membership provides a weak training label. It cannot tell us whether a musician wants two takes in the same song.
 
-**Held-out results** (fusion minus cosine, mean of 5 seeds, 95% bootstrap CI):
+The [corrected held-out comparison](research/README.md#held-out-uncertainty-table-1) is exploratory. Each cell gives the difference in pairwise accuracy between Fusion and cosine similarity, averaged over five seeds, with a 95% bootstrap interval.
 
 | Negatives | LAION-CLAP | MS-CLAP |
 |---|---:|---:|
 | hard_similar | +2.1 pp [-1.0, +5.3] | +9.9 pp [+4.4, +15.4] |
 | overall | +0.6 pp [-0.4, +1.6] | +2.6 pp [+1.0, +4.2] |
 
-The gap between columns reflects sensitivity to embedding, training recipe and negative mining. The rules ranker stays the default because the learned advantage is not stable across configurations.
+The gain varies with the embedding and training setup. The default session ranker is `rules-v1`.
 
-Label-free tests on MUSDB18-HQ stems check timing shifts and stem removal. Full details in [research/README.md](research/README.md); dataset licenses in [DATA_CREDITS.md](DATA_CREDITS.md).
-
----
+A [separate timing test](research/results-behavioral-v1.md) compared an aligned stem with a copy delayed by four beats. Across 402 MUSDB18-HQ pairs, beat-aligned chroma preferred the original 74% of the time. Clip-averaged chroma did so 45% of the time. This test measures sensitivity to a controlled delay.
 
 ## Limitations
 
-- No musician has validated the rankings. Grouping and edit conditioning are unevaluated.
-- Label-free tests change one property at a time, on studio stems with a steady beat.
-- Only the opening seconds of each fragment are embedded and beat-analyzed.
-- Text vectors for instrumental fragments lean on Gemini's generated wording.
-- The feedback log sees only the ranking panel, not direct DAW edits.
+- No musician study has established the quality of these rankings or the accuracy of automatic grouping in personal libraries.
+- Audio embeddings and beat features describe the opening of a take. Text search for instrumental takes depends on the generated description.
+- The panel records its own actions and cannot observe later edits made directly in a DAW.
+- [Project Fit and local listening experiments](docs/library-first.md#research-boundary) require additional inputs. The submitted results do not evaluate them.
 
-The main lesson: sounding alike and fitting together are different things, and a proxy metric can reward the wrong one. Every score is shown with its evidence.
+## Repository guide
 
----
-
-## Repository layout
-
-| Path | Contents |
+| Start here | Contents |
 |---|---|
-| `backend/api/` | FastAPI app: capture, analysis, ranking, projects, feedback |
-| `backend/agents/` | Memory and producer agents (Google ADK) |
-| `backend/skills/` | Rule files for agents and tagger ([SKILLS.md](SKILLS.md)) |
-| `backend/ranking/` | Rankers, signals, CLAP adapters, beat analysis |
-| `frontend/src/app/audiotool/` | Session panel, insert, undo |
-| `research/` | Evaluation scripts, protocols, results |
-| `artifacts/` | Versioned results and deployed fusion weights |
+| [Architecture](ARCHITECTURE.md) · [Model card](MODEL_CARD.md) | Data flow, rankers, grouping and evaluation limits |
+| [Capture and processing](backend/api/pipeline/) · [Agents](backend/agents/) · [Skills](SKILLS.md) | Background analysis, search and grouping |
+| [Frontend](frontend/src/app/) · [Pair player](frontend/src/components/fragment-card/pair-player.tsx) | Next.js pages, listening and mix controls |
+| [Rankers](backend/ranking/) · [Audiotool insertion](frontend/src/lib/audiotool/insert-fragment.ts) | Session scoring, insert and undo |
+| [Research](research/README.md) · [Artifacts](artifacts/) · [R25 archive](docs/release-r25.md) | Reproduction instructions, versioned measurements and earlier experiments |
 
-### Key source files
+## License and citation
 
-| File | Purpose |
-|---|---|
-| [`beat_sync.py`](backend/ranking/beat_sync.py) | Places session and candidate on one beat grid |
-| [`beat_fit_ranker.py`](backend/ranking/beat_fit_ranker.py) | Beat measurements to ranking with evidence |
-| [`fusion_ranker.py`](backend/ranking/fusion_ranker.py) | Five-signal fusion, loaded weights |
-| [`fusion_grouping.py`](backend/api/pipeline/fusion_grouping.py) | Fusion score shown to grouping agents |
-| [`insert-fragment.ts`](frontend/src/lib/audiotool/insert-fragment.ts) | Reversible insert: place, undo, keep copies |
-
-MS-CLAP, librosa and the Nexus SDK are existing tools. The contribution is tying them to the open session, the evidence display, the grouping pipeline and the reversible insert. More in [ARCHITECTURE.md](ARCHITECTURE.md), [MODEL_CARD.md](MODEL_CARD.md), [VERIFICATION.md](VERIFICATION.md).
-
----
-
-## License
-
-Code: Apache 2.0 ([LICENSE](LICENSE)). Paper: CC BY-NC 4.0. Cite with [CITATION.cff](CITATION.cff).
+The [Apache 2.0 license](LICENSE) covers the code. The paper is licensed under CC BY-NC 4.0. See [CITATION.cff](CITATION.cff) for the preferred citation and [data credits](DATA_CREDITS.md) for third-party terms.

@@ -1,5 +1,10 @@
 # Architecture
 
+Start with [Library and Projects](docs/library-first.md) for the current workflow. The [ingest pipeline](#capture-and-ingest) saves each fragment before analysis. [Grouping](#grouping-fragments-into-projects) can build a project without an Audiotool session. [Session ranking](#session-ranking) is optional.
+
+<details>
+<summary>Earlier experiments and configuration notes from rounds 14–25</summary>
+
 > [Round twenty-five](e2e/round-twenty-five.md) adds per-pitch timing
 > evidence, a tonic and mode prior, and a pitch-only audition. Project cue
 > alignment preserves inter-note timing. The device can estimate adjustment
@@ -71,11 +76,9 @@
 > restart to return to the workflow described below. Switching modes does not
 > remove projects or retroactively analyze recordings.
 
-How Pocket Producer works, from the moment a musician records an idea to
-the moment a stored fragment lands in an open Audiotool session. The data is
-followed through capture, grouping, session ranking and feedback, then
-storage, jobs, deployment, the frontend and security. File paths are
-relative to the repository root. Evaluation results and limitations are in
+</details>
+
+File paths are relative to the repository root. Evaluation results and limitations are in
 the [README](README.md#evaluation) and [MODEL_CARD.md](MODEL_CARD.md).
 
 A few terms used throughout:

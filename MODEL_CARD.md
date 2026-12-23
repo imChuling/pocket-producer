@@ -5,6 +5,8 @@ the score that helps group captured fragments into projects: what each one
 computes, what it was fitted on, and how it was evaluated beyond the
 headline numbers in the [README](README.md#evaluation).
 
+For the current [Library and Projects workflow](docs/library-first.md), Memory and Producer decide project membership. Hybrid mode adds Fusion evidence. The optional local Project Fit experiments are outside the evaluation reported here.
+
 ## Overview
 
 The goal is to propose fragments that would help continue the piece in the
@@ -159,7 +161,7 @@ will not carry over exactly to a user's library.
 ## Limitations
 
 Model-specific limits are stated with each result above. The system-level
-list is in the [README](README.md#limitations-and-reflection).
+list is in the [README](README.md#limitations).
 
 ## Ethical considerations
 
