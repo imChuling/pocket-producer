@@ -11,6 +11,9 @@ export interface FragmentComment {
 }
 
 export interface Fragment {
+  model_first?: boolean;
+  sketch_enabled?: boolean;
+  role_hint?: string | null;
   _id: string;
   user_id: string;
   type: "audio" | "text";
@@ -18,6 +21,7 @@ export interface Fragment {
   status?: "processing" | "ready" | "error" | "timeout";
   /** Set by the server when an analysis stopped without reporting a result. */
   analysis_stalled?: boolean;
+  grouping_pending?: boolean;
   title?: string;
   text?: string;
   raw_text?: string;
@@ -42,7 +46,24 @@ export interface Fragment {
   user_edited_fields?: string[];
   agent_result?: string;
   edit_history?: EditHistoryEntry[];
-  audio_features?: { duration_sec?: number; tempo_bpm?: number };
+  audio_features?: {
+    duration_sec?: number;
+    tempo_bpm?: number;
+    rhythm?: {
+      tracker_bpm: number | null;
+      reason?: "timing_varies" | "partial_grid" | "possible_half_time" | "steady_subdivisions";
+      alternate_bpm?: number;
+      subdivision?: number;
+      pulse_bpm: number | null;
+      confidence: "high" | "medium" | "ambiguous" | "low";
+    };
+    pitch_evidence?: {
+      pitch_classes: string[];
+      intervals: number[];
+      repetition: boolean;
+      preview_sec: number;
+    };
+  };
   upload?: { duration_sec?: number };
   created_at: string;
 }
@@ -60,6 +81,7 @@ export interface NextAction {
 }
 
 export interface Project {
+  audiotool_project_id?: string;
   _id: string;
   user_id: string;
   title: string;
@@ -74,7 +96,27 @@ export interface Project {
   created_at: string;
 }
 
+export type PairEdit = {
+  semitones: number;
+  offset_ms: number;
+  drift_ms?: number[];
+};
+
+export type PairMix = {
+  arrangement?: "layer" | "answer";
+  left: string;
+  right: string;
+  balance: number;
+  offset_ms: number;
+  semitones?: number;
+  drift_ms?: number[] | null;
+  follow_drift?: boolean;
+  loop: boolean;
+  revision: number;
+};
+
 export interface ProjectDetail extends Project {
+  mix?: PairMix;
   fragments: Fragment[];
 }
 

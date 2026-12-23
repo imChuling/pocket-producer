@@ -9,6 +9,7 @@ import { motion, AnimatePresence } from "motion/react";
 import { apiPost } from "@/lib/api";
 import type { Fragment } from "@/types";
 
+import { MusicFits } from "./music-fits";
 import { AudioPlayer } from "./audio-player";
 import { TextContent } from "./text-content";
 import { TagEditor } from "./tag-editor";
@@ -41,6 +42,8 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
   const isError = !reanalyzing && (fragment.status === "error" || fragment.status === "timeout" ||
     (fragment.status === "processing" && (fragment.pipeline_step === "error" || Boolean(fragment.analysis_stalled))));
   const isAudio = fragment.type === "audio";
+  const pitch = fragment.audio_features?.pitch_evidence;
+  const rhythm = fragment.audio_features?.rhythm;
   const isAudiotool = Boolean(fragment.text && fragment.text.includes(AUDIOTOOL_PROVENANCE));
   const displayTitle = fragment.title || "Audio fragment";
 
@@ -82,7 +85,8 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
             try {
               const msg = JSON.parse(line.slice(6));
               if (msg.step && msg.step !== "done") setPipelineStep(msg.step);
-              if (msg.status === "ready" || msg.status === "error" || msg.step === "done" || msg.step === "error") {
+              if (!msg.grouping_pending && (msg.status === "ready" || msg.status === "error" ||
+                  msg.status === "timeout" || msg.step === "done" || msg.step === "error")) {
                 setPipelineStep(null);
                 onUpdatedRef.current?.();
               }
@@ -217,7 +221,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
               exit={{ opacity: 0, y: -6, filter: "blur(4px)" }}
               transition={{ duration: 0.3 }}
             >
-              {pipelineStep || (isAudio ? "Analyzing audio (usually ~30–60s)" : "Processing...")}
+              {pipelineStep || (fragment.grouping_pending ? "Finding project connections…" : null) || (isAudio ? "Analyzing audio (usually ~30–60s)" : "Processing...")}
             </motion.span>
           </AnimatePresence>
         </div>
@@ -241,7 +245,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
           displayTitle={displayTitle}
           fragmentKey={fragment.key}
           bpm={fragment.bpm}
-          isProcessing={isProcessing}
+          hasAudio={!!fragment.audio_url}
           editing={editing}
           editTitle={editTitle}
           onEditTitleChange={setEditTitle}
@@ -250,6 +254,54 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
           onCancelEditing={() => setEditing(false)}
           inputRef={inputRef}
         />
+        {rhythm && (
+          <details className="mt-2 text-xs text-gravel leading-relaxed">
+            <summary className="cursor-pointer hover:text-obsidian">
+              {rhythm.confidence === "ambiguous" || rhythm.confidence === "low"
+                ? "Tempo uncertain"
+                : "Rhythm analysis"}
+            </summary>
+            <div className="mt-1 rounded-lg bg-powder/50 px-3 py-2">
+              {rhythm.tracker_bpm != null && <p>Beat tracker · {rhythm.tracker_bpm} BPM</p>}
+              {rhythm.pulse_bpm != null && <p>Note spacing · {rhythm.pulse_bpm} attacks per minute</p>}
+              {rhythm.reason === "timing_varies"
+                ? <p>Timing varies across this take. A single BPM may miss the phrasing.</p>
+                : rhythm.reason === "partial_grid"
+                ? <p>The beat tracker followed only part of this take. Try counting along before setting a tempo.</p>
+                : rhythm.reason === "possible_half_time"
+                ? <p>Try counting at {rhythm.alternate_bpm} BPM too. The faster pulse may be subdivisions.</p>
+                : rhythm.subdivision
+                ? <p>Accents repeat about every {rhythm.subdivision} notes. Beat confidence · medium</p>
+                : rhythm.reason === "steady_subdivisions"
+                ? <p>Subdivisions stay steady across both halves. Beat confidence · medium</p>
+                : rhythm.confidence === "ambiguous"
+                ? <p>These rates disagree. Several notes may fall within one beat.</p>
+                : rhythm.confidence === "low"
+                  ? <p>Too little beat evidence to suggest a tempo.</p>
+                  : <p>Beat confidence · {rhythm.confidence}</p>}
+            </div>
+          </details>
+        )}
+        {pitch && pitch.pitch_classes.length > 0 && (
+          <details className="mt-2 text-xs text-gravel leading-relaxed">
+            <summary className="cursor-pointer hover:text-obsidian">Pitch analysis</summary>
+            <div className="mt-1 rounded-lg bg-powder/50 px-3 py-2">
+              <p>Detected notes · {pitch.pitch_classes.join(", ")}</p>
+              {pitch.intervals.length > 0 && (
+                <p className="break-words">
+                  Pitch changes · {pitch.intervals.map(step =>
+                    step > 0 ? `+${step}` : step < 0 ? `−${-step}` : "0"
+                  ).join(", ")} semitones
+                </p>
+              )}
+              {pitch.repetition && <p>Repeated pitch pattern detected.</p>}
+              {!fragment.key && <p>Key undetermined.</p>}
+              <p className="mt-1 text-slate">
+                Estimates from isolated notes in the first {Number(pitch.preview_sec.toFixed(2))} s.
+              </p>
+            </div>
+          </details>
+        )}
         {fragment.text && (
           <p className="text-sm text-gravel/80 leading-relaxed mt-2 whitespace-pre-line italic">
             {fragment.text}
@@ -327,18 +379,32 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
         </div>
       )}
 
+      {(fragment.model_first || fragment.sketch_enabled) && !fragment.project_id && !fragment.grouping_pending && isAudio && fragment.audio_url && fragment.status === "ready" && (
+        <MusicFits key={JSON.stringify([fragment._id, fragment.tags, fragment.project_id])}
+          fragment={fragment} onUpdated={onUpdated} />
+      )}
+
       {/* Footer */}
-      <div className="text-xs text-slate flex items-center gap-1.5">
-        {fragment.project_id && fragment.project_title && (
+      <div className="text-xs text-slate flex flex-wrap items-center gap-1.5">
+        {fragment.project_id && (
           <Link
             href={`/projects/${fragment.project_id}`}
             className="text-obsidian hover:text-gravel transition-colors"
           >
-            &rarr; {fragment.project_title}
+            &rarr; {fragment.project_title || "View project"}
           </Link>
         )}
         {fragment.project_title && <span className="text-chalk">&middot;</span>}
         <span>{timeAgo(fragment.created_at)}</span>
+        {isAudio && fragment.audio_url && (
+          <Link
+            href={`/audiotool?fragment_id=${encodeURIComponent(fragment._id)}`}
+            prefetch={false}
+            className="ml-auto text-obsidian underline underline-offset-4 hover:text-gravel"
+          >
+            Try in Audiotool
+          </Link>
+        )}
       </div>
     </motion.div>
   );

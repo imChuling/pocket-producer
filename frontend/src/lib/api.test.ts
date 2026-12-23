@@ -49,3 +49,71 @@ describe("apiFetch", () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("slow reads during scale-out", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("uses the warm response, cancels the straggler and limits extra reads", async () => {
+    vi.useFakeTimers();
+    const fetchMock = vi.fn()
+      .mockImplementationOnce(() => new Promise(() => {}))
+      .mockResolvedValueOnce(Response.json({}))
+      .mockResolvedValueOnce(Response.json({ projects: ["fresh"] }))
+      .mockImplementationOnce(() => new Promise(resolve => {
+        setTimeout(() => resolve(Response.json({})), 4000);
+      }));
+    vi.stubGlobal("fetch", fetchMock);
+    const slow = apiFetch("/projects");
+    // Simultaneous fast sibling confirms there is a responsive instance.
+    await apiFetch("/notifications");
+    await vi.advanceTimersByTimeAsync(2000);
+    await expect(slow).resolves.toEqual({ projects: ["fresh"] });
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(fetchMock.mock.calls[2][0]).toBe("/api/projects?_retry=1");
+    expect(fetchMock.mock.calls[2][1].cache).toBe("no-store");
+    const next = apiFetch("/fragments?limit=10");
+    await vi.advanceTimersByTimeAsync(4200);
+    await next;
+    expect(fetchMock).toHaveBeenCalledTimes(4);
+  });
+
+  it("does not race slow writes, an aborted caller or a fully cold service", async () => {
+    vi.useFakeTimers();
+    await vi.advanceTimersByTimeAsync(90000);
+    const fetchMock = vi.fn(() => new Promise(resolve => {
+      setTimeout(() => resolve(Response.json({})), 4000);
+    }));
+    vi.stubGlobal("fetch", fetchMock);
+    const cold = apiFetch("/projects");
+    await vi.advanceTimersByTimeAsync(4200);
+    await cold;
+    const write = apiPost("/projects", { title: "Drums" });
+    await vi.advanceTimersByTimeAsync(4200);
+    await write;
+    const controller = new AbortController();
+    controller.abort();
+    await expect(apiFetch("/projects", { signal: controller.signal })).rejects.toMatchObject({ name: "AbortError" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+});
+
+it("keeps the first read if the faster replica fails, without a third attempt", async () => {
+  vi.useFakeTimers();
+  try {
+    await vi.advanceTimersByTimeAsync(90000);
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(Response.json({}))
+      .mockImplementationOnce(() => new Promise(resolve => {
+        setTimeout(() => resolve(Response.json({ title: "correct" })), 3500);
+      }))
+      .mockResolvedValueOnce(new Response("unavailable", { status: 503 }));
+    vi.stubGlobal("fetch", fetchMock);
+    await apiFetch("/fragments");
+    const result = apiFetch("/projects");
+    await vi.advanceTimersByTimeAsync(3600);
+    await expect(result).resolves.toEqual({ title: "correct" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  } finally {
+    vi.useRealTimers();
+  }
+});

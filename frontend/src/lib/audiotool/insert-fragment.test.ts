@@ -87,6 +87,20 @@ describe("insertFragment", () => {
     expect(modify).not.toHaveBeenCalled();
   });
 
+  it("does not modify a project that closed during the upload", async () => {
+    const modify = vi.fn();
+    let active = true;
+    const upload = vi.fn(async () => {
+      active = false;
+      return fakeUpload();
+    });
+    await expect(insertFragment({ samples: { upload }, document: { modify } }, FRAGMENT, {
+      audioBlob: new Blob(["take"]), playheadSeconds: 0, projectBpm: 120,
+      isCurrent: () => active,
+    })).rejects.toThrow(/project changed/i);
+    expect(modify).not.toHaveBeenCalled();
+  });
+
   it("creates a region at the playhead in a real nexus document", async () => {
     const doc = await offlineDocument();
     const upload = vi.fn(async () => fakeUpload());

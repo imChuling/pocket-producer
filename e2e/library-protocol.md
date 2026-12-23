@@ -1,0 +1,17 @@
+# Local R18 protocol
+
+Freeze the large-pool scorer before evaluation. Keep R17 at 1–8. Fit a symmetric pulse / clock / tonal combiner on R16 train only. Calibrate maximum scores under absent-partner searches on dev only, target 8% or less per search, with a monotone size correction. Rerank only after admission. Learn temporal contrasts from simultaneous versus adjacent backing halves on the R15 MUSDB fit partition. Evaluate the sequence head separately on the artist-held-out test set by song. These contrasts do not label chords or measure taste.
+
+Compare R17 with R18 using identical historical and short transfer 32-way pools, plus 100-way historical pools. Reserve remaining annotated 4/4 FSLD queries with local previews and embeddings, excluding every previous uploader, pack and decoded hash, against historical test candidates. Extend short loops for feature testing only. Report actual counts even for tiny or difficult strata. Report top one, top three and any false proposal on all-negative trials. Reused recordings are regression tests. Use the existing proxy rules, not a human quality label. A larger mixed library benchmark checks runtime and old-item retrieval separately. No duration-derived tempo, reference label or filename in scoring. Do not retune on test.
+
+No volunteers or questionnaires. Check future explicit device-local votes against predictions trained on strictly earlier votes with neither recording shared. Compare with prior majority and show sample size. Never turn no response, a skip, DAW action or a test script into musician evidence.
+
+## Development-only amendment after the first 32-way replay
+
+Retain the first checkpoint and its regression counts. The first gate gave up too many correct results on historical material. On development only compare a fixed grid of convex combinations of R16 pulse/pitch log odds relative to its threshold and the learned R18 logit. Choose one mixture and optional percussion offset across sizes by mean first-hit utility (correct minus incorrect firsts, accounting for abstentions) at the same development maximum-score budget. Keep the new temporal head, scorer and gate isolated from every legacy checkpoint. Do not adjust parameters on test. All reruns of the same holdouts are exploratory.
+
+Before running the mixed 200-way benchmark, lock the chosen checkpoint. Pool all isolated evaluation sources, sample with the original seed, use shuffled order as a stand-in for recency, compare actual prior 100-recording window against complete retrieval. Count positives outside that window separately. This measures the old truncation as well as the change of scorer.
+
+## Final size correction
+
+The development-only negative lists saturate at large sizes. Resizing those lists repeats candidates and cannot estimate a 100-way maximum when fewer than 100 negatives exist. Preserve the blend weights. Lock one final size rule using dev queries against the union of fit and dev candidates. Require different uploader, pack, recording and part as before. Use the empirical upper tail of single-conflict scores at per-pair budget 0.08 / n for 9, 16, 32, 64, 100 and 200. This union-bound motivation assumes the evaluation negatives have the calibration distribution, which cannot be guaranteed. Use the same log-size extrapolation beyond the final knot. Keep prior cutoffs as floors. No more threshold or model changes from evaluation results. Reruns on the same data are diagnostics, including the previously unseen reserve queries, not a fresh holdout.

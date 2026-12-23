@@ -22,11 +22,13 @@ from bson import ObjectId
 from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool
 from google.adk.tools.agent_tool import AgentTool
-from google.genai import types as genai_types
 
 from api._clients import get_genai_client
+from tools import project_store
 from tools.edit_context import user_edit_context
-from tools.rescue_score import compute_rescue_score
+from tools.generation import bounded_config, check_generation, count_turn, validate_turn
+from tools.library_review import grounded_action, musical_input
+from tools.part_evidence import PART_GUIDANCE
 
 from ._serialization import to_json as _to_json
 from ._skills_loader import get_skill_toolset
@@ -84,70 +86,9 @@ async def create_project_from_fragments(
     if any(o is None for o in oids):
         return _to_json({"error": "invalid_fragment_id", "hint": "fragment_ids must be the real 24-hex ids from the pipeline input or memory analysis"})
 
-    count = await asyncio.to_thread(
-        db["fragments"].count_documents,
-        {"_id": {"$in": oids}, "user_id": user_id},
-    )
-    if count != len(oids):
-        return _to_json({"error": "one_or_more_fragments_not_found"})
-
-    # Duplicate guard: if any of these fragments is already grouped, return
-    # that project and create nothing.
-    already = await asyncio.to_thread(
-        lambda: list(db["fragments"].find(
-            {"_id": {"$in": oids}, "user_id": user_id, "project_id": {"$exists": True}},
-            {"project_id": 1},
-        ))
-    )
-    if already:
-        existing_pid = str(already[0]["project_id"])
-        return _to_json({
-            "project_id": existing_pid,
-            "already_grouped": True,
-            "hint": "Some fragments already belong to this project. Use "
-                    "attach_fragment_to_project for the remaining ones instead.",
-        })
-
-    now = datetime.now(UTC)
-    project = {
-        "user_id": user_id,
-        "title": title.strip()[:80] or "Untitled Project",
-        "fragment_ids": [str(oid) for oid in oids],
-        "connection_reasons": [connection_reason],
-        "connection_types": sorted(set(connection_types)),
-        "sections": [],
-        "rescue_score": None,
-        "last_activity_at": now,
-        "created_at": now,
-    }
-    result = await asyncio.to_thread(db["projects"].insert_one, project)
-    project_id = str(result.inserted_id)
-    await asyncio.to_thread(
-        db["fragments"].update_many,
-        {"_id": {"$in": oids}, "user_id": user_id},
-        {
-            "$set": {
-                "project_id": project_id,
-                "project_title": project["title"],
-                "connection_reason": connection_reason,
-                "connection_types": sorted(set(connection_types)),
-            }
-        },
-    )
-    return _to_json({"project_id": project_id, "title": project["title"]})
-
-
-def _leave_project(db, user_id: str, fragment_oid: ObjectId, project_id: str) -> None:
-    from api.pipeline.grouping import UNLINK_PROJECT
-
-    db["projects"].update_one(
-        {"_id": ObjectId(project_id), "user_id": user_id},
-        {"$pull": {"fragment_ids": str(fragment_oid)}},
-    )
-    others = {"user_id": user_id, "project_id": project_id, "_id": {"$ne": fragment_oid}}
-    if db["fragments"].count_documents(others) < 2:
-        db["projects"].delete_one({"_id": ObjectId(project_id), "user_id": user_id})
-        db["fragments"].update_many(others, UNLINK_PROJECT)
+    return _to_json(await project_store.create(
+        db, user_id, oids, title, connection_reason, connection_types,
+    ))
 
 
 async def attach_fragment_to_project(
@@ -173,57 +114,66 @@ async def attach_fragment_to_project(
     if project_oid is None:
         return _to_json({"error": f"'{project_id}' " + _INVALID_ID_HINT})
 
-    project = await asyncio.to_thread(
-        db["projects"].find_one,
-        {"_id": project_oid, "user_id": user_id},
-    )
-    if not project:
-        return _to_json({"error": "project_not_found"})
+    def commit(session):
+        from api.pipeline.grouping import UNLINK_PROJECT
 
-    fragment = await asyncio.to_thread(
-        db["fragments"].find_one,
-        {"_id": fragment_oid, "user_id": user_id},
-        {"_id": 1, "project_id": 1},
-    )
-    if not fragment:
-        return _to_json({"error": "fragment_not_found"})
+        options = {"session": session} if session is not None else {}
+        projects, fragments = db["projects"], db["fragments"]
+        target = {"_id": project_oid, "user_id": user_id}
+        source = {"_id": fragment_oid, "user_id": user_id}
+        project = projects.find_one(target, **options)
+        if not project or project.get("audiotool_project_id"):
+            return {"error": "project_not_found"}
+        fragment = fragments.find_one(source, {"project_id": 1}, **options)
+        if not fragment:
+            return {"error": "fragment_not_found"}
 
-    # A fragment belongs to one project: leave the previous one first, and
-    # dissolve it if fewer than two fragments would be left, as regrouping does.
-    previous = fragment.get("project_id")
-    if previous and previous != project_id and ObjectId.is_valid(previous):
-        await asyncio.to_thread(_leave_project, db, user_id, fragment_oid, previous)
+        success = {"project_id": project_id, "attached": True}
+        previous = fragment.get("project_id")
+        if previous == project_id and fragment_id in project.get("fragment_ids", []):
+            return success
+        stale = dict.fromkeys(("next_action", "score_breakdown", "rescue_score", "sections"), "")
+        if previous and previous != project_id and ObjectId.is_valid(previous):
+            old = {"_id": ObjectId(previous), "user_id": user_id}
+            prior = projects.find_one(old, **options)
+            if prior and not prior.get("audiotool_project_id"):
+                others = {"user_id": user_id, "project_id": previous, "_id": {"$ne": fragment_oid}}
+                if fragments.count_documents(others, **options) < 2:
+                    projects.delete_one(old, **options)
+                    fragments.update_many(others, UNLINK_PROJECT, **options)
+                else:
+                    invalid = {**stale, "connection_reasons": "", "connection_types": ""}
+                    mix = prior.get("mix") or {}
+                    if fragment_id in (mix.get("left"), mix.get("right")):
+                        invalid["mix"] = ""
+                    projects.update_one(old, {"$pull": {"fragment_ids": fragment_id},
+                                              "$unset": invalid}, **options)
 
-    reasons = project.get("connection_reasons", [])
-    if connection_reason:
-        reasons.append(connection_reason)
-    merged_types = sorted(set(project.get("connection_types", []) + connection_types))
-
-    await asyncio.to_thread(
-        db["projects"].update_one,
-        {"_id": project_oid, "user_id": user_id},
-        {
+        reasons = list(project.get("connection_reasons") or [])
+        if connection_reason and connection_reason not in reasons:
+            reasons.append(connection_reason)
+        changed = projects.update_one(target, {
             "$addToSet": {"fragment_ids": fragment_id},
+            "$unset": stale,
             "$set": {
                 "connection_reasons": reasons,
-                "connection_types": merged_types,
+                "connection_types": sorted(set(project.get("connection_types", []) + connection_types)),
                 "last_activity_at": datetime.now(UTC),
             },
-        },
-    )
-    await asyncio.to_thread(
-        db["fragments"].update_one,
-        {"_id": fragment_oid, "user_id": user_id},
-        {
-            "$set": {
-                "project_id": project_id,
-                "project_title": project.get("title", ""),
-                "connection_reason": connection_reason,
-                "connection_types": sorted(set(connection_types)),
-            }
-        },
-    )
-    return _to_json({"project_id": project_id, "attached": True})
+        }, **options)
+        linked = fragments.update_one(source, {"$set": {
+            "project_id": project_id, "project_title": project.get("title", ""),
+            "connection_reason": connection_reason, "connection_types": sorted(set(connection_types)),
+        }}, **options)
+        if changed.matched_count != 1 or linked.matched_count != 1:
+            raise RuntimeError("Incomplete project membership")
+        return success
+
+    def attach():
+        with db.client.start_session() as session:
+            return session.with_transaction(commit)
+
+    return _to_json(await asyncio.to_thread(attach))
 
 
 async def refresh_project_score(project_id: str, next_action: str | None = None) -> str:
@@ -239,55 +189,7 @@ async def refresh_project_score(project_id: str, next_action: str | None = None)
     project_oid = _parse_oid(project_id)
     if project_oid is None:
         return _to_json({"error": f"'{project_id}' " + _INVALID_ID_HINT})
-    project = await asyncio.to_thread(
-        db["projects"].find_one,
-        {"_id": project_oid, "user_id": user_id},
-    )
-    if not project:
-        return _to_json({"error": "project_not_found"})
-
-    fragment_ids = [
-        ObjectId(fid) for fid in project.get("fragment_ids", [])
-        if ObjectId.is_valid(str(fid))
-    ]
-    fragments = await asyncio.to_thread(
-        lambda: list(
-            db["fragments"].find(
-                {"_id": {"$in": fragment_ids}, "user_id": user_id},
-                {"embedding": 0},
-            )
-        )
-    )
-    score_data = compute_rescue_score(fragments, project_id)
-    sections = sorted(
-        {
-            f.get("structure_hint", "").replace("_candidate", "").replace("_", " ")
-            for f in fragments
-            if f.get("structure_hint")
-        }
-    )
-    update: dict[str, Any] = {
-        "rescue_score": score_data.get("rescue_score"),
-        "score_breakdown": score_data.get("components"),
-        "sections": sections,
-        "last_activity_at": datetime.now(UTC),
-    }
-
-    parsed_action = None
-    if next_action:
-        try:
-            parsed_action = json.loads(next_action) if isinstance(next_action, str) else next_action
-        except (json.JSONDecodeError, TypeError):
-            parsed_action = {"action": str(next_action), "estimated_time": "30 min"}
-    if parsed_action:
-        update["next_action"] = parsed_action
-
-    await asyncio.to_thread(
-        db["projects"].update_one,
-        {"_id": project_oid, "user_id": user_id},
-        {"$set": update},
-    )
-    return _to_json({"project_id": project_id, **update})
+    return _to_json(await project_store.refresh_score(db, user_id, project_oid, next_action))
 
 
 async def generate_project_title(fragment_ids: list[str], connection_types: list[str]) -> str:
@@ -308,9 +210,11 @@ async def generate_project_title(fragment_ids: list[str], connection_types: list
             f = await asyncio.to_thread(
                 db["fragments"].find_one,
                 {"_id": _parse_oid(fid) or ObjectId(b"\x00" * 12), "user_id": user_id},
-                {"title": 1, "text": 1, "emotions": 1, "themes": 1, "key": 1, "style": 1, "bpm": 1},
+                {"title": 1, "text": 1, "emotions": 1, "themes": 1, "key": 1, "style": 1, "bpm": 1,
+                 "audio_features": 1, "user_edited_fields": 1},
             )
             if f:
+                f = musical_input(f)
                 fragments_info.append({
                     "title": f.get("title"),
                     "text": (f.get("text") or "")[:60],
@@ -344,7 +248,8 @@ async def generate_project_title(fragment_ids: list[str], connection_types: list
                 client.models.generate_content,
                 model=os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
                 contents=prompt,
-                config=genai_types.GenerateContentConfig(
+                config=bounded_config(
+                    1024, 30,
                     temperature=0.8,
                     response_mime_type="application/json",
                     response_schema={
@@ -356,6 +261,7 @@ async def generate_project_title(fragment_ids: list[str], connection_types: list
             ),
             timeout=30,
         )
+        check_generation(response, "title")
         text = response.text.strip()
         parsed = json.loads(text) if text else None
         title = parsed.get("title", "").strip() if parsed else response.text.strip().strip('"\'').strip()
@@ -394,12 +300,13 @@ async def generate_next_action(project_id: str) -> str:
     fragments = await asyncio.to_thread(
         lambda: list(db["fragments"].find(
             {"_id": {"$in": frag_ids}, "user_id": user_id},
-            {"embedding": 0},
+            {"embedding": 0, "representations": 0},
         ))
     )
 
     frag_summaries = []
     for f in fragments:
+        f = musical_input(f)
         frag_summaries.append({
             "title": f.get("title"),
             "type": f.get("type"),
@@ -418,7 +325,8 @@ async def generate_next_action(project_id: str) -> str:
         f"Connection types: {project.get('connection_types', [])}\n\n"
         "Suggest ONE concrete, actionable next step the creator can do in ≤30 minutes "
         "to move this project forward. Be specific: mention keys, structure, or style "
-        "when relevant. Output ONLY a JSON object: "
+        "when supported. If tempo or key is unknown, preserve timing or pitch respectively. "
+        "Try a phrase entrance by ear before stretching a performance. Output ONLY a JSON object: "
         '{"action": "...", "estimated_time": "20 min"}'
     )
     prompt += await asyncio.to_thread(user_edit_context, db, user_id, "next_action")
@@ -429,7 +337,8 @@ async def generate_next_action(project_id: str) -> str:
                 client.models.generate_content,
                 model=os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
                 contents=prompt,
-                config=genai_types.GenerateContentConfig(
+                config=bounded_config(
+                    1536, 30,
                     temperature=0.5,
                     response_mime_type="application/json",
                     response_schema={
@@ -444,10 +353,11 @@ async def generate_next_action(project_id: str) -> str:
             ),
             timeout=30,
         )
+        check_generation(response, "action")
         text = response.text.strip()
         parsed = json.loads(text) if text else None
         if parsed and "action" in parsed:
-            return _to_json(parsed)
+            return _to_json(grounded_action(parsed, fragments))
     except Exception:
         logger.warning("Next action generation failed for project %s", project_id)
     return _to_json({"action": "Review fragments and find the connecting thread", "estimated_time": "15 min"})
@@ -461,6 +371,8 @@ PRODUCER_INSTRUCTION = """\
 You are the Producer Agent, the root orchestrator of Pocket Producer's
 agentic pipeline. You combine AI reasoning with deterministic guardrails
 to make reliable creative decisions.
+
+""" + PART_GUIDANCE + """
 
 ## Architecture: Agent reasoning + deterministic guardrails
 
@@ -637,6 +549,9 @@ producer_agent = LlmAgent(
     name="producer",
     model=os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
     instruction=PRODUCER_INSTRUCTION,
+    generate_content_config=bounded_config(4096, 30),
+    before_model_callback=count_turn,
+    after_model_callback=validate_turn,
     # Memory must stay an AgentTool. As a sub_agent, the AutoFlow transfer
     # hands the session to Memory, its reply becomes the final response, and
     # Producer never emits its decision JSON.

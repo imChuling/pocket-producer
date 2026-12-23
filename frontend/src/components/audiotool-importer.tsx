@@ -1,19 +1,22 @@
 "use client";
 
-import { useCallback, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Cable, ChevronDown, FolderOpen, Loader2, Check } from "lucide-react";
 import { useAudiotool } from "@/hooks/use-audiotool";
 import { AUDIOTOOL_PROVENANCE, listImportableSampleNames } from "@/lib/audiotool/import-project";
+import { downloadSamples } from "@/lib/audiotool/download-samples";
 import { mixSamplesToWav } from "@/lib/audiotool/mix-samples";
 import { getIdToken } from "@/lib/firebase";
 import { linkAudiotoolInsert } from "@/lib/api";
 
 interface AudiotoolImporterProps {
-  onImported: () => void;
+  onImported: (fragmentId: string) => void;
 }
 
 export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
   const audiotool = useAudiotool();
+  const activeImport = useRef<AbortController | null>(null);
+  useEffect(() => () => activeImport.current?.abort(), []);
   const [selectedProject, setSelectedProject] = useState<string | null>(null);
   const [importing, setImporting] = useState(false);
   const [statusMessage, setStatus] = useState<string | null>(null);
@@ -42,14 +45,15 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
       try {
         await audiotool.openProject(projectName);
       } catch {
-        setStatus("Could not open project.");
+        setSelectedProject(null);
+        setStatus("Could not open project. Please try again.");
       }
     },
     [audiotool],
   );
 
   const handleImport = useCallback(async () => {
-    if (!selectedProject || importing) return;
+    if (!selectedProject || audiotool.openProjectName !== selectedProject || importing) return;
     const doc = audiotool.document();
     const samples = audiotool.samples();
     if (!doc || !samples) return;
@@ -57,35 +61,31 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
     const display =
       audiotool.projects.find((p) => p.name === selectedProject)
         ?.displayName ?? selectedProject;
+    const controller = new AbortController();
+    activeImport.current = controller;
+    const { signal } = controller;
     setImporting(true);
     setStatus("Downloading samples...");
     try {
       const sampleNames = listImportableSampleNames(doc);
       if (sampleNames.length === 0) {
         setStatus("No audio found in this project.");
-        setImporting(false);
         return;
       }
 
-      const blobs: Blob[] = [];
-      for (const name of sampleNames) {
-        const blob = await samples.download(name, { format: "wav" });
-        if (!(blob instanceof Error)) {
-          const wavBlob =
-            blob.type === "audio/wav"
-              ? blob
-              : new Blob([blob], { type: "audio/wav" });
-          blobs.push(wavBlob);
-        }
-      }
+      const files = await downloadSamples(samples, sampleNames, signal, (done) =>
+        setStatus(`Downloading samples (${done}/${sampleNames.length})…`),
+      );
+      signal.throwIfAborted();
+      const blobs = files.map(({ blob }) => blob);
       if (blobs.length === 0) {
         setStatus("Could not download any samples.");
-        setImporting(false);
         return;
       }
 
       setStatus("Mixing audio...");
       const mixed = await mixSamplesToWav(blobs);
+      signal.throwIfAborted();
 
       // The whole project becomes one fragment, named after the project.
       setStatus("Saving to library...");
@@ -96,6 +96,8 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
         `${AUDIOTOOL_PROVENANCE} project "${display}".`,
       );
       const token = await getIdToken();
+      signal.throwIfAborted();
+      // Once a save starts, let it finish so the project link is never orphaned.
       if (!token) throw new Error("Not signed in");
       const response = await fetch("/api/ingest", {
         method: "POST",
@@ -104,21 +106,24 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
       });
       if (response.ok) {
         const data = (await response.json()) as { fragment_id: string };
-        // Create a Pocket Producer project mirroring this Audiotool project.
-        await linkAudiotoolInsert({
+        onImported(data.fragment_id);
+        // The recording is already usable while its project mirror is saved.
+        const linked = await linkAudiotoolInsert({
           audiotool_project_id: selectedProject,
           display_name: display,
           fragment_id: data.fragment_id,
-        }).catch(() => {});
+        }).catch(() => null);
         setImportedProjects((prev) => new Set(prev).add(selectedProject));
-        setStatus(`Imported "${display}"`);
-        onImported();
+        const missing = sampleNames.length - blobs.length;
+        const message = linked ? `Imported "${display}".` : "Saved to library. Project link failed.";
+        setStatus(missing ? `${message} ${missing} of ${sampleNames.length} samples unavailable.` : message);
       } else {
         setStatus("Upload failed.");
       }
     } catch {
-      setStatus("Import failed.");
+      if (!signal.aborted) setStatus("Import failed.");
     } finally {
+      activeImport.current = null;
       setImporting(false);
     }
   }, [audiotool, selectedProject, importing, onImported]);
@@ -151,7 +156,8 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
   }
 
   // Connected: project picker and import button.
-  const isProjectOpen = audiotool.status === "project-open" && selectedProject;
+  const isProjectOpen = audiotool.status === "project-open" &&
+    selectedProject !== null && audiotool.openProjectName === selectedProject;
   const alreadyImported =
     selectedProject !== null && importedProjects.has(selectedProject);
 
@@ -206,6 +212,11 @@ export function AudiotoolImporter({ onImported }: AudiotoolImporterProps) {
             <>
               <Loader2 size={14} className="animate-spin" />
               {status ?? "Importing..."}
+            </>
+          ) : selectedProject && !isProjectOpen ? (
+            <>
+              <Loader2 size={14} className="animate-spin" />
+              Opening project…
             </>
           ) : alreadyImported ? (
             <>

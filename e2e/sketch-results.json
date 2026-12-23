@@ -1,0 +1,398 @@
+{
+  "protocol": "sketch-protocol.md",
+  "source": "Local FSLD research-eligible previews and MUSDB18-HQ test stems",
+  "processing": "sketch_data.py, sketch_songs.py, train_sketch.py, sketch_route.py, sketch_replay.py, sketch_transfer_roles.py",
+  "local_run": "2026-12-20",
+  "heldout": {
+    "sha256": "4ead9896ccdae23941b539cae824df4b3190db3cf21de10ab8ba18e57739120a",
+    "test": 322,
+    "transfer": {
+      "vocal": 37,
+      "drums": 37
+    },
+    "fs": {
+      "total": {
+        "absent": 322,
+        "false_any": 25,
+        "present": 321,
+        "v1_first": 198,
+        "first": 260,
+        "offered": 213,
+        "correct_offered": 201
+      },
+      "by_query": {
+        "drums": {
+          "absent": 117,
+          "false_any": 11,
+          "present": 117,
+          "v1_first": 72,
+          "first": 98,
+          "offered": 79,
+          "correct_offered": 75
+        },
+        "bass": {
+          "absent": 57,
+          "false_any": 4,
+          "present": 56,
+          "v1_first": 31,
+          "first": 48,
+          "offered": 39,
+          "correct_offered": 38
+        },
+        "melody": {
+          "absent": 60,
+          "false_any": 5,
+          "present": 60,
+          "v1_first": 37,
+          "first": 43,
+          "offered": 36,
+          "correct_offered": 32
+        },
+        "chords": {
+          "absent": 14,
+          "false_any": 0,
+          "present": 14,
+          "v1_first": 9,
+          "first": 11,
+          "offered": 8,
+          "correct_offered": 8
+        },
+        "guitar": {
+          "absent": 10,
+          "false_any": 1,
+          "present": 10,
+          "v1_first": 6,
+          "first": 7,
+          "offered": 6,
+          "correct_offered": 5
+        },
+        "vocal": {
+          "absent": 19,
+          "false_any": 2,
+          "present": 19,
+          "v1_first": 10,
+          "first": 14,
+          "offered": 13,
+          "correct_offered": 12
+        },
+        "piano": {
+          "absent": 45,
+          "false_any": 2,
+          "present": 45,
+          "v1_first": 33,
+          "first": 39,
+          "offered": 32,
+          "correct_offered": 31
+        }
+      }
+    },
+    "large": {
+      "total": {
+        "absent": 322,
+        "false_any": 13,
+        "present": 321,
+        "v1_first": 127,
+        "first": 227,
+        "offered": 134,
+        "correct_offered": 122
+      },
+      "by_query": {
+        "drums": {
+          "absent": 117,
+          "false_any": 11,
+          "present": 117,
+          "v1_first": 45,
+          "first": 82,
+          "offered": 56,
+          "correct_offered": 46
+        },
+        "bass": {
+          "absent": 57,
+          "false_any": 0,
+          "present": 56,
+          "v1_first": 19,
+          "first": 41,
+          "offered": 18,
+          "correct_offered": 18
+        },
+        "melody": {
+          "absent": 60,
+          "false_any": 0,
+          "present": 60,
+          "v1_first": 22,
+          "first": 39,
+          "offered": 20,
+          "correct_offered": 20
+        },
+        "chords": {
+          "absent": 14,
+          "false_any": 0,
+          "present": 14,
+          "v1_first": 6,
+          "first": 9,
+          "offered": 6,
+          "correct_offered": 6
+        },
+        "guitar": {
+          "absent": 10,
+          "false_any": 0,
+          "present": 10,
+          "v1_first": 4,
+          "first": 6,
+          "offered": 3,
+          "correct_offered": 3
+        },
+        "vocal": {
+          "absent": 19,
+          "false_any": 1,
+          "present": 19,
+          "v1_first": 11,
+          "first": 15,
+          "offered": 12,
+          "correct_offered": 11
+        },
+        "piano": {
+          "absent": 45,
+          "false_any": 1,
+          "present": 45,
+          "v1_first": 20,
+          "first": 35,
+          "offered": 19,
+          "correct_offered": 18
+        }
+      }
+    },
+    "songs": {
+      "total": {
+        "absent": 37,
+        "false_any": 8,
+        "present": 36,
+        "v1_first": 11,
+        "first": 19,
+        "offered": 18,
+        "correct_offered": 10
+      },
+      "by_query": {
+        "vocal": {
+          "absent": 37,
+          "false_any": 8,
+          "present": 36,
+          "v1_first": 11,
+          "first": 19,
+          "offered": 18,
+          "correct_offered": 10
+        }
+      }
+    },
+    "instruments": {
+      "total": {
+        "absent": 55,
+        "false_any": 14,
+        "present": 54,
+        "v1_first": 31,
+        "first": 34,
+        "offered": 39,
+        "correct_offered": 28
+      },
+      "by_query": {
+        "guitar": {
+          "absent": 10,
+          "false_any": 4,
+          "present": 9,
+          "v1_first": 5,
+          "first": 5,
+          "offered": 8,
+          "correct_offered": 5
+        },
+        "piano": {
+          "absent": 45,
+          "false_any": 10,
+          "present": 45,
+          "v1_first": 26,
+          "first": 29,
+          "offered": 31,
+          "correct_offered": 23
+        }
+      }
+    },
+    "pitched": {
+      "total": {
+        "absent": 205,
+        "false_any": 17,
+        "present": 144,
+        "v1_first": 79,
+        "first": 92,
+        "offered": 58,
+        "correct_offered": 46
+      },
+      "by_query": {
+        "bass": {
+          "absent": 57,
+          "false_any": 5,
+          "present": 36,
+          "v1_first": 19,
+          "first": 23,
+          "offered": 11,
+          "correct_offered": 8
+        },
+        "melody": {
+          "absent": 60,
+          "false_any": 5,
+          "present": 46,
+          "v1_first": 24,
+          "first": 30,
+          "offered": 19,
+          "correct_offered": 16
+        },
+        "chords": {
+          "absent": 14,
+          "false_any": 2,
+          "present": 11,
+          "v1_first": 6,
+          "first": 8,
+          "offered": 7,
+          "correct_offered": 5
+        },
+        "guitar": {
+          "absent": 10,
+          "false_any": 2,
+          "present": 8,
+          "v1_first": 5,
+          "first": 5,
+          "offered": 4,
+          "correct_offered": 2
+        },
+        "vocal": {
+          "absent": 19,
+          "false_any": 0,
+          "present": 7,
+          "v1_first": 4,
+          "first": 3,
+          "offered": 1,
+          "correct_offered": 1
+        },
+        "piano": {
+          "absent": 45,
+          "false_any": 3,
+          "present": 36,
+          "v1_first": 21,
+          "first": 23,
+          "offered": 16,
+          "correct_offered": 14
+        }
+      }
+    }
+  },
+  "original_probe": {
+    "v1": {
+      "absent": 322,
+      "false_any": 319,
+      "present": 321,
+      "offered": 319,
+      "correct_first": 174,
+      "correct_any": 254
+    },
+    "across": {
+      "absent": 322,
+      "false_any": 19,
+      "present": 321,
+      "offered": 111,
+      "correct_first": 98,
+      "correct_any": 101
+    },
+    "tempo_controlled": {
+      "n": 144,
+      "full": 109,
+      "pulse": 89,
+      "v1": 99
+    }
+  },
+  "added_router_posthoc": {
+    "v1": {
+      "absent": 322,
+      "false_any": 319,
+      "present": 321,
+      "offered": 319,
+      "correct_first": 174,
+      "correct_any": 254
+    },
+    "across": {
+      "absent": 322,
+      "false_any": 30,
+      "present": 321,
+      "offered": 167,
+      "correct_first": 154,
+      "correct_any": 155
+    },
+    "tempo_controlled": {
+      "n": 144,
+      "full": 109,
+      "pulse": 89,
+      "v1": 99
+    }
+  },
+  "final_router_posthoc": {
+    "v1": {
+      "absent": 322,
+      "false_any": 319,
+      "present": 321,
+      "offered": 319,
+      "correct_first": 174,
+      "correct_any": 254
+    },
+    "across": {
+      "absent": 322,
+      "false_any": 30,
+      "present": 321,
+      "offered": 167,
+      "correct_first": 154,
+      "correct_any": 155
+    },
+    "tempo_controlled": {
+      "n": 144,
+      "full": 109,
+      "pulse": 89,
+      "v1": 99
+    }
+  },
+  "before_vocal_guard": {
+    "vocal": {
+      "n": 37,
+      "old_drum": 0,
+      "new_drum": 6
+    },
+    "drums": {
+      "n": 37,
+      "old_drum": 19,
+      "new_drum": 36
+    }
+  },
+  "after_vocal_guard": {
+    "vocal": {
+      "n": 37,
+      "old_drum": 0,
+      "new_drum": 0
+    },
+    "drums": {
+      "n": 37,
+      "old_drum": 19,
+      "new_drum": 36
+    }
+  },
+  "sha256_routed": "62414a11f88cd7144d9dcd03f382336b5bbd2398024d2c5aed081f7bc191ee23",
+  "sha256_fs_manifest": "27576a06f8ac8eba3f633e5273f4acb0a0b809a0f51ba11dd8385cf3f9a63818",
+  "sha256_v1": "7d5e7d61c0c2e801b4b195298fe0a449853877082fa5ccc2e086269b3db0b8ad",
+  "train": {
+    "usable": 456,
+    "pulse_pairs": 60790,
+    "pulse_positive": 8801,
+    "tonal_pairs": 9589,
+    "tonal_positive": 3496
+  },
+  "dev": {
+    "usable": 138,
+    "drum_cutoff": 0.8653029161045296,
+    "tonal_cutoff": 0.5629938466847771
+  },
+  "human_votes": 0
+}

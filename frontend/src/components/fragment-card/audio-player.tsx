@@ -9,7 +9,7 @@ interface AudioPlayerProps {
   displayTitle: string;
   fragmentKey?: string | null;
   bpm?: number | null;
-  isProcessing: boolean;
+  hasAudio: boolean;
   editing: boolean;
   editTitle: string;
   onEditTitleChange: (v: string) => void;
@@ -24,7 +24,7 @@ export function AudioPlayer({
   displayTitle,
   fragmentKey,
   bpm,
-  isProcessing,
+  hasAudio,
   editing,
   editTitle,
   onEditTitleChange,
@@ -33,24 +33,19 @@ export function AudioPlayer({
   onCancelEditing,
   inputRef,
 }: AudioPlayerProps) {
+  const [playError, setPlayError] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [loadingAudio, setLoadingAudio] = useState(false);
   const [progress, setProgress] = useState(0);
   const [duration, setDuration] = useState(0);
-  const [dragging, setDragging] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const objectUrlRef = useRef<string | null>(null);
-  const mountedRef = useRef(true);
+  const audition = useRef<AbortController | null>(null);
   const playingRef = useRef(false);
-  const progressBarRef = useRef<HTMLDivElement | null>(null);
-  const draggingRef = useRef(false);
-  // Tracks the drag listeners so an unmount mid-drag can remove them.
-  const dragCleanupRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     return () => {
-      mountedRef.current = false;
-      dragCleanupRef.current?.();
+      audition.current?.abort();
       const audio = audioRef.current;
       if (audio) {
         audio.pause();
@@ -68,48 +63,6 @@ export function AudioPlayer({
     };
   }, []);
 
-  function ratioFromX(clientX: number): number {
-    const bar = progressBarRef.current;
-    if (!bar) return 0;
-    const rect = bar.getBoundingClientRect();
-    return Math.max(0, Math.min(1, (clientX - rect.left) / rect.width));
-  }
-
-  function handleSeekDown(e: React.MouseEvent<HTMLDivElement>) {
-    e.preventDefault();
-    draggingRef.current = true;
-    setDragging(true);
-    const ratio = ratioFromX(e.clientX);
-    setProgress(ratio);
-
-    let lastRatio = ratio;
-
-    const onMove = (ev: MouseEvent) => {
-      if (!draggingRef.current) return;
-      lastRatio = ratioFromX(ev.clientX);
-      setProgress(lastRatio);
-    };
-    const onUp = () => {
-      draggingRef.current = false;
-      setDragging(false);
-      const audio = audioRef.current;
-      if (audio) {
-        const d = Number.isFinite(audio.duration) && audio.duration > 0
-          ? audio.duration : duration;
-        if (d > 0) audio.currentTime = lastRatio * d;
-      }
-      removeListeners();
-    };
-    const removeListeners = () => {
-      window.removeEventListener("mousemove", onMove);
-      window.removeEventListener("mouseup", onUp);
-      dragCleanupRef.current = null;
-    };
-    window.addEventListener("mousemove", onMove);
-    window.addEventListener("mouseup", onUp);
-    dragCleanupRef.current = removeListeners;
-  }
-
   function formatTime(sec: number): string {
     if (!Number.isFinite(sec) || sec < 0) return "0:00";
     const m = Math.floor(sec / 60);
@@ -118,29 +71,43 @@ export function AudioPlayer({
   }
 
   const togglePlay = useCallback(async () => {
-    if (audioRef.current) {
-      if (playingRef.current) {
-        audioRef.current.pause();
-        playingRef.current = false;
-        setPlaying(false);
-      } else {
-        audioRef.current.play();
-        playingRef.current = true;
-        setPlaying(true);
-      }
+    setPlayError(false);
+    if (playingRef.current) {
+      window.dispatchEvent(new Event("pp:stop-auditions"));
       return;
     }
+    // Only the active card listens. A later play or record click also
+    // cancels downloads that haven't reached audio.play() yet.
+    window.dispatchEvent(new Event("pp:stop-auditions"));
+    const controller = new AbortController();
+    audition.current = controller;
+    const { signal } = controller;
+    window.addEventListener("pp:stop-auditions", () => {
+      controller.abort();
+      audioRef.current?.pause();
+      playingRef.current = false;
+      setPlaying(false);
+      setLoadingAudio(false);
+    }, { once: true, signal });
 
     setLoadingAudio(true);
     try {
+      if (audioRef.current) {
+        await audioRef.current.play();
+        if (signal.aborted) return;
+        playingRef.current = true;
+        setPlaying(true);
+        return;
+      }
       const res = await fetch(`/api/fragments/${fragmentId}/audio`, {
+        signal,
         headers: { Authorization: `Bearer ${await getIdToken()}` },
       });
       if (!res.ok) throw new Error("Failed to load audio");
       const blob = await res.blob();
       // The card may have gone while the audio loaded; a clip that starts
       // now would play with no UI to stop it and hold its blob until unload.
-      if (!mountedRef.current) return;
+      if (signal.aborted) return;
       const url = URL.createObjectURL(blob);
       objectUrlRef.current = url;
 
@@ -153,7 +120,7 @@ export function AudioPlayer({
           realDuration = d;
           setDuration(d);
         }
-        if (!draggingRef.current && realDuration > 0) {
+        if (realDuration > 0) {
           setProgress(audio.currentTime / realDuration);
         }
       };
@@ -187,12 +154,12 @@ export function AudioPlayer({
       };
 
       audio.onended = () => {
-        if (draggingRef.current) return;
         playingRef.current = false;
         setPlaying(false);
         setProgress(0);
       };
       audio.onerror = () => {
+        setPlayError(true);
         playingRef.current = false;
         setPlaying(false);
         if (objectUrlRef.current) {
@@ -203,21 +170,23 @@ export function AudioPlayer({
       };
       audioRef.current = audio;
       await audio.play();
+      if (signal.aborted) return;
       playingRef.current = true;
       setPlaying(true);
     } catch {
-      // Load or playback failed; no error is shown.
+      if (!signal.aborted) setPlayError(true);
     } finally {
-      setLoadingAudio(false);
+      if (!signal.aborted) setLoadingAudio(false);
     }
   }, [fragmentId]);
 
   return (
     <div className="space-y-2.5">
+      {playError && <p role="alert" className="text-xs text-amber-700">Playback failed. Try again.</p>}
       <div className="flex items-center gap-3">
         <button
           onClick={togglePlay}
-          disabled={isProcessing || loadingAudio}
+          disabled={!hasAudio || loadingAudio}
           className="flex-shrink-0 w-11 h-11 rounded-full flex items-center justify-center hover:scale-105 transition-all duration-200 cursor-pointer disabled:opacity-30 btn-press"
           style={{
             background: playing
@@ -281,27 +250,24 @@ export function AudioPlayer({
           <span className="font-mono text-[10px] text-slate w-8 text-right flex-shrink-0">
             {formatTime((progress * duration) || 0)}
           </span>
-          <div
-            ref={progressBarRef}
-            onMouseDown={handleSeekDown}
-            className="flex-1 py-2 cursor-pointer relative group/bar select-none"
-          >
-            <div className="h-1 bg-powder rounded-full relative">
-              <div
-                className="h-full rounded-full"
-                style={{
-                  width: `${progress * 100}%`,
-                  background: "linear-gradient(90deg, #b0d4be, #4a8c62)",
-                }}
-              />
-            </div>
-            <div
-              className={`absolute w-3.5 h-3.5 rounded-full bg-white shadow-md border-2 border-[#8bbfa0] transition-opacity ${
-                dragging ? "opacity-100 scale-110" : playing ? "opacity-100 group-hover/bar:scale-110" : "opacity-0 group-hover/bar:opacity-100"
-              }`}
-              style={{ left: `calc(${progress * 100}% - 7px)`, top: "50%", marginTop: "-7px" }}
-            />
-          </div>
+          <input
+            type="range"
+            min={0}
+            max={duration || 1}
+            step={0.01}
+            disabled={!duration}
+            value={progress * duration}
+            aria-label={`Seek ${displayTitle}`}
+            aria-valuetext={`${formatTime(progress * duration)} of ${formatTime(duration)}`}
+            className="h-9 min-w-0 flex-1 cursor-pointer accent-[#4a8c62]"
+            onChange={event => {
+              const audio = audioRef.current;
+              if (!audio || !duration) return;
+              const time = event.currentTarget.valueAsNumber;
+              audio.currentTime = time;
+              setProgress(time / duration);
+            }}
+          />
           <span className="font-mono text-[10px] text-slate w-8 flex-shrink-0">
             {formatTime(duration || 0)}
           </span>

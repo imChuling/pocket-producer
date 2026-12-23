@@ -1,3 +1,4 @@
+import { StrictMode } from "react";
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -42,6 +43,8 @@ describe("AudioRecorder", () => {
   let getUserMedia: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
+    // jsdom has no canvas. Chrome covers the actual recording animation.
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(null);
     FakeRecorder.instances = [];
     getUserMedia = vi.fn(
       () =>
@@ -59,7 +62,38 @@ describe("AudioRecorder", () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
     vi.unstubAllGlobals();
+  });
+
+  it("records in Strict Mode and releases the microphone even if the stream ends", async () => {
+    const save = vi.fn();
+    const stop = vi.fn();
+    render(<StrictMode><AudioRecorder onRecorded={save} /></StrictMode>);
+    fireEvent.click(screen.getByRole("button", { name: "Start recording" }));
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeDisabled();
+    await act(async () => grant({ getTracks: () => [{ stop }] }));
+    expect(screen.getByRole("button", { name: "Stop recording" })).toBeEnabled();
+    act(() => FakeRecorder.instances[0].stop());
+    expect(screen.getByRole("button", { name: "Start recording" })).toBeEnabled();
+    expect(save).toHaveBeenCalledOnce();
+    expect(stop).toHaveBeenCalledOnce();
+  });
+
+  it("does not start a second take before the previous stop event or save an empty take", async () => {
+    const save = vi.fn();
+    render(<AudioRecorder onRecorded={save} />);
+    const button = screen.getByRole("button", { name: "Start recording" });
+    fireEvent.click(button);
+    await act(async () => grant({ getTracks: () => [{ stop: vi.fn() }] }));
+    const first = FakeRecorder.instances[0];
+    first.stop = () => { first.state = "inactive"; };
+    fireEvent.click(button);
+    fireEvent.click(button);
+    expect(getUserMedia).toHaveBeenCalledOnce();
+    act(() => first.onstop?.());
+    expect(save).not.toHaveBeenCalled();
+    expect(screen.getByRole("alert")).toHaveTextContent(/empty/i);
   });
 
   it("opens one recorder when the button is clicked again during the permission prompt", async () => {

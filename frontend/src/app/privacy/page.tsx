@@ -42,7 +42,7 @@ export default function PrivacyPage() {
               <li>Analyze and tag your music fragments using AI models</li>
               <li>Find connections between your fragments via vector similarity search</li>
               <li>Assemble related fragments into projects with rescue scores</li>
-              <li>Generate your Creative DNA profile (aggregated from your own data only)</li>
+              <li>Calculate library statistics from your own fragments and projects</li>
               <li>Provide personalized next-action suggestions</li>
             </ul>
             <p>
@@ -74,7 +74,7 @@ export default function PrivacyPage() {
               <li><strong>Firebase Authentication</strong>: user identity verification</li>
             </ul>
             <p>
-              All data is stored in the <strong>us-central1</strong> region. No data is shared with
+              Cloud recordings are stored in the <strong>us-central1</strong> region. No data is shared with
               third parties for advertising, analytics, or any purpose beyond operating this service.
             </p>
           </section>
@@ -82,7 +82,19 @@ export default function PrivacyPage() {
           <section>
             <h2 className="font-heading text-base font-medium text-obsidian mb-2">Data Retention</h2>
             <p>
-              Your data is retained for as long as your account exists. Audio recordings are stored in
+              If you turn on “Remember my choices”, explicit choices about pairings are stored
+              in this browser for your account. They can change the order of future previews
+              on this device. Use Clear choices to erase them. Saving a project mix stores the
+              recording IDs and playback settings with the project.
+            </p>
+            <p>
+              When you stop recording, Capture tries to keep a recovery copy in this browser.
+              It removes the copy when the server confirms the save or you discard it.
+              After a refresh, sign in with the same account to retry or download the take.
+              Clearing site data deletes local copies, including unsaved recordings.
+            </p>
+            <p>
+              Your cloud data is retained for as long as your account exists. Audio recordings are stored in
               Google Cloud Storage; all other data is stored in MongoDB Atlas. There is no automatic
               expiration or deletion schedule.
             </p>

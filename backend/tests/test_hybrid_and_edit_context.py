@@ -156,6 +156,11 @@ def test_memory_neighbours_carry_their_scores_only_in_hybrid_mode(monkeypatch):
         assert shown[0]["computed_signals"]["fusion_at_or_above_threshold"] is True
         assert shown[1]["computed_signals"]["fusion_pair_score"] == "no score"
         assert len(ctx.neighbour_scores) == 2
+        # Keep the measured score in the prompt without copying the vectors.
+        context = json.loads(memory._to_json({"neighbors": shown}))
+        assert context["neighbors"][0]["computed_signals"] == shown[0]["computed_signals"]
+        assert "representations" not in context["neighbors"][0]
+        assert "representations" in shown[0]
         guidance = memory._with_fusion_guidance({"neighbors": []})["fusion_score_guidance"]
         assert fg.GROUPING_PRIORITY in guidance and "strong evidence" not in guidance
     finally:
@@ -218,7 +223,8 @@ class _FakeRunner:
             create_session=create_session, delete_session=delete_session
         )
 
-    async def run_async(self, user_id, session_id, new_message):
+    async def run_async(self, user_id, session_id, new_message, run_config):
+        assert run_config.max_llm_calls == 24
         self.prompts.append(new_message.parts[0].text)
         if False:
             yield None
@@ -354,3 +360,27 @@ def test_tagging_prompt_gets_the_block_and_is_unchanged_without_it(monkeypatch):
     flatten = lambda c: json.dumps(c, default=str)  # noqa: E731
     assert "BLOCK" not in flatten(plain)
     assert "BLOCK" in flatten(with_block)
+
+
+def test_agent_results_exclude_vector_payloads_without_mutating_data():
+    from agents._serialization import to_json
+
+    doc = {
+        "_id": ObjectId(), "tags": ["drums"], "notes": "Keep the snare",
+        "embedding": [0.5] * 1024,
+        "representations": {
+            "audio_semantic": {"vector": [0.1] * 1024},
+            "beat_frames": {"chroma": [[0.123] * 12] * 100},
+        },
+        "audio_features": {"bpm": 120},
+        "computed_signals": {"fusion_pair_score": 0.98, "tempo_proximity": 1.0},
+    }
+    payload = {"fragment": doc, "documents": [doc], "fragments": [doc], "neighbors": [doc]}
+    result = json.loads(to_json(payload))
+    rows = [result[k][0] for k in ("documents", "fragments", "neighbors")]
+    for item in [result["fragment"], *rows]:
+        assert "representations" not in item and "embedding" not in item
+        assert item["computed_signals"] == doc["computed_signals"]
+        assert item["audio_features"] == doc["audio_features"]
+        assert item["notes"] == doc["notes"] and item["tags"] == doc["tags"]
+    assert len(doc["embedding"]) == len(doc["representations"]["audio_semantic"]["vector"]) == 1024

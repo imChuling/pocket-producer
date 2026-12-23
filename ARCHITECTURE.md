@@ -1,5 +1,76 @@
 # Architecture
 
+> [Round twenty-five](e2e/round-twenty-five.md) adds per-pitch timing
+> evidence, a tonic and mode prior, and a pitch-only audition. Project cue
+> alignment preserves inter-note timing. The device can estimate adjustment
+> ranges from explicit comparisons without changing playback.
+
+> [Round twenty-four](e2e/round-twenty-four.md) adds an optional vocal
+> phrase clock and functional harmony evidence. Audition starts as recorded.
+> Timing only locks pitch and phrasing. The server rechecks every version
+> before saving. Split preference histories can produce no hint.
+
+> [Round twenty-three](e2e/round-twenty-three.md) scores pitch and entrance
+> jointly for voluntary vocal auditions. A second timing check can reject an
+> unsupported entrance. A learned accompaniment score reranks the pool.
+> Piano and guitar version hints use separate histories on the device.
+
+
+> [Round twenty-two](e2e/round-twenty-two.md) compares a vocal edit with
+> keeping the original key and phrasing. The browser offers the recorded,
+> guarded and more heavily edited versions for the same candidate. Confirmation
+> checks the selected settings against recomputed options. Preference hints
+> use opposite votes for versions of the same recordings on this device.
+
+> [Round twenty-one](e2e/round-twenty-one.md) adds a vocal-only backing
+> predictor to explicit harmony exploration. The optional monotone time map
+> is shared by audition, project playback and WAV export. Automatic decisions
+> stay bounded. A vote refers to the exact arrangement that was heard.
+
+> [Round twenty](e2e/round-twenty.md) keeps automatic decisions on the bounded
+> checkpoint. On request, a harmonic model compares foreign parts and a separate
+> alignment model proposes an edit. Library previews, Projects and WAV rendering
+> share the same local audio transform. Only confirmed mixes store the edit.
+
+> [Round nineteen](e2e/round-nineteen.md) adds a local multi-resolution
+> time model and two opt-in search policies. The bounded checkpoint keeps
+> R18 abstentions and the previous maximum number of automatic results.
+> The guarded research checkpoint can recover additional pairs at the cost
+> of more false offers. Personalization groups explicit choices by their
+> original query and discounts older comparisons. No shared weights change.
+
+> [Round eighteen](e2e/round-eighteen.md) optionally scans the full owner's
+> directory for cross-recording fits. At nine or more filtered candidates the
+> local R18 checkpoint uses batched retrieval, a size-dependent cutoff and
+> temporal reranking. The separate compare endpoint is listening-only.
+> Optional on-device validation excludes previously heard pairs sharing
+> either recording. The production configuration remains unchanged.
+
+> [Round seventeen](e2e/round-seventeen.md) adds a local pulse model for
+> 2–8 post-filter candidates. Its package keeps round sixteen for single
+> and larger requests. An opt-in browser model learns from explicit
+> post-audition votes within the eligible set. No vote is sent to the DAW
+> or shared model. See the [protocol](e2e/recall-protocol.md).
+
+> [Round sixteen](e2e/round-sixteen.md) adds opt-in cross-recording search
+> with separate pulse and pitch scores. With model-first enabled and
+> `POCKET_SKETCH_WEIGHTS` set, the Library requests `search=across`.
+> An empty shortlist is valid. Only an explicit action restores the
+> previous search. Confirmation checks the same mode and part filter.
+
+> [Round fifteen](e2e/round-fifteen.md) adds an optional locally trained
+> Part Match v1 checkpoint for library retrieval. Set `POCKET_PART_MATCH_WEIGHTS`
+> to its absolute path in the isolated model-first experiment. Leaving it
+> unset keeps the previous scoring policy. Paired projects also support
+> non-destructive timing, loop, balance, saved settings and a local WAV export.
+
+> An opt-in [model-first experiment](e2e/round-fourteen.md) supports audition
+> and confirmation without a DAW. Set `POCKET_GROUPING_MODE=model_first` and
+> `POCKET_ENABLE_CLAP=1` before backend startup with the Fusion artifact and
+> MS-CLAP available. Use a separate test library. Restore the previous mode and
+> restart to return to the workflow described below. Switching modes does not
+> remove projects or retroactively analyze recordings.
+
 How Pocket Producer works, from the moment a musician records an idea to
 the moment a stored fragment lands in an open Audiotool session. The data is
 followed through capture, grouping, session ranking and feedback, then

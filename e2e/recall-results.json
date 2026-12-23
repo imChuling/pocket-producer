@@ -1,0 +1,592 @@
+{
+  "date_utc": "2026-12-20",
+  "protocol": "recall-protocol.md",
+  "sources": "local research-eligible FSLD previews, MUSDB18-HQ tempo proxy. See e2e/round-seventeen.md",
+  "manifest_sha256": "27576a06f8ac8eba3f633e5273f4acb0a0b809a0f51ba11dd8385cf3f9a63818",
+  "training": {
+    "sources": 456,
+    "dev": 138,
+    "pairs": 60790,
+    "positive": 8801,
+    "selection": [
+      "456 60790 8801",
+      "dev first 2630 6192 negative pools 6624",
+      "mix 0 utility 2340",
+      "dev first 3091 6192 negative pools 6624",
+      "mix 0.25 utility 2790",
+      "dev first 3451 6192 negative pools 6624",
+      "mix 0.5 utility 3152",
+      "dev first 3570 6192 negative pools 6624",
+      "mix 0.75 utility 3278",
+      "dev first 3592 6192 negative pools 6624",
+      "mix 1 utility 3312",
+      "0.4356180191617143 0.23875164770739632"
+    ],
+    "repeat_identical": true
+  },
+  "frozen": {
+    "sha256": "0145eb506a4588152c241e41d431c83a59134133788466474b40e774a72b1a04",
+    "fresh": {
+      "r16": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 77,
+        "correct_first": 74,
+        "correct_any": 74
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 5,
+        "present": 148,
+        "offered": 99,
+        "correct_first": 98,
+        "correct_any": 98
+      },
+      "delta_ci": {
+        "recall": [
+          0.0968,
+          0.2299
+        ],
+        "false_any": [
+          -0.0455,
+          0.019
+        ]
+      },
+      "users": 65
+    },
+    "history": {
+      "r16": {
+        "absent": 322,
+        "false_any": 30,
+        "present": 321,
+        "offered": 167,
+        "correct_first": 154,
+        "correct_any": 155
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 27,
+        "present": 321,
+        "offered": 186,
+        "correct_first": 178,
+        "correct_any": 180
+      },
+      "delta_ci": {
+        "recall": [
+          0.014,
+          0.1406
+        ],
+        "false_any": [
+          -0.0491,
+          0.0302
+        ]
+      },
+      "users": 66
+    },
+    "stress": {
+      "r16": {
+        "absent": 322,
+        "false_any": 23,
+        "present": 321,
+        "offered": 110,
+        "correct_first": 90,
+        "correct_any": 95
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 13,
+        "present": 321,
+        "offered": 40,
+        "correct_first": 29,
+        "correct_any": 31
+      },
+      "delta_ci": {
+        "recall": [
+          -0.2521,
+          -0.1526
+        ],
+        "false_any": [
+          -0.0515,
+          -0.0144
+        ]
+      },
+      "users": 66
+    },
+    "songs": {
+      "r16": {
+        "absent": 37,
+        "false_any": 6,
+        "present": 36,
+        "offered": 16,
+        "correct_first": 10,
+        "correct_any": 10
+      },
+      "r17": {
+        "absent": 37,
+        "false_any": 1,
+        "present": 36,
+        "offered": 10,
+        "correct_first": 10,
+        "correct_any": 10
+      },
+      "delta_ci": {
+        "recall": [
+          -0.1429,
+          0.1429
+        ],
+        "false_any": [
+          -0.25,
+          -0.0278
+        ]
+      },
+      "users": 36
+    }
+  },
+  "size_amendment": {
+    "sha256": "59a30439812f42a8826bac08588d15aec093ccc761ff64fdc1b523311baff4a1",
+    "fresh": {
+      "r16": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 77,
+        "correct_first": 74,
+        "correct_any": 74
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 5,
+        "present": 148,
+        "offered": 99,
+        "correct_first": 98,
+        "correct_any": 98
+      },
+      "delta_ci": {
+        "recall": [
+          0.0968,
+          0.2299
+        ],
+        "false_any": [
+          -0.0455,
+          0.019
+        ]
+      },
+      "users": 65
+    },
+    "history": {
+      "r16": {
+        "absent": 322,
+        "false_any": 30,
+        "present": 321,
+        "offered": 167,
+        "correct_first": 154,
+        "correct_any": 155
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 27,
+        "present": 321,
+        "offered": 186,
+        "correct_first": 178,
+        "correct_any": 180
+      },
+      "delta_ci": {
+        "recall": [
+          0.014,
+          0.1406
+        ],
+        "false_any": [
+          -0.0491,
+          0.0302
+        ]
+      },
+      "users": 66
+    },
+    "stress": {
+      "r16": {
+        "absent": 322,
+        "false_any": 23,
+        "present": 321,
+        "offered": 110,
+        "correct_first": 90,
+        "correct_any": 95
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 31,
+        "present": 321,
+        "offered": 102,
+        "correct_first": 79,
+        "correct_any": 84
+      },
+      "delta_ci": {
+        "recall": [
+          -0.0754,
+          0.0108
+        ],
+        "false_any": [
+          -0.0043,
+          0.0523
+        ]
+      },
+      "users": 66
+    },
+    "fresh32": {
+      "r16": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 61,
+        "correct_first": 56,
+        "correct_any": 56
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 9,
+        "present": 148,
+        "offered": 69,
+        "correct_first": 64,
+        "correct_any": 65
+      },
+      "delta_ci": {
+        "recall": [
+          0.0,
+          0.1197
+        ],
+        "false_any": [
+          -0.0199,
+          0.0473
+        ]
+      },
+      "users": 65
+    },
+    "songs": {
+      "r16": {
+        "absent": 37,
+        "false_any": 6,
+        "present": 36,
+        "offered": 16,
+        "correct_first": 10,
+        "correct_any": 10
+      },
+      "r17": {
+        "absent": 37,
+        "false_any": 1,
+        "present": 36,
+        "offered": 10,
+        "correct_first": 10,
+        "correct_any": 10
+      },
+      "delta_ci": {
+        "recall": [
+          -0.1429,
+          0.1429
+        ],
+        "false_any": [
+          -0.25,
+          -0.0278
+        ]
+      },
+      "users": 36
+    }
+  },
+  "library": {
+    "sha256": "b2dfcb62d29a3b52769bc90fd3b5e5ffc30261e8bf3350c7ff8311225c84bf55",
+    "fresh": {
+      "r16": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 77,
+        "correct_first": 74,
+        "correct_any": 74
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 5,
+        "present": 148,
+        "offered": 99,
+        "correct_first": 98,
+        "correct_any": 98
+      },
+      "delta_ci": {
+        "recall": [
+          0.0968,
+          0.2299
+        ],
+        "false_any": [
+          -0.0455,
+          0.019
+        ]
+      },
+      "users": 65
+    },
+    "history": {
+      "r16": {
+        "absent": 322,
+        "false_any": 30,
+        "present": 321,
+        "offered": 167,
+        "correct_first": 154,
+        "correct_any": 155
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 27,
+        "present": 321,
+        "offered": 186,
+        "correct_first": 178,
+        "correct_any": 180
+      },
+      "delta_ci": {
+        "recall": [
+          0.014,
+          0.1406
+        ],
+        "false_any": [
+          -0.0491,
+          0.0302
+        ]
+      },
+      "users": 66
+    },
+    "stress": {
+      "r16": {
+        "absent": 322,
+        "false_any": 23,
+        "present": 321,
+        "offered": 110,
+        "correct_first": 90,
+        "correct_any": 95
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 23,
+        "present": 321,
+        "offered": 110,
+        "correct_first": 90,
+        "correct_any": 95
+      },
+      "delta_ci": {
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "false_any": [
+          0.0,
+          0.0
+        ]
+      },
+      "users": 66
+    },
+    "fresh32": {
+      "r16": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 61,
+        "correct_first": 56,
+        "correct_any": 56
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 61,
+        "correct_first": 56,
+        "correct_any": 56
+      },
+      "delta_ci": {
+        "recall": [
+          0.0,
+          0.0
+        ],
+        "false_any": [
+          0.0,
+          0.0
+        ]
+      },
+      "users": 65
+    },
+    "songs": {
+      "r16": {
+        "absent": 37,
+        "false_any": 6,
+        "present": 36,
+        "offered": 16,
+        "correct_first": 10,
+        "correct_any": 10
+      },
+      "r17": {
+        "absent": 37,
+        "false_any": 1,
+        "present": 36,
+        "offered": 10,
+        "correct_first": 10,
+        "correct_any": 10
+      },
+      "delta_ci": {
+        "recall": [
+          -0.1429,
+          0.1429
+        ],
+        "false_any": [
+          -0.25,
+          -0.0278
+        ]
+      },
+      "users": 36
+    }
+  },
+  "additional": {
+    "fresh2": {
+      "r16": {
+        "absent": 149,
+        "false_any": 4,
+        "present": 148,
+        "offered": 82,
+        "correct_first": 80,
+        "correct_any": 80
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 1,
+        "present": 148,
+        "offered": 106,
+        "correct_first": 105,
+        "correct_any": 105
+      },
+      "delta_ci": {
+        "recall": [
+          0.0987,
+          0.2449
+        ],
+        "false_any": [
+          -0.0522,
+          0.0
+        ]
+      },
+      "users": 65
+    },
+    "fresh4": {
+      "r16": {
+        "absent": 149,
+        "false_any": 4,
+        "present": 148,
+        "offered": 79,
+        "correct_first": 77,
+        "correct_any": 78
+      },
+      "r17": {
+        "absent": 149,
+        "false_any": 5,
+        "present": 148,
+        "offered": 100,
+        "correct_first": 99,
+        "correct_any": 99
+      },
+      "delta_ci": {
+        "recall": [
+          0.0857,
+          0.2014
+        ],
+        "false_any": [
+          0.0,
+          0.0216
+        ]
+      },
+      "users": 65
+    },
+    "history2": {
+      "r16": {
+        "absent": 322,
+        "false_any": 5,
+        "present": 321,
+        "offered": 154,
+        "correct_first": 153,
+        "correct_any": 153
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 9,
+        "present": 321,
+        "offered": 183,
+        "correct_first": 180,
+        "correct_any": 181
+      },
+      "delta_ci": {
+        "recall": [
+          0.0357,
+          0.1473
+        ],
+        "false_any": [
+          -0.0001,
+          0.0268
+        ]
+      },
+      "users": 66
+    },
+    "history4": {
+      "r16": {
+        "absent": 322,
+        "false_any": 18,
+        "present": 321,
+        "offered": 163,
+        "correct_first": 154,
+        "correct_any": 155
+      },
+      "r17": {
+        "absent": 322,
+        "false_any": 18,
+        "present": 321,
+        "offered": 188,
+        "correct_first": 174,
+        "correct_any": 177
+      },
+      "delta_ci": {
+        "recall": [
+          0.0138,
+          0.1262
+        ],
+        "false_any": [
+          -0.0242,
+          0.0231
+        ]
+      },
+      "users": 66
+    }
+  },
+  "taste_diagnostic": {
+    "human_votes_used": 0,
+    "task": "constructed opposite timbre preferences only. Different draws after standardization",
+    "initial": [
+      {
+        "sign": 1,
+        "n": 149,
+        "before": 72,
+        "after": 72
+      },
+      {
+        "sign": -1,
+        "n": 149,
+        "before": 77,
+        "after": 77
+      }
+    ],
+    "new_draws": [
+      {
+        "sign": 1,
+        "n": 149,
+        "before": 82,
+        "after": 121
+      },
+      {
+        "sign": -1,
+        "n": 149,
+        "before": 67,
+        "after": 110
+      }
+    ]
+  }
+}

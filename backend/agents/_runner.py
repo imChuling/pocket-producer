@@ -2,8 +2,8 @@
 
 Entry point: group_fragment_with_agents(db, user_id, fragment_id).
 
-Producer (root) calls Memory as an AgentTool for relationship discovery,
-then executes the project decision.
+The full workflow uses Memory as an AgentTool. The compact workflow supplies
+precomputed evidence to both agents and checks the proposal before writing.
 """
 
 from __future__ import annotations
@@ -14,9 +14,13 @@ import logging
 from typing import Any
 
 from bson import ObjectId
+from google.adk.agents.invocation_context import LlmCallsLimitExceededError
+from google.adk.agents.run_config import RunConfig
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
+
+from tools.generation import GenerationLimitError, grouping_budget
 
 from .memory import _current_db as memory_db_var
 from .memory import _current_user_id as memory_user_var
@@ -29,6 +33,7 @@ logger = logging.getLogger(__name__)
 # A grouping run makes about twenty model round trips; a shorter limit can cut
 # it off after its tools have grouped the fragment but before the narrative.
 AGENT_TIMEOUT_SECONDS = 240
+MAX_GROUPING_TURNS = 24
 
 _runner: Runner | None = None
 
@@ -70,6 +75,7 @@ async def group_fragment_with_agents(
     db: Any,
     user_id: str,
     fragment_id: str,
+    *, compact: bool = False,
 ) -> dict[str, Any] | None:
     """Run the Producer → Memory pipeline for a processed fragment.
 
@@ -86,16 +92,15 @@ async def group_fragment_with_agents(
 
     session = None
     try:
-        runner = _get_runner()
-        session = await runner.session_service.create_session(
-            app_name="pocket_producer",
-            user_id=user_id,
-        )
+        from .memory import _CONTEXT_FIELDS
 
         frag_doc = await asyncio.to_thread(
             db["fragments"].find_one,
             {"_id": ObjectId(fragment_id), "user_id": user_id},
-            {"title": 1, "text": 1, "notes": 1, "comments": 1, "tags": 1, "emotions": 1, "themes": 1, "key": 1, "bpm": 1},
+            _CONTEXT_FIELDS if compact else {
+                "title": 1, "text": 1, "notes": 1, "comments": 1, "tags": 1, "emotions": 1,
+                "themes": 1, "key": 1, "bpm": 1,
+            },
         )
         context_parts = [f"fragment_id={fragment_id}"]
         if frag_doc:
@@ -123,6 +128,18 @@ async def group_fragment_with_agents(
             {"match_mode": 1},
         )
         match_mode = (settings_doc or {}).get("match_mode", "balanced")
+        if compact:
+            from .compact import group_new_recording
+
+            proposal = await group_new_recording(db, user_id, fragment_id, frag_doc, match_mode)
+            if proposal is not None:
+                return proposal
+
+        runner = _get_runner()
+        session = await runner.session_service.create_session(
+            app_name="pocket_producer",
+            user_id=user_id,
+        )
         match_mode_hints = {
             "strict": (
                 "Match mode: STRICT. Only group fragments on high-confidence "
@@ -167,6 +184,7 @@ async def group_fragment_with_agents(
                 user_id=user_id,
                 session_id=session.id,
                 new_message=message,
+                run_config=RunConfig(max_llm_calls=MAX_GROUPING_TURNS),
             ):
                 _count += 1
                 author = getattr(event, "author", "?")
@@ -183,7 +201,11 @@ async def group_fragment_with_agents(
             return _final, _count
 
         try:
-            final_text, event_count = await asyncio.wait_for(_run(), timeout=AGENT_TIMEOUT_SECONDS)
+            with grouping_budget(MAX_GROUPING_TURNS):
+                final_text, event_count = await asyncio.wait_for(_run(), timeout=AGENT_TIMEOUT_SECONDS)
+        except (GenerationLimitError, LlmCallsLimitExceededError):
+            logger.warning("Grouping stopped at a generation limit")
+            return None
         except TimeoutError:
             logger.warning(
                 "Agent pipeline timed out (%ds) for fragment %s", AGENT_TIMEOUT_SECONDS, fragment_id
@@ -192,10 +214,10 @@ async def group_fragment_with_agents(
 
         result = _try_parse_json(final_text)
         logger.info(
-            "Producer pipeline completed for %s: events=%d result=%s",
+            "Producer pipeline completed for %s: events=%d parsed=%s",
             fragment_id,
             event_count,
-            result,
+            bool(result),
         )
         return result
 

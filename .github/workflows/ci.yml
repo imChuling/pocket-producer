@@ -20,6 +20,7 @@ jobs:
           python-version: "3.11"
       - name: Install dependencies
         run: |
+          sudo apt-get update && sudo apt-get install -y ffmpeg libsndfile1
           pip install uv
           uv pip install --system -r requirements.txt
           uv pip install --system pytest "ruff==0.16.10" httpx python-dotenv

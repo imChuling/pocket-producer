@@ -8,6 +8,7 @@
 // - No Audiotool OAuth material.
 
 import { apiFetch, apiPost } from "@/lib/api";
+import { auth } from "@/lib/firebase";
 import type { Fragment } from "@/types";
 import type {
   ParsedIntent,
@@ -68,10 +69,11 @@ export async function fetchModelCards(): Promise<{
  * Null means no usable reading. The caller falls back to raw-text matching
  * and the user never sees an error for it.
  */
-export async function parseIntent(text: string): Promise<ParsedIntent | null> {
+export async function parseIntent(text: string, signal?: AbortSignal): Promise<ParsedIntent | null> {
   const result = await apiPost<{ parsed: ParsedIntent | null }>(
     "/ranking/intent",
     { text },
+    signal,
   );
   return result.parsed;
 }
@@ -113,6 +115,7 @@ const MAX_QUEUED_FEEDBACK = 200;
 const RETRY_BASE_MS = 5_000;
 const RETRY_MAX_MS = 5 * 60_000;
 const feedbackQueue: FeedbackPayload[] = [];
+let queueOwner: string | null = null;
 let flushing = false;
 let retryTimer: ReturnType<typeof setTimeout> | null = null;
 let retryDelayMs = RETRY_BASE_MS;
@@ -126,33 +129,45 @@ function isPermanentFeedbackError(error: unknown): boolean {
   return code >= 400 && code < 500 && code !== 429;
 }
 
-export function sendFeedbackQueued(payload: FeedbackPayload): void {
+export function sendFeedbackQueued(payload: FeedbackPayload, ownerId: string): void {
+  // A preview or insert may complete after the original session has closed.
+  if (auth.currentUser?.uid !== ownerId) return;
+  if (queueOwner !== ownerId) {
+    feedbackQueue.length = 0;
+    if (retryTimer !== null) clearTimeout(retryTimer);
+    retryTimer = null;
+    retryDelayMs = RETRY_BASE_MS;
+    queueOwner = ownerId;
+  }
   if (feedbackQueue.length >= MAX_QUEUED_FEEDBACK) feedbackQueue.shift();
   feedbackQueue.push(payload);
   void flushFeedbackQueue();
 }
 
 async function flushFeedbackQueue(): Promise<void> {
-  if (flushing) return;
+  if (flushing || retryTimer !== null) return;
   flushing = true;
   try {
     while (feedbackQueue.length > 0) {
+      const owner = queueOwner;
+      if (auth.currentUser?.uid !== owner) {
+        feedbackQueue.length = 0;
+        queueOwner = null;
+        return;
+      }
+      // Keep the in-flight event outside the bounded waiting queue.
+      const event = feedbackQueue.shift()!;
       try {
-        await sendFeedback(feedbackQueue[0]);
-        feedbackQueue.shift();
+        await sendFeedback(event);
         retryDelayMs = RETRY_BASE_MS;
       } catch (error) {
-        if (isPermanentFeedbackError(error)) {
-          feedbackQueue.shift();
-          continue;
-        }
-        if (retryTimer === null) {
-          retryTimer = setTimeout(() => {
-            retryTimer = null;
-            void flushFeedbackQueue();
-          }, retryDelayMs);
-          retryDelayMs = Math.min(retryDelayMs * 2, RETRY_MAX_MS);
-        }
+        if (owner !== queueOwner || isPermanentFeedbackError(error)) continue;
+        if (feedbackQueue.length < MAX_QUEUED_FEEDBACK) feedbackQueue.unshift(event);
+        retryTimer = setTimeout(() => {
+          retryTimer = null;
+          void flushFeedbackQueue();
+        }, retryDelayMs);
+        retryDelayMs = Math.min(retryDelayMs * 2, RETRY_MAX_MS);
         return;
       }
     }

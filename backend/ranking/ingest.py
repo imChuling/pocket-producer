@@ -9,8 +9,6 @@
 
 import asyncio
 import logging
-import pathlib
-import tempfile
 
 logger = logging.getLogger(__name__)
 
@@ -35,8 +33,19 @@ def beat_frames_record(waveform, sample_rate: int) -> dict:
     Uses the opening, not the busiest part: fragments are inserted at the
     start of the timeline and heard from their first beat.
     """
+    import os
+
     from ranking import beat_sync
 
+    weights = os.getenv("POCKET_SKETCH_WEIGHTS")
+    if weights:
+        from ranking.sketch_match import load_model
+
+        node = load_model(weights)
+        for field in ("library", "harmonic", "melody", "guard", "joint", "clock"):
+            node = getattr(node, field, None)
+        if node is not None:
+            return beat_sync.encode_frames(beat_sync.frames(waveform, sample_rate, bass=True))
     return beat_sync.encode_frames(beat_sync.frames(waveform, sample_rate))
 
 
@@ -49,20 +58,14 @@ def _get_adapter():
     return adapter
 
 
-def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
-    import librosa
-    import numpy as np
+def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str, recording=None) -> str:
     from bson import ObjectId
 
     from ranking.adapters.base import audio_sha256, encode_with_lineage
+    from tools.recording import Recording
 
-    bucket_name, blob_name = gcs_uri.replace("gs://", "").split("/", 1)
-    suffix = pathlib.Path(blob_name).suffix or ".webm"
-    with tempfile.NamedTemporaryFile(suffix=suffix) as handle:
-        from api._clients import get_gcs_client
-        get_gcs_client().bucket(bucket_name).blob(blob_name).download_to_filename(handle.name)
-        waveform, sample_rate = librosa.load(handle.name, sr=TARGET_SAMPLE_RATE, mono=True)
-    waveform = waveform.astype(np.float32)
+    sample_rate = TARGET_SAMPLE_RATE
+    waveform = (recording or Recording(gcs_uri)).samples(sample_rate)
 
     oid = ObjectId(fragment_id)
     doc = db["fragments"].find_one(
@@ -91,7 +94,10 @@ def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
     )
     if audio_current and chroma_current and beats_current:
         return "skipped"
+    from tools.analysis_startup import gate
+
     if audio_current:
+        gate.wait_features()
         # Only the cheap, model-free records are stale: do not re-run CLAP.
         updates = {}
         if not chroma_current:
@@ -105,6 +111,8 @@ def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
 
     with shared.infer_lock:
         record = encode_with_lineage(adapter, waveform, sample_rate)
+    # Never hold the inference lock while waiting for the librosa preflight.
+    gate.wait_features()
     db["fragments"].update_one(
         {"_id": oid, "user_id": user_id},
         {"$set": {
@@ -117,7 +125,7 @@ def _encode_sync(db, user_id: str, fragment_id: str, gcs_uri: str) -> str:
 
 
 async def encode_audio_representation(
-    db, user_id: str, fragment_id: str, gcs_uri: str
+    db, user_id: str, fragment_id: str, gcs_uri: str, recording=None
 ) -> str:
     """Encode one fragment's audio into its stored representations.
 
@@ -126,4 +134,4 @@ async def encode_audio_representation(
     - "skipped": all three were already current.
     - "missing": the user has no such fragment.
     """
-    return await asyncio.to_thread(_encode_sync, db, user_id, fragment_id, gcs_uri)
+    return await asyncio.to_thread(_encode_sync, db, user_id, fragment_id, gcs_uri, recording)

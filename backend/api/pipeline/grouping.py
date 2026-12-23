@@ -7,8 +7,11 @@ POCKET_GROUPING_MODE (see fusion_grouping.py).
 import asyncio
 import json
 import logging
+import os
 
 from bson import ObjectId
+
+from tools.model_mode import model_first
 
 logger = logging.getLogger(__name__)
 
@@ -28,12 +31,8 @@ def _set_step(db, fragment_id: str, user_id: str, step: str):
     )
 
 
-def _detach_for_regroup(db, user_id: str, fragment_id: str, old_project_id: str) -> dict:
-    """Take a fragment out of its project before the agents decide again.
-
-    Returns what is needed to put it back if no decision arrives: the project
-    as it was, and the link fields of every fragment this unlinks.
-    """
+def _snapshot_for_regroup(db, user_id: str, old_project_id: str) -> dict:
+    """Save the project and all links before the first write can fail."""
     project_oid = ObjectId(old_project_id) if ObjectId.is_valid(old_project_id) else None
     project = (
         db["projects"].find_one({"_id": project_oid, "user_id": user_id}) if project_oid else None
@@ -44,7 +43,18 @@ def _detach_for_regroup(db, user_id: str, fragment_id: str, old_project_id: str)
     ):
         links[str(doc["_id"])] = {k: doc[k] for k in PROJECT_LINK_FIELDS if k in doc}
 
-    db["fragments"].update_one({"_id": ObjectId(fragment_id), "user_id": user_id}, UNLINK_PROJECT)
+    return {"project": project, "links": links}
+
+
+def _detach_for_regroup(db, user_id: str, fragment_id: str, old_project_id: str) -> bool:
+    project_oid = ObjectId(old_project_id) if ObjectId.is_valid(old_project_id) else None
+    result = db["fragments"].update_one(
+        {"_id": ObjectId(fragment_id), "user_id": user_id, "project_id": old_project_id},
+        UNLINK_PROJECT,
+    )
+    if not result.matched_count:
+        # A concurrent move or deletion supersedes this regroup.
+        return False
     if project_oid:
         db["projects"].update_one(
             {"_id": project_oid, "user_id": user_id}, {"$pull": {"fragment_ids": fragment_id}},
@@ -56,7 +66,7 @@ def _detach_for_regroup(db, user_id: str, fragment_id: str, old_project_id: str)
         if remaining == 1:
             db["fragments"].update_many({"user_id": user_id, "project_id": old_project_id}, UNLINK_PROJECT)
         logger.info("Dissolved project %s (only %d fragments left)", old_project_id, remaining)
-    return {"project": project, "links": links}
+    return True
 
 
 def _restore_if_ungrouped(db, user_id: str, fragment_id: str, snapshot: dict | None) -> bool:
@@ -92,6 +102,10 @@ def _restore_if_ungrouped(db, user_id: str, fragment_id: str, snapshot: dict | N
         str(doc["_id"])
         for doc in db["fragments"].find({"user_id": user_id, "project_id": project_id}, {"_id": 1})
     ]
+    # Database collection order is not the order of takes in the arrangement.
+    current_ids = set(members)
+    ordered = [fid for fid in project.get("fragment_ids", []) if fid in current_ids]
+    members = list(dict.fromkeys(ordered + members))
     if len(members) < 2:
         db["projects"].delete_one({"_id": project["_id"], "user_id": user_id})
         db["fragments"].update_many({"user_id": user_id, "project_id": project_id}, UNLINK_PROJECT)
@@ -109,6 +123,10 @@ async def memory_and_project(
     embedding: list[float], t0: float,
     skip_if_grouped: bool = False,
 ):
+    if model_first():
+        # No project mutations from agent, note, batch or text edit triggers.
+        # Fit proposals are read on demand and membership requires confirmation.
+        return
     if not embedding:
         logger.info("Fragment %s has no embedding, skipping agent pipeline", fragment_id)
         return
@@ -149,12 +167,17 @@ async def _memory_and_project_locked(
     snapshot = None
     if old_project_id:
         logger.info("Fragment %s removing from project %s for re-evaluation", fragment_id, old_project_id)
-        snapshot = _detach_for_regroup(db, user_id, fragment_id, old_project_id)
+        snapshot = await asyncio.to_thread(_snapshot_for_regroup, db, user_id, old_project_id)
 
     try:
-        await _group_after_detach(db, user_id, fragment_id, t0, snapshot)
+        if old_project_id and not _detach_for_regroup(db, user_id, fragment_id, old_project_id):
+            return
+        await _group_after_detach(
+            db, user_id, fragment_id, t0, snapshot,
+            automatic=skip_if_grouped and old_project_id is None,
+        )
     except BaseException:
-        # Any failure after the detach, including cancellation, gives the
+        # Any failure during or after detach, including cancellation, gives the
         # fragment its project back unless something already placed it. A
         # failing restore is logged so it does not hide the original error.
         try:
@@ -164,9 +187,29 @@ async def _memory_and_project_locked(
         raise
 
 
-async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, snapshot: dict | None):
+async def _group_after_detach(
+    db, user_id: str, fragment_id: str, t0: float, snapshot: dict | None, *, automatic=False,
+):
+    import importlib
     import time
 
+    from .fusion_grouping import HYBRID, group_by_fusion, grouping_mode, prepare_hybrid
+
+    mode = grouping_mode()
+    compact = automatic and mode == "hybrid" and os.getenv("POCKET_COMPACT_GROUPING") == "1"
+    if compact:
+        other = await asyncio.to_thread(
+            db["fragments"].find_one,
+            {"user_id": user_id, "_id": {"$ne": ObjectId(fragment_id)}, "status": "ready"},
+            {"_id": 1},
+        )
+        if not other:
+            # No relationship can be formed yet. The next upload will see this one.
+            logger.info("No other ready recording for automatic grouping")
+            return
+
+    # The first ADK import can take several seconds on a new CPU instance.
+    await asyncio.to_thread(importlib.import_module, "agents")
     from agents import group_fragment_with_agents
     from agents.producer import (
         _current_db as producer_db_var,
@@ -182,16 +225,16 @@ async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, sna
         refresh_project_score,
     )
 
-    from .fusion_grouping import HYBRID, group_by_fusion, grouping_mode, prepare_hybrid
-
-    mode = grouping_mode()
     if mode == "fusion" and await group_by_fusion(db, user_id, fragment_id):
         return
     if mode == "hybrid":
         # The agent decides; it is shown the fusion scores (agents/_runner.py).
         HYBRID.set(await prepare_hybrid(db, user_id, fragment_id))
 
-    result = await group_fragment_with_agents(db, user_id, fragment_id)
+    if compact:
+        result = await group_fragment_with_agents(db, user_id, fragment_id, compact=True)
+    else:
+        result = await group_fragment_with_agents(db, user_id, fragment_id)
     if not result:
         # A timeout or an empty reply is not a decision: record nothing about
         # agreement with the fusion rule, and give back a detached project.
@@ -199,8 +242,8 @@ async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, sna
         if _restore_if_ungrouped(db, user_id, fragment_id, snapshot):
             return
     logger.info(
-        "Producer->Memory pipeline result for %s after %.1fs: %s",
-        fragment_id, time.monotonic() - t0, result,
+        "Grouping finished for %s after %.1fs, decision=%s",
+        fragment_id, time.monotonic() - t0, (result or {}).get("decision"),
     )
 
     narrative = (result.get("narrative") or "") if result else ""
@@ -254,25 +297,16 @@ async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, sna
     reasoning = result.get("reasoning") or rec.get("reasoning") or ""
     target_project_id = result.get("project_id") or rec.get("target_project_id")
 
-    if action == "bridge_projects":
-        bridge_pids = {e.get("project_id") for e in result.get("analysis", []) if e.get("project_id")}
-        if len(bridge_pids) >= 2:
-            all_fids = {fragment_id}
-            for pid in bridge_pids:
-                proj = db["projects"].find_one({"_id": ObjectId(pid), "user_id": user_id})
-                if proj:
-                    all_fids.update(proj.get("fragment_ids", []))
-            for pid in bridge_pids:
-                db["projects"].delete_one({"_id": ObjectId(pid), "user_id": user_id})
-                db["fragments"].update_many(
-                    {"user_id": user_id, "project_id": pid}, UNLINK_PROJECT,
-                )
-            group_ids = list(all_fids)
-            logger.info("Bridge: merged %d projects → %d fragments", len(bridge_pids), len(group_ids))
-        action = "new_project"
-
-    if action in ("needs_user_confirmation",):
-        action = "new_project"
+    # An ambiguous bridge is not permission to delete existing projects.
+    if action in ("bridge_projects", "needs_user_confirmation"):
+        _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+        return
+    if action == "new_project" and not group_ids and result.get("match_id"):
+        group_ids = [result["match_id"]]
+    group_ids = list(dict.fromkeys(
+        gid for gid in (group_ids if isinstance(group_ids, list) else [])
+        if isinstance(gid, str) and ObjectId.is_valid(gid)
+    ))
 
     if action == "new_project":
         if fragment_id not in group_ids:
@@ -308,14 +342,19 @@ async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, sna
                 connection_reason=reason, connection_types=conn,
             )
             parsed = json.loads(resp) if isinstance(resp, str) else resp
+            if parsed.get("already_grouped"):
+                return
             project_id = parsed.get("project_id")
             logger.info("Created project %s: %s", project_id, title)
         elif action == "join_project" and target_project_id:
             _set_step(db, fragment_id, user_id, "Found a matching project...")
-            await attach_fragment_to_project(
+            response = await attach_fragment_to_project(
                 fragment_id=fragment_id, project_id=target_project_id,
                 connection_reason=reason, connection_types=conn,
             )
+            result = json.loads(response) if isinstance(response, str) else response
+            if not result or not result.get("attached"):
+                return
             project_id = target_project_id
             logger.info("Attached %s to project %s", fragment_id, project_id)
 
@@ -341,6 +380,9 @@ async def _group_after_detach(db, user_id: str, fragment_id: str, t0: float, sna
 
 
 async def generate_next_action_for_project(db, user_id: str, project_id: str) -> dict | None:
+    if model_first():
+        return {"action": "Replay the parts and note which phrase you want to develop next.",
+                "estimated_time": "5 min"}
     from agents.producer import (
         _current_db as producer_db_var,
     )

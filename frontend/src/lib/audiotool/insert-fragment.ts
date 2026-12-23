@@ -77,6 +77,7 @@ export async function insertFragment(
     audioBlob: Blob;
     playheadSeconds: number;
     projectBpm: number | null;
+    isCurrent?: () => boolean;
   },
 ): Promise<InsertReceipt> {
   const upload = await deps.samples.upload({
@@ -88,6 +89,10 @@ export async function insertFragment(
 
   const uploaded = await upload.uploaded;
   if (uploaded instanceof Error) throw uploaded;
+
+  if (options.isCurrent && !options.isCurrent()) {
+    throw new Error("The project changed during upload. Nothing was inserted.");
+  }
 
   const bpm = options.projectBpm ?? fragment.bpm ?? DEFAULT_BPM;
   const positionTicks = Math.max(

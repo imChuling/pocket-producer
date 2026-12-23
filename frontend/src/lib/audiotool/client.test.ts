@@ -109,6 +109,43 @@ describe("createAudiotoolController", () => {
     expect(authorize).toHaveBeenCalledTimes(1);
   });
 
+  it("keeps the selected project when an older open finishes late", async () => {
+    let finish!: (doc: NexusDocumentPort) => void;
+    const pending = new Promise<NexusDocumentPort>((resolve) => { finish = resolve; });
+    const slow = fakeDocument();
+    const current = fakeDocument();
+    const { client } = fakeAuthenticated({
+      open: (name: string) => name === "slow" ? pending : Promise.resolve(current),
+    });
+    const controller = createAudiotoolController({ authorize: authorizeWith(client) });
+    await controller.connect();
+    const first = controller.openProject("slow");
+    await controller.openProject("current");
+    finish(slow);
+    await first;
+    expect(controller.document()).toBe(current);
+    expect(controller.state().openProjectName).toBe("current");
+    expect(slow.stop).toHaveBeenCalledTimes(1);
+    expect(current.stop).not.toHaveBeenCalled();
+  });
+
+  it("releases a document that finishes starting after the page closed", async () => {
+    let finish!: () => void;
+    const pending = new Promise<void>((resolve) => { finish = resolve; });
+    const slow = fakeDocument({ start: vi.fn(() => pending) });
+    const { client } = fakeAuthenticated({ open: async () => slow });
+    const controller = createAudiotoolController({ authorize: authorizeWith(client) });
+    await controller.connect();
+    const opening = controller.openProject("slow");
+    await vi.waitFor(() => expect(slow.start).toHaveBeenCalled());
+    await controller.closeProject();
+    finish();
+    await opening;
+    expect(controller.document()).toBeNull();
+    expect(controller.state().openProjectName).toBeNull();
+    expect(slow.stop).toHaveBeenCalledTimes(1);
+  });
+
   it("opens and starts a project after connecting", async () => {
     const { client, doc } = fakeAuthenticated();
     const controller = createAudiotoolController({

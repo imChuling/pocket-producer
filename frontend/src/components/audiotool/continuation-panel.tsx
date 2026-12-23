@@ -36,6 +36,7 @@ const MODEL_LABELS: Record<string, string> = {
   "fusion-5sig-v1": "Fusion",
   "harmonic-fit-v1": "Harmonic fit",
   "beat-fit-v1": "Beat fit",
+  "cross-role-v1": "Cross-role fit",
   "recency-v1": "Recency",
   "text-only-v1": "Text",
   "audio-cosine-v1": "Audio",
@@ -64,9 +65,13 @@ type PanelProps = {
   onIntentChange: (intent: string) => void;
   /** Why session audio may be missing; explains a fallback to rules. */
   sessionAudioNote?: string | null;
+  rankingProgress?: string;
   /** User-approved LLM reading of the intent; rendered as removable chips. */
   parsedIntent?: ParsedIntent | null;
   onParsedIntentChange?: (parsed: ParsedIntent | null) => void;
+  onEditInterpretation?: () => void;
+  audition?: { id: string; loading: boolean } | null;
+  onStopPreview?: () => void;
   onPreview: (fragment: Fragment) => Promise<void> | void;
   onInsert: (fragment: Fragment, feedback: FeedbackPayload) => Promise<string | void>;
   onFeedback: (feedback: FeedbackPayload) => void;
@@ -89,7 +94,10 @@ export function ContinuationPanel(props: PanelProps) {
         onIntentChange={props.onIntentChange}
         parsedIntent={props.parsedIntent}
         onParsedIntentChange={props.onParsedIntentChange}
-        onEditInterpretation={() => setHistory({ scope, edit: history.edit + 1, skipped: new Set() })}
+        onEditInterpretation={() => {
+          props.onEditInterpretation?.();
+          setHistory({ scope, edit: history.edit + 1, skipped: new Set() });
+        }}
       />
       {props.libraryReady !== false && (
         <Suggestions
@@ -108,8 +116,8 @@ export function ContinuationPanel(props: PanelProps) {
 }
 
 function Suggestions({
-  fingerprint, fragments, availableModels, requestRecommendations, sessionAudioNote,
-  onPreview, onInsert, onFeedback, mutationPending, intensity, setIntensity, modelId, setModelId,
+  fingerprint, fragments, availableModels, requestRecommendations, sessionAudioNote, rankingProgress,
+  audition, onStopPreview, onPreview, onInsert, onFeedback, mutationPending, intensity, setIntensity, modelId, setModelId,
   skipped, setSkipped,
 }: PanelProps & {
   skipped: ReadonlySet<string>;
@@ -233,6 +241,7 @@ function Suggestions({
           ))}
         </div>
         <select
+          disabled={status === "loading"}
           value={selectedModel}
           onChange={(e) => setModelId(e.target.value)}
           className="rounded-lg border border-chalk bg-surface px-3 py-1.5 text-sm text-gravel"
@@ -247,7 +256,7 @@ function Suggestions({
         <button
           type="button"
           onClick={() => void suggest()}
-          disabled={status === "loading" || allSkipped}
+          disabled={status === "loading" || mutationPending || allSkipped}
           className="inline-flex items-center gap-2 rounded-lg bg-obsidian px-4 py-2 text-sm font-medium text-white hover:bg-gravel disabled:opacity-60"
         >
           {status === "loading" ? (
@@ -260,7 +269,7 @@ function Suggestions({
         {skipped.size > 0 && (
           <button
             type="button"
-            disabled={status === "loading"}
+            disabled={status === "loading" || mutationPending}
             onClick={() => {
               const reset = new Set<string>();
               setSkipped(reset);
@@ -285,7 +294,10 @@ function Suggestions({
             </span>
           ))}
       </div>
-      {response?.fallback_used && sessionAudioNote && (
+      {status === "loading" && (
+        <p role="status" className="text-xs text-slate">{rankingProgress || "Ranking fragments…"}</p>
+      )}
+      {status !== "loading" && response?.fallback_used && sessionAudioNote && (
         <p className="text-xs text-amber-800">{sessionAudioNote}</p>
       )}
       {status === "error" && (
@@ -321,7 +333,11 @@ function Suggestions({
               key={candidate.fragment_id}
               fragment={fragment}
               ranked={candidate}
-              insertDisabled={mutationPending}
+              insertDisabled={mutationPending || status === "loading"}
+              previewState={audition?.id === candidate.fragment_id
+                ? audition.loading ? "loading" : "playing"
+                : "idle"}
+              onStopPreview={onStopPreview}
               onPreview={async () => {
                 emit(candidate.fragment_id, "preview");
                 await onPreview(fragment);
@@ -335,6 +351,7 @@ function Suggestions({
                 onFeedback(insertionId ? { ...feedback, insertion_id: insertionId } : feedback);
               }}
               onSkip={() => {
+                if (audition?.id === candidate.fragment_id) onStopPreview?.();
                 emit(candidate.fragment_id, "reject");
                 setSkipped(new Set([...skipped, candidate.fragment_id]));
               }}

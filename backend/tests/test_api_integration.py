@@ -6,6 +6,7 @@ dict-based stub). No external services needed.
 Run: python -m pytest tests/test_api_integration.py -v
 """
 
+import json
 import pathlib
 import sys
 from datetime import UTC, datetime, timedelta
@@ -28,7 +29,10 @@ class StubCollection:
     def insert_one(self, doc):
         from bson import ObjectId
         self._counter += 1
-        oid = ObjectId()
+        from pymongo.errors import DuplicateKeyError
+        oid = doc.get("_id", ObjectId())
+        if any(row["_id"] == oid for row in self._docs):
+            raise DuplicateKeyError("duplicate id")
         doc["_id"] = oid
         self._docs.append(dict(doc))
         return MagicMock(inserted_id=oid)
@@ -398,6 +402,77 @@ class TestValidationAndSecurity:
 # ---------------------------------------------------------------------------
 
 class TestCrossRoute:
+    def test_session_source_is_paged_owned_and_respects_mirror_membership(self, client):
+        headers = {"Authorization": "Bearer fake"}
+        collection = _stub_db["fragments"]
+        now = datetime.now(UTC)
+        owners = [FAKE_USER_ID, FAKE_USER_ID, "other", FAKE_USER_ID]
+        ids = [str(collection.insert_one({
+            "user_id": uid, "created_at": now - timedelta(seconds=i),
+            "title": str(i), "type": "audio", "representations": {"heavy": True},
+        }).inserted_id) for i, uid in enumerate(owners)]
+        project = _stub_db["projects"].insert_one({
+            "user_id": FAKE_USER_ID, "title": "Rain", "fragment_ids": ids[1:],
+            "audiotool_project_id": "projects/test",
+        }).inserted_id
+        path = f"/api/fragments?project_id={project}&limit=1"
+        first = client.get(path, headers=headers).json()
+        assert first["source_title"] == "Rain"
+        assert [f["_id"] for f in first["fragments"]] == ids[1:2]
+        second = client.get(path, params={"project_id": str(project), "limit": 1,
+                                         "before": first["next_cursor"]}, headers=headers).json()
+        assert [f["_id"] for f in second["fragments"]] == ids[3:]
+        assert second["next_cursor"] is None
+        assert "representations" not in second["fragments"][0]
+        one = client.get(f"/api/fragments?fragment_id={ids[3]}", headers=headers).json()
+        assert [f["_id"] for f in one["fragments"]] == ids[3:]
+        foreign = client.get(f"/api/fragments?fragment_id={ids[2]}", headers=headers)
+        assert foreign.status_code == 404
+        assert client.get(path + f"&fragment_id={ids[1]}", headers=headers).status_code == 400
+        _stub_db["projects"].update_one({"_id": project}, {"$set": {"user_id": "other"}})
+        assert client.get(path, headers=headers).status_code == 404
+
+    def test_status_stream_waits_for_project_after_tagging(self, client):
+        oid = _stub_db["fragments"].insert_one({"user_id": FAKE_USER_ID}).inserted_id
+        ready = {"status": "ready", "pipeline_step": "Finding connections"}
+        with patch.object(_stub_db["fragments"], "find_one", side_effect=[
+            {**ready, "grouping_pending": True},
+            {**ready, "grouping_pending": False, "project_title": "Rain"},
+        ]):
+            response = client.get(
+                f"/api/fragments/{oid}/status-stream", headers={"Authorization": "Bearer fake"},
+            )
+        events = [json.loads(line[6:]) for line in response.text.splitlines() if line]
+        assert [event["grouping_pending"] for event in events] == [True, False]
+        assert events[-1]["project_title"] == "Rain"
+
+    def test_projects_follow_grouping_after_tags_are_ready(self, client):
+        now = datetime.now(UTC)
+        headers = {"Authorization": "Bearer fake"}
+        for uid, ago in [("other", 0), (FAKE_USER_ID, 30)]:
+            _stub_db["fragments"].insert_one({
+                "user_id": uid, "status": "ready", "grouping_pending": True,
+                "analysis_started_at": now - timedelta(minutes=ago),
+            })
+        assert client.get("/api/projects", headers=headers).json()["analysis_pending"] is False
+        oid = _stub_db["fragments"].insert_one({
+            "user_id": FAKE_USER_ID, "status": "processing", "analysis_started_at": now,
+        }).inserted_id
+        assert client.get("/api/projects", headers=headers).json()["analysis_pending"] is True
+        _stub_db["fragments"].update_one({"_id": oid}, {"$set": {
+            "status": "ready", "grouping_pending": True, "representations": {"heavy": True},
+        }})
+        project = _stub_db["projects"].insert_one({
+            "user_id": FAKE_USER_ID, "fragment_ids": [str(oid)],
+        }).inserted_id
+        assert client.get("/api/projects", headers=headers).json()["analysis_pending"] is True
+        detail = client.get(f"/api/projects/{project}", headers=headers).json()
+        assert "representations" not in detail["fragments"][0]
+        assert detail["fragments"][0]["grouping_pending"]
+        _stub_db["fragments"].update_one({"_id": oid}, {"$set": {"grouping_pending": False}})
+        assert client.get("/api/projects", headers=headers).json()["analysis_pending"] is False
+
+
     def test_empty_projects_list(self, client):
         resp = client.get("/api/projects", headers={"Authorization": "Bearer fake"})
         assert resp.status_code == 200
@@ -714,7 +789,12 @@ def test_background_analysis_regroups_only_when_asked(client, regroup, tags, ski
     oid = fragments.insert_one(
         {"user_id": FAKE_USER_ID, "text": "A", "project_id": "p1"}
     ).inserted_id
-    group = AsyncMock()
+    during = []
+
+    async def observe(*args, **kwargs):
+        during.append(fragments.find_one({"_id": oid}).get("grouping_pending"))
+
+    group = AsyncMock(side_effect=observe)
     with (
         patch("tools.embedding.generate_embedding", new=AsyncMock(return_value=[0.1])),
         patch("api.pipeline.processing.tag_fragment_direct", new=AsyncMock(return_value=tags)),
@@ -726,6 +806,8 @@ def test_background_analysis_regroups_only_when_asked(client, regroup, tags, ski
 
     assert group.await_count == 1
     assert group.await_args.kwargs["skip_if_grouped"] is skip_if_grouped
+    assert during == [True]
+    assert not fragments.find_one({"_id": oid}).get("grouping_pending")
 
 
 def test_a_retry_regroups_again_after_a_failed_attempt_restored_the_project(client):
@@ -857,3 +939,194 @@ def test_audio_note_edit_preserves_acoustic_tempo_and_key(client, manually_set_k
         assert state["key"] == ("D" if manually_set_key else "Fm")
         assert state["audio_features"] == features
         assert state["audio_url"] == "gs://audio/clip"
+
+
+@pytest.mark.parametrize("success", [True, False])
+@pytest.mark.parametrize("cold", [True, False])
+def test_audio_starts_tagging_and_keeps_measurements(client, monkeypatch, success, cold):
+    import asyncio
+
+    from api.pipeline import processing
+
+    fragments = _stub_db["fragments"]
+    oid = fragments.insert_one({
+        "user_id": FAKE_USER_ID, "type": "audio", "raw_text": "stale synthetic words",
+    }).inserted_id
+    monkeypatch.setenv("POCKET_ENABLE_CLAP", "0")
+    monkeypatch.setattr("tools.recording.Recording.evidence", lambda _: None)
+    measurements = {"bpm": 101, "estimated_key": "G", "estimated_mode": "minor"}
+    seen = []
+
+    async def exercise():
+        started = asyncio.Event()
+
+        async def measure(*args, **kwargs):
+            if cold:
+                await started.wait()
+            return measurements
+
+        async def tag(**kw):
+            seen.append(kw["audio_features"])
+            started.set()
+            return {"tags": ["piano"], "bpm": 77, "key": "E"} if success else None
+
+        monkeypatch.setattr("tools.audio_features.extract_audio_features", measure)
+        monkeypatch.setattr(processing, "tag_fragment_direct", tag)
+        monkeypatch.setattr("tools.embedding.generate_embedding", AsyncMock(return_value=[]))
+        await asyncio.wait_for(processing.process_fragment_background(
+            FAKE_USER_ID, str(oid), "gs://test/clip.wav", None,
+        ), 4)
+
+    asyncio.run(exercise())
+    assert seen == [None]
+    saved = fragments.find_one({"_id": oid})
+    assert saved["status"] == "ready" and saved["audio_features"] == measurements
+    assert saved["bpm"] == 101 and saved["key"] == "Gm" and saved["tags"]
+    if success:
+        assert saved["tags"] == ["piano"]
+        assert saved["raw_text"] is None
+    else:
+        assert saved["raw_text"] == "stale synthetic words"
+
+
+class TestRecordingReceipts:
+    key = "a631e649-4c28-48ba-8994-74c7fe4be733"
+
+    @pytest.fixture(autouse=True)
+    def storage(self, monkeypatch):
+        monkeypatch.setenv("GCS_BUCKET", "fixture")
+        self.blob = MagicMock()
+        client = MagicMock()
+        client.bucket.return_value.blob.return_value = self.blob
+        monkeypatch.setattr("api._clients.get_gcs_client", lambda: client)
+
+    def send(self, client, key=None, seconds=1):
+        import io
+        import wave
+
+        data = io.BytesIO()
+        with wave.open(data, "wb") as stream:
+            stream.setparams((1, 2, 8000, 0, "NONE", "NONE"))
+            stream.writeframes(b"\x02\x00" * 8000 * seconds)
+        return client.post("/api/ingest", data={"take_id": key or self.key},
+                           files={"file": ("recording.wav", data.getvalue(), "audio/wav")})
+
+    def test_lost_response_replay_is_scoped_and_immutable(self, client):
+        from api import auth, main
+
+        with patch("api.main.consume_daily_quota") as charge:
+            first = self.send(client).json()
+            saved = client.get("/api/ingest/" + self.key).json()
+            assert saved["fragment_id"] == first["fragment_id"]
+            with patch("api.pipeline.validation._decoded_duration", side_effect=AssertionError):
+                assert self.send(client).json()["fragment_id"] == saved["fragment_id"]
+            assert self.send(client, seconds=2).status_code == 409
+            assert self.blob.upload_from_file.call_count == charge.call_count == 1
+            assert self.blob.upload_from_file.call_args.kwargs["if_generation_match"] == 0
+            assert self.send(client, key="bad-key").status_code == 422
+            second = self.send(client, key="a631e649-4c28-48ba-8994-74c7fe4be734")
+            assert second.json()["fragment_id"] != first["fragment_id"]
+            main.app.dependency_overrides[auth.verify_firebase_token] = lambda: "other"
+            assert client.get("/api/ingest/" + self.key).json()["state"] == "missing"
+            assert self.send(client).json()["fragment_id"] != first["fragment_id"]
+
+    def test_invalid_take_does_not_reserve_id_or_charge(self, client):
+        with patch("api.main.consume_daily_quota") as charge:
+            for mime, expected in (("text/plain", 415), ("audio/webm", 400)):
+                result = client.post("/api/ingest", data={"take_id": self.key},
+                                     files={"file": ("bad.webm", b"broken", mime)})
+                assert result.status_code == expected
+                assert client.get("/api/ingest/" + self.key).json()["state"] == "missing"
+            charge.assert_not_called()
+            self.blob.upload_from_file.assert_not_called()
+            assert self.send(client).status_code == 202
+            charge.assert_called_once()
+
+    def test_retry_after_unknown_cloud_commit(self, client):
+        from google.api_core.exceptions import PreconditionFailed
+
+        self.blob.upload_from_file.side_effect = [TimeoutError(), PreconditionFailed("exists")]
+        with patch("api.main.consume_daily_quota") as charge:
+            assert self.send(client).status_code == 503
+            assert self.send(client).status_code == 202
+            assert self.blob.upload_from_file.call_count == 2
+            assert charge.call_count == 1
+            assert _stub_db["fragments"].count_documents({}) == 1
+
+    def test_active_claim_and_delete(self, client):
+        states = []
+
+        def upload(*args, **kwargs):
+            states.append(client.get("/api/ingest/" + self.key).json()["state"])
+            states.append(self.send(client).status_code)
+
+        self.blob.upload_from_file.side_effect = upload
+        saved = self.send(client).json()
+        assert states == ["saving", 409]
+        # Simulate a crash after inserting the fragment, before receipt finalization.
+        _stub_db["capture_receipts"].update_one({}, {"$set": {"saved": False, "until": 0}})
+        assert client.post("/api/fragments/" + saved["fragment_id"] + "/delete").is_success
+        assert self.send(client).status_code == 410
+        assert self.blob.upload_from_file.call_count == 1
+        from api.routes.admin import _delete_account_sync
+
+        _delete_account_sync(_stub_db, FAKE_USER_ID)
+        assert not _stub_db["capture_receipts"].count_documents({})
+
+    def test_quota_refusal_releases_claim(self, client):
+        from fastapi import HTTPException
+
+        with patch("api.main.consume_daily_quota", side_effect=HTTPException(429)):
+            assert self.send(client).status_code == 429
+        assert client.get("/api/ingest/" + self.key).json()["state"] == "missing"
+        assert self.send(client).status_code == 202
+
+    def test_expired_lease_reuses_object_and_checks_digest(self, client):
+        from google.api_core.exceptions import PreconditionFailed
+
+        self.blob.upload_from_file.side_effect = [TimeoutError(), PreconditionFailed("exists")]
+        self.blob.reload.side_effect = lambda: setattr(
+            self.blob, "metadata", {"capture_sha256": "different"},
+        )
+        with patch("api.main.consume_daily_quota") as charge:
+            assert self.send(client).status_code == 503
+            _stub_db["capture_receipts"].update_one({}, {"$set": {"until": 1}})
+            assert self.send(client).status_code == 409
+            assert charge.call_count == 1
+            assert not _stub_db["fragments"].count_documents({})
+
+def test_audio_evidence_precedes_embedding_and_grouping(client, monkeypatch):
+    import asyncio
+
+    from api.pipeline import processing
+    from tools.recording import Recording
+
+    db = _stub_db
+    oid = db["fragments"].insert_one({"user_id": FAKE_USER_ID, "type": "audio"}).inserted_id
+    facts = {"duration_sec": 4, "preview_sec": 4, "pitch_classes": ["E", "A"],
+             "intervals": [7, 5, -5], "contour": "mixed", "key_supported": False}
+    monkeypatch.setenv("POCKET_ENABLE_CLAP", "1")
+    monkeypatch.setattr(Recording, "evidence", lambda self: facts)
+    monkeypatch.setattr(processing, "_spawn_clap_encoding", lambda *args: None)
+    tag = AsyncMock(return_value={"key": "C", "tags": ["synth", "minor second"],
+                                 "detected_part": "accompaniment",
+                                 "structure_hint": "verse_candidate", "suggestion": "In C major"})
+    embed = AsyncMock(return_value=[.5])
+    group = AsyncMock()
+    monkeypatch.setattr("tools.audio_features.extract_audio_features", AsyncMock(return_value={
+        "estimated_key": "A", "estimated_mode": "major", "duration_sec": 4, "bpm": 120,
+    }))
+    monkeypatch.setattr(processing, "tag_fragment_direct", tag)
+    monkeypatch.setattr("tools.embedding.generate_embedding", embed)
+    monkeypatch.setattr(processing, "memory_and_project", group)
+    asyncio.run(processing.process_fragment_background(
+        FAKE_USER_ID, str(oid), "gs://test/sparse.webm", None,
+    ))
+    assert tag.call_args.kwargs["audio_features"]["pitch_evidence"] == facts
+    assert "minor second" not in embed.call_args.args[0] and "major" not in embed.call_args.args[0]
+    doc = db["fragments"].find_one({"_id": oid})
+    assert doc["detected_part"] == "accompaniment"
+    assert doc["tags"] == ["synth"] and doc["structure_hint"] == "melodic_motif"
+    assert doc["key"] is None and doc["audio_features"]["estimated_key"] is None
+    assert doc["audio_features"]["pitch_evidence"] == facts
+    group.assert_awaited_once()

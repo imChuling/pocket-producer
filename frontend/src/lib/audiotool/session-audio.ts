@@ -1,13 +1,8 @@
-// Extract the unique audio samples of the open Nexus document and send them
-// to the backend for CLAP encoding. The caller copies the returned embeddings
-// into SessionFingerprint.region_audio_embeddings.
-//
-// - Blobs are read with the Nexus samples.download() API.
-// - The backend receives raw WAV bytes, CLAP-encodes them, and returns float
-//   vectors. Session audio reaches our backend in no other form.
-// - Samples are deduplicated by sampleName, so one used in several regions is
-//   downloaded and encoded once.
+// Analyze up to eight unique Nexus samples. Beat Fit only needs the session
+// grid; the full path also returns CLAP embeddings and per-sample chroma.
 
+import { downloadSamples } from "./download-samples";
+import { audioWarming } from "../model-warmup";
 import type { NexusDocumentPort, NexusSamplesPort, SessionBeats } from "@/types/audiotool";
 
 type EntityLike = {
@@ -43,6 +38,7 @@ export type SessionAudioResult = {
   /** 12-dim chroma per encoded sample, aligned with `embeddings`. */
   chroma: number[][];
   sampleCount: number;
+  encodedCount?: number;
   /** Samples that could not be downloaded from Audiotool. */
   failedCount: number;
   /** Samples the backend could not decode or encode, with its reason. */
@@ -106,6 +102,7 @@ export async function extractSessionAudio(
     backendUrl: string;
     authToken: string;
     signal?: AbortSignal;
+    onProgress?: (message: string) => void;
     cache?: SessionAudioCache;
     modelId?: string;
     /** Project tempo; with it the backend places regions on the beat grid. */
@@ -130,7 +127,8 @@ export async function extractSessionAudio(
       : null;
 
   let endBeat: number | null = null;
-  if (options.modelId === "beat-fit-v1") {
+  const beatsOnly = options.modelId === "beat-fit-v1";
+  if (beatsOnly) {
     if (bpm === null || bpm < 20 || bpm > 360) {
       return { ...EMPTY, selectionNote: "Beat Fit needs a project tempo between 20 and 360 BPM." };
     }
@@ -190,12 +188,18 @@ export async function extractSessionAudio(
   // - Each sample keeps its own placements in the key. Sorting the names on
   //   their own would let two samples swap positions and still hit the old
   //   beat data.
-  const cacheKey = JSON.stringify([
+  const gridKey = JSON.stringify([
     bpm,
     [...uniqueSampleNames]
       .sort()
       .map((name) => [name, placementsBySample.get(name) ?? []]),
   ]);
+  // A full encode can satisfy a grid-only request, never the reverse.
+  const cacheKey = beatsOnly ? "beats:" + gridKey : gridKey;
+  if (beatsOnly) {
+    const full = options.cache?.get(gridKey);
+    if (full?.sessionBeats) return { ...full, embeddings: [], chroma: [] };
+  }
   const cached = options.cache?.get(cacheKey);
   if (cached) {
     return {
@@ -205,39 +209,36 @@ export async function extractSessionAudio(
     };
   }
 
-  let failedCount = 0;
-  const blobs: Blob[] = [];
-  const names: string[] = [];
-  for (const name of uniqueSampleNames) {
-    try {
-      const result = await samplesApi.download(name, { format: "wav" });
-      if (result instanceof Error) {
-        failedCount++;
-        continue;
-      }
-      blobs.push(result);
-      names.push(name);
-    } catch {
-      failedCount++;
-    }
+  // Cached results and grid-only analysis remain usable during a cold start.
+  if (!beatsOnly && audioWarming()) {
+    return {
+      ...EMPTY,
+      sampleCount: uniqueSampleNames.length,
+      backendError: "The audio model is warming up. Try again shortly.",
+    };
   }
 
-  if (blobs.length === 0) {
-    return { ...EMPTY, failedCount };
-  }
+  const files = await downloadSamples(samplesApi, uniqueSampleNames, options.signal, (done) =>
+    options.onProgress?.(`Loading session samples (${done}/${uniqueSampleNames.length})…`),
+  );
+  options.signal?.throwIfAborted();
+  const failedCount = uniqueSampleNames.length - files.length;
+  if (!files.length) return { ...EMPTY, failedCount };
 
   const formData = new FormData();
-  for (let i = 0; i < blobs.length; i++) {
-    formData.append("files", blobs[i], `${names[i].replace(/\//g, "_")}.wav`);
+  for (const { name, blob } of files) {
+    formData.append("files", blob, `${name.replace(/\//g, "_")}.wav`);
   }
+  if (beatsOnly) formData.append("beats_only", "true");
   if (bpm !== null) {
     formData.append("bpm", String(bpm));
     formData.append(
       "placements",
-      JSON.stringify(names.map((name) => placementsBySample.get(name) ?? [])),
+      JSON.stringify(files.map(({ name }) => placementsBySample.get(name) ?? [])),
     );
   }
 
+  options.onProgress?.(beatsOnly ? "Analyzing the opening beats…" : "Analyzing session audio…");
   const response = await fetch(options.backendUrl, {
     method: "POST",
     headers: { Authorization: `Bearer ${options.authToken}` },
@@ -253,12 +254,13 @@ export async function extractSessionAudio(
     } catch {
       // No JSON detail: keep the HTTP status.
     }
-    return { ...EMPTY, sampleCount: blobs.length, failedCount, backendError: detail };
+    return { ...EMPTY, sampleCount: files.length, failedCount, backendError: detail };
   }
 
   const data = (await response.json()) as {
     embeddings: number[][];
     chroma?: number[][];
+    encoded?: number;
     failed?: { file: string; reason: string }[];
     timed_out?: boolean;
     session_beats?: SessionBeats | null;
@@ -266,7 +268,8 @@ export async function extractSessionAudio(
   const result: SessionAudioResult = {
     embeddings: data.embeddings,
     chroma: data.chroma ?? [],
-    sampleCount: blobs.length,
+    encodedCount: data.encoded ?? data.embeddings.length,
+    sampleCount: files.length,
     failedCount,
     encodeFailures: data.failed ?? [],
     timedOut: data.timed_out ?? false,
@@ -277,7 +280,7 @@ export async function extractSessionAudio(
   // retried next time.
   if (
     options.cache &&
-    result.embeddings.length > 0 &&
+    (beatsOnly ? result.sessionBeats !== null : result.embeddings.length > 0) &&
     failedCount === 0 &&
     result.encodeFailures.length === 0 &&
     !result.timedOut
@@ -303,5 +306,5 @@ export function describeSessionAudio(result: SessionAudioResult): string | null 
     return "No audio regions in this session; audio-based rankers fall back to rules.";
   }
   if (parts.length === 0) return null;
-  return `${result.embeddings.length}/${result.sampleCount + result.failedCount} session samples encoded (${parts.join(", ")}).`;
+  return `${result.encodedCount ?? result.embeddings.length}/${result.sampleCount + result.failedCount} session samples encoded (${parts.join(", ")}).`;
 }

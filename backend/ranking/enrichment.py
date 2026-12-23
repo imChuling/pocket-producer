@@ -27,14 +27,18 @@ def attach_audio_embeddings(db, user_id: str, request: RankRequest) -> RankReque
             continue
     if not wanted:
         return request
-    docs = db["fragments"].find(
-        {"_id": {"$in": list(wanted.values())}, "user_id": user_id},
-        {
+    # Beat Fit only compares stored frames. Fusion also logs beat signals,
+    # so it must keep the full projection.
+    projection = {"representations.beat_frames": 1}
+    if request.model_id != "beat-fit-v1":
+        projection.update({
             "representations.audio_semantic.vector": 1,
             "representations.chroma.vector": 1,
-            "representations.beat_frames": 1,
             "embedding": 1,
-        },
+        })
+    docs = db["fragments"].find(
+        {"_id": {"$in": list(wanted.values())}, "user_id": user_id},
+        projection,
     )
     audio_vectors: dict[str, list[float] | None] = {}
     chroma_vectors: dict[str, list[float] | None] = {}

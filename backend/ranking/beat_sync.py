@@ -50,9 +50,12 @@ class Frames:
     rms: np.ndarray  # (n,)
     times: np.ndarray  # (n,) seconds from the clip's start
     duration: float
+    bass: np.ndarray | None = None
 
 
-def frames(audio, sample_rate: int, max_seconds: float | None = WINDOW_SECONDS) -> Frames | None:
+def frames(
+    audio, sample_rate: int, max_seconds: float | None = WINDOW_SECONDS, *, bass=False,
+) -> Frames | None:
     """Frame analysis of the first `max_seconds` of a clip; None for silence."""
     import librosa
 
@@ -63,6 +66,8 @@ def frames(audio, sample_rate: int, max_seconds: float | None = WINDOW_SECONDS) 
         y = y[: int(round(max_seconds * SAMPLE_RATE))]
     if y.size == 0 or float(np.sqrt(np.mean(y.astype(np.float64) ** 2))) < SILENT_RMS:
         return None
+    if bass:
+        from ranking.functional import low_register
     chroma = librosa.feature.chroma_cqt(y=y, sr=SAMPLE_RATE, hop_length=HOP_LENGTH)
     onset = librosa.onset.onset_strength(y=y, sr=SAMPLE_RATE, hop_length=HOP_LENGTH)
     rms = librosa.feature.rms(y=y, hop_length=HOP_LENGTH)[0]
@@ -74,6 +79,7 @@ def frames(audio, sample_rate: int, max_seconds: float | None = WINDOW_SECONDS) 
         rms=rms[:n].astype(np.float32),
         times=times,
         duration=y.shape[0] / SAMPLE_RATE,
+        bass=low_register(y)[:, :n] if bass else None,
     )
 
 
@@ -232,6 +238,8 @@ def encode_frames(clip: Frames | None) -> dict:
             onset=_b64(clip.onset),
             rms=_b64(clip.rms),
         )
+        if clip.bass is not None:
+            record["bass"] = _b64(clip.bass)
     return record
 
 
@@ -275,7 +283,16 @@ def decode_frames(record: dict | None) -> Frames | None:
                 raise ValueError(f"invalid {key} values")
             return raw
 
+        low = None
+        if "bass" in record:
+            try:
+                low = unpack("bass", (12, n))
+                if (low > 1).any():
+                    low = None
+            except (ValueError, TypeError):
+                low = None
         return Frames(
+            bass=low,
             chroma=unpack("chroma", (12, n)), onset=unpack("onset", (n,)),
             rms=unpack("rms", (n,)), times=np.arange(n) * HOP_LENGTH / SAMPLE_RATE,
             duration=duration,

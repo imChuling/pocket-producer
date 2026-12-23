@@ -26,14 +26,15 @@ const ibmPlexMono = IBM_Plex_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL("https://pocketproducer.vercel.app"),
   title: "Pocket Producer",
   description:
-    "A session-aware retrieval instrument for unfinished music. It reads your open Audiotool project, ranks your own fragments by session compatibility, and lets you preview, insert, and undo.",
+    "Capture musical ideas, find recordings that fit together, and develop them in Projects. Continue in Audiotool when you’re ready.",
   manifest: "/manifest.webmanifest",
   openGraph: {
     title: "Pocket Producer",
     description:
-      "A session-aware retrieval instrument for unfinished music.",
+      "Group recordings and lyrics into projects. Listen to how the parts fit together.",
     url: "https://pocketproducer.vercel.app",
     siteName: "Pocket Producer",
     images: [{ url: "/og.png", width: 1200, height: 549 }],
@@ -43,7 +44,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Pocket Producer",
     description:
-      "A session-aware retrieval instrument for unfinished music.",
+      "Group recordings and lyrics into projects. Listen to how the parts fit together.",
     images: ["/og.png"],
   },
   appleWebApp: {

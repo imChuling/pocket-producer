@@ -13,65 +13,23 @@ interface TourStep {
 
 const DASHBOARD_STEPS: TourStep[] = [
   {
-    title: "Welcome to Pocket Producer",
-    body: "An AI memory system for music creators. Capture ideas as fragments, and the system finds connections you might have missed.",
+    title: "Save a fragment",
+    body: "Record a part, upload a take or write down a lyric. The Library analyzes each fragment in the background.",
     position: "center",
   },
   {
-    title: "Capture",
-    body: "Record audio, type lyrics, drop files, or import from Audiotool. Each fragment gets analyzed for emotion, key, tempo, and structural role.",
-    target: "[data-tour='capture']",
-    position: "right",
-  },
-  {
-    title: "AI Analysis Pipeline",
-    body: "Audio fragments run through a CLAP audio embedding model, spectral analysis, and LLM interpretation. The pipeline takes 30-60 seconds and shows each step in real time.",
-    target: "[data-tour='fragments']",
-    position: "left",
-  },
-  {
-    title: "Automatic Project Grouping",
-    body: "Fragments with shared emotional DNA, harmonic compatibility, or thematic overlap are grouped into projects automatically. Open Projects to see how the system clusters your ideas.",
+    title: "Open Projects",
+    body: "Related fragments form projects automatically. Anything without a match stays in your Library for later.",
     target: "[data-tour='nav-projects']",
-    position: "bottom",
-  },
-  {
-    title: "Ranking Pipeline",
-    body: "In an open Audiotool session, a transparent rules ranker proposes which fragments fit next, with per-signal evidence for each proposal. A learned five-signal fusion is available as an alternative you can switch to.",
-    position: "center",
-  },
-  {
-    title: "Creator DNA",
-    body: "Your creative patterns over time: emotional fingerprints, peak capture hours, stylistic evolution. Open DNA to see your artistic identity in data.",
-    target: "[data-tour='nav-dna']",
     position: "bottom",
   },
 ];
 
 const PROJECT_STEPS: TourStep[] = [
   {
-    title: "Project Detail",
-    body: "Each project groups fragments the system believes belong together. The pipeline analysis shows key center, tempo, shared traits, and dominant feel.",
-    target: "[data-tour='intelligence']",
-    position: "bottom",
-  },
-  {
-    title: "Rescue Score",
-    body: "Four dimensions score the project's completeness: richness (variety of material), structure, emotional coherence, and freshness (recent activity).",
-    target: "[data-tour='rescue-score']",
-    position: "right",
-  },
-  {
-    title: "Connection Evidence",
-    body: "The system explains why these fragments connect: shared emotion, harmonic compatibility, thematic overlap. Each fragment shows its individual connection reason.",
-    target: "[data-tour='connections']",
-    position: "right",
-  },
-  {
-    title: "Next Action",
-    body: "An LLM-generated suggestion for what to work on next, based on what the project has and what it lacks.",
-    target: "[data-tour='next-action']",
-    position: "right",
+    title: "Listen together",
+    body: "With two ready recordings, you can hear the parts together. Move one entrance to try a different start while keeping the pace of each performance.",
+    position: "center",
   },
 ];
 

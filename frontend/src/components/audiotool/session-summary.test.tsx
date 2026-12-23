@@ -97,7 +97,7 @@ describe("SessionSummary intent chips", () => {
     );
     await waitFor(
       () => {
-        expect(parseIntentMock).toHaveBeenCalledWith("darker, more cinematic");
+        expect(parseIntentMock).toHaveBeenCalledWith("darker, more cinematic", expect.any(AbortSignal));
         expect(onChange).toHaveBeenCalledWith(parsed);
       },
       { timeout: 3000 },
@@ -114,4 +114,16 @@ describe("SessionSummary intent chips", () => {
     await new Promise((resolve) => setTimeout(resolve, 1000));
     expect(parseIntentMock).not.toHaveBeenCalled();
   });
+});
+
+it("aborts a pending interpretation on unmount", async () => {
+  parseIntentMock.mockImplementation(() => new Promise(() => {}));
+  const { unmount } = render(<SessionSummary
+    fingerprint={fingerprint("warm bass")}
+    onIntentChange={() => {}} onParsedIntentChange={() => {}}
+  />);
+  await waitFor(() => expect(parseIntentMock).toHaveBeenCalled(), { timeout: 2500 });
+  const signal = parseIntentMock.mock.calls[0][1];
+  unmount();
+  expect(signal.aborted).toBe(true);
 });

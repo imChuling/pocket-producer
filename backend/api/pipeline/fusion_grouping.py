@@ -58,10 +58,11 @@ from ranking.grouping import (
     pair_fusion_score,
     resolve_artifact,
 )
+from tools.generation import bounded_config, check_generation
 
 logger = logging.getLogger(__name__)
 
-MODES = ("llm", "fusion", "hybrid")
+MODES = ("llm", "fusion", "hybrid", "model_first")
 CONNECTION_TYPE = "sound_match"
 CLAP_WAIT_SECONDS = 90.0
 _NOTE_READINGS = ("stands_alone", "names_a_home", "none")
@@ -94,6 +95,9 @@ def _scorable(doc: dict) -> Scorable | None:
     vector = ((doc.get("representations") or {}).get("audio_semantic") or {}).get("vector")
     if not vector:
         return None
+    from tools.library_review import musical_input
+
+    doc = musical_input(doc)
     return Scorable(
         fragment_id=str(doc["_id"]),
         vector=vector,
@@ -106,6 +110,7 @@ def _scorable(doc: dict) -> Scorable | None:
 
 _FIELDS = {
     "title": 1, "text": 1, "notes": 1, "comments": 1, "tags": 1, "bpm": 1,
+    "audio_features": 1, "user_edited_fields": 1,
     "key": 1, "project_id": 1, "emotions": 1, "representations.audio_semantic.vector": 1,
 }
 
@@ -129,7 +134,6 @@ async def read_creator_instruction(words: str) -> str:
     """
     if not words.strip():
         return "none"
-    from google.genai import types as genai_types
 
     from api._clients import get_genai_client
 
@@ -152,7 +156,8 @@ async def read_creator_instruction(words: str) -> str:
                 client.models.generate_content,
                 model=os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
                 contents=prompt,
-                config=genai_types.GenerateContentConfig(
+                config=bounded_config(
+                    1024, 20,
                     temperature=0.0,
                     response_mime_type="application/json",
                     response_schema={
@@ -164,6 +169,7 @@ async def read_creator_instruction(words: str) -> str:
             ),
             timeout=20,
         )
+        check_generation(response, "note")
         reading = json.loads(response.text or "{}").get("reading")
         return reading if reading in _NOTE_READINGS else "unread"
     except Exception:
@@ -183,7 +189,6 @@ async def write_narrative(decision: GroupingDecision, source: dict, others: list
         "new_project": "These fragments sound close to each other, so I started a project with them.",
         "no_group": "Nothing in your library sounds close enough to this one yet, so it stays on its own for now.",
     }[decision.action]
-    from google.genai import types as genai_types
 
     from api._clients import get_genai_client
 
@@ -208,10 +213,11 @@ async def write_narrative(decision: GroupingDecision, source: dict, others: list
                 client.models.generate_content,
                 model=os.environ.get("PRODUCER_MODEL", "gemini-3-flash-preview"),
                 contents=prompt,
-                config=genai_types.GenerateContentConfig(temperature=0.6),
+                config=bounded_config(1536, 30, temperature=0.6),
             ),
             timeout=30,
         )
+        check_generation(response, "narrative")
         text = (response.text or "").strip()
         return text[:1200] if text else fallback
     except Exception:

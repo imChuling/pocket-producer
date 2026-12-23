@@ -1,6 +1,7 @@
 "use client";
 
 import { use, useEffect, useState } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, SkipForward } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
@@ -9,15 +10,9 @@ import { apiPost } from "@/lib/api";
 import { RescueScore } from "@/components/rescue-score";
 import { ProjectIntelligence } from "@/components/project-intelligence";
 import { GuidedTour } from "@/components/guided-tour";
+import { ProjectMix } from "@/components/project-mix";
 import { FragmentCard } from "@/components/fragment-card";
 import type { NextAction } from "@/types";
-
-function scoreColor(score: number | null) {
-  if (score === null) return "text-slate";
-  if (score >= 70) return "text-obsidian";
-  if (score >= 40) return "text-gravel";
-  return "text-slate";
-}
 
 function NextActionCard({
   projectId,
@@ -53,7 +48,7 @@ function NextActionCard({
     try {
       const res = await apiPost<{ new_action: NextAction | null }>(
         `/projects/${projectId}/skip-action`,
-        {}
+        {},
       );
       const next = res.new_action ?? { action: "All caught up!", estimated_time: "" };
       setCurrent(next);
@@ -70,17 +65,14 @@ function NextActionCard({
       className="backdrop-blur-sm rounded-[24px] p-5 space-y-3 shadow-hairline gradient-border animate-card-enter"
       style={{
         animationDelay: "160ms",
-        background:
-          "linear-gradient(135deg, rgba(255,255,255,0.7), rgba(226,193,97,0.04))",
+        background: "linear-gradient(135deg, rgba(255,255,255,0.7), rgba(226,193,97,0.04))",
       }}
     >
       <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-slate">
         Next Action
       </span>
       <p className="text-xs text-gravel/80 italic">{current.action}</p>
-      {current.estimated_time && (
-        <p className="text-xs text-gravel">~{current.estimated_time}</p>
-      )}
+      {current.estimated_time && <p className="text-xs text-gravel">~{current.estimated_time}</p>}
       <div className="flex gap-2 pt-1">
         <button
           onClick={handleDone}
@@ -103,11 +95,7 @@ function NextActionCard({
   );
 }
 
-export default function ProjectDetailPage({
-  params,
-}: {
-  params: Promise<{ id: string }>;
-}) {
+export default function ProjectDetailPage({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
@@ -126,11 +114,24 @@ export default function ProjectDetailPage({
   if (!project) {
     return (
       <div role={error ? "alert" : undefined} className="py-8 text-sm text-gravel">
-        {error ?? "Project not found."}
+        {error ?? "Project not found."}{" "}
+        {error && (
+          <button className="underline" onClick={refresh}>
+            Retry
+          </button>
+        )}{" "}
+        <Link className="underline" href="/projects">
+          All projects
+        </Link>
       </div>
     );
   }
 
+  const pair = project.connection_types?.includes("audiotool_session")
+    ? []
+    : project.fragments.filter(
+        (f) => f.type === "audio" && f.audio_url && (!f.status || f.status === "ready"),
+      );
   return (
     <div className="relative min-h-[calc(100vh-56px)]">
       {/* Ambient background */}
@@ -139,14 +140,6 @@ export default function ProjectDetailPage({
       <div className="relative z-10 max-w-[1100px] mx-auto px-6 py-10 space-y-6 animate-page-enter">
         {/* Back + Title */}
         <div className="relative">
-          {project.rescue_score !== null && project.rescue_score >= 60 && (
-            <div
-              className="absolute -top-4 -right-4 w-24 h-24 rounded-full pointer-events-none opacity-30"
-              style={{
-                background: "radial-gradient(circle, rgba(160,181,235,0.5) 0%, transparent 70%)",
-              }}
-            />
-          )}
           <div className="flex items-center gap-3">
             <button
               onClick={() => router.back()}
@@ -158,59 +151,80 @@ export default function ProjectDetailPage({
             <h1 className="font-heading text-2xl font-light text-obsidian flex-1 tracking-tight">
               {project.title}
             </h1>
-            {project.rescue_score !== null && (
-              <span
-                className={`font-mono text-3xl font-light animate-count-up ${scoreColor(project.rescue_score)}`}
-              >
-                {project.rescue_score}
-              </span>
-            )}
           </div>
         </div>
+
+        <nav
+          aria-label="Project actions"
+          className="flex flex-wrap items-center gap-4 text-sm text-gravel"
+        >
+          <Link href="/capture#library" className="hover:underline">
+            Library
+          </Link>
+          <Link href="/projects" className="hover:underline">
+            All projects
+          </Link>
+          {project.audiotool_project_id && (
+            <Link
+              href={`/audiotool?session=${encodeURIComponent(project.audiotool_project_id)}`}
+              className="underline underline-offset-4"
+            >
+              Resume linked session
+            </Link>
+          )}
+          {project.fragments.some((f) => f.type === "audio" && f.audio_url) && (
+            <Link
+              href={`/audiotool?project_id=${project._id}`}
+              className={
+                pair.length >= 2
+                  ? "ml-auto underline underline-offset-4"
+                  : "ml-auto rounded-xl bg-obsidian px-4 py-2 text-white hover:bg-gravel"
+              }
+            >
+              Try project audio in Audiotool
+            </Link>
+          )}
+        </nav>
+        {error && (
+          <p role="alert">
+            {error}{" "}
+            <button className="underline" onClick={refresh}>
+              Retry
+            </button>
+          </p>
+        )}
 
         {/* Two-column layout */}
         <div className="flex flex-col lg:flex-row gap-6">
           {/* Left: Score + Next Action (sticky) */}
           <div className="lg:w-[340px] flex-shrink-0">
-            <div className="lg:sticky lg:top-20 space-y-5">
-              {project.score_breakdown && (
-                <div
-                  data-tour="rescue-score"
-                  className="backdrop-blur-sm rounded-[24px] p-5 shadow-hairline animate-card-enter"
-                  style={{ animationDelay: "80ms", background: "linear-gradient(135deg, rgba(255,255,255,0.7), rgba(160,181,235,0.05))" }}
-                >
-                  <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-slate block mb-4">
-                    Rescue Score
-                  </span>
-                  <RescueScore breakdown={project.score_breakdown} />
-                </div>
+            <div className="space-y-5">
+              {pair.length >= 2 && (
+                <ProjectMix
+                  key={project._id}
+                  id={project._id}
+                  recordings={pair}
+                  saved={project.mix}
+                />
               )}
-
-              <div data-tour="intelligence">
-                <ProjectIntelligence fragments={project.fragments} />
-              </div>
-
               {(project.connection_reasons ?? []).length > 0 && (
                 <div
                   data-tour="connections"
                   className="backdrop-blur-sm rounded-[24px] p-5 space-y-3 shadow-hairline animate-card-enter"
-                  style={{ animationDelay: "120ms", background: "linear-gradient(135deg, rgba(255,255,255,0.7), rgba(160,181,235,0.06))" }}
+                  style={{
+                    animationDelay: "120ms",
+                    background:
+                      "linear-gradient(135deg, rgba(255,255,255,0.7), rgba(160,181,235,0.06))",
+                  }}
                 >
                   <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-slate">
                     Why these connect
                   </span>
-                  {(project.connection_types ?? []).length > 0 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {project.connection_types!.map((t: string) => (
-                        <span key={t} className="text-[10px] font-mono uppercase tracking-wider text-gravel px-2 py-0.5 rounded-full bg-powder/60">
-                          {t.replace(/_/g, " ")}
-                        </span>
-                      ))}
-                    </div>
-                  )}
                   <div className="space-y-2">
                     {project.connection_reasons!.map((r: string, i: number) => (
-                      <p key={i} className="text-xs text-gravel/80 italic">{r}</p>
+                      <p key={i} className="text-xs text-gravel/80 italic">
+                        {r}
+                      </p>
                     ))}
                   </div>
                 </div>
@@ -226,9 +240,24 @@ export default function ProjectDetailPage({
                 </div>
               )}
 
+              <details className="text-sm text-gravel">
+                <summary className="cursor-pointer py-2">Project details</summary>
+                <div data-tour="intelligence">
+                  <ProjectIntelligence fragments={project.fragments} />
+                </div>
+                {project.score_breakdown && (
+                  <div data-tour="rescue-score">
+                    <p className="mt-3 mb-1">Rescue Score · a guide to what to revisit</p>
+                    <RescueScore breakdown={project.score_breakdown} />
+                  </div>
+                )}
+              </details>
               {/* Sections summary */}
               {(project.sections ?? []).length > 0 && (
-                <div className="flex flex-wrap gap-1.5 animate-card-enter" style={{ animationDelay: "240ms" }}>
+                <div
+                  className="flex flex-wrap gap-1.5 animate-card-enter"
+                  style={{ animationDelay: "240ms" }}
+                >
                   {project.sections.map((s) => (
                     <span
                       key={s}
@@ -253,12 +282,7 @@ export default function ProjectDetailPage({
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {project.fragments.map((f) => (
-                  <FragmentCard
-                    key={f._id}
-                    fragment={f}
-                    onDeleted={refresh}
-                    onUpdated={refresh}
-                  />
+                  <FragmentCard key={f._id} fragment={f} onDeleted={refresh} onUpdated={refresh} />
                 ))}
               </div>
             </div>

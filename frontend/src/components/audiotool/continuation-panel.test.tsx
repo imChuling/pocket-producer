@@ -6,9 +6,8 @@ import { ContinuationPanel } from "./continuation-panel";
 import type { Fragment } from "@/types";
 import type { RankResponse, SessionFingerprint } from "@/types/audiotool";
 
-// SessionSummary imports ranking-api -> lib/api -> firebase, which
-// initializes auth at module load; stub the api layer so tests never
-// touch Firebase or the network.
+// Keep ranking requests and the feedback queue offline in panel tests.
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: null } }));
 vi.mock("@/lib/api", () => ({
   apiFetch: vi.fn(),
   apiPost: vi.fn(),

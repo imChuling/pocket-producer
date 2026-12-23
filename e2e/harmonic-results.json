@@ -1,0 +1,667 @@
+{
+  "round": 20,
+  "protocol": "round20-protocol.md",
+  "baseline_sha256": "6fc78afd98f90bbf66b6dc91f73be3b198d26a5e3144550b8ad2d6f715c6e886",
+  "column_order": {
+    "original_percentiles_and_top1": [
+      "static",
+      "R19_refine",
+      "R20_harmonic_zero_edit"
+    ],
+    "original_static_edited_pitchonly_selected": [
+      "original",
+      "static_shift",
+      "model_shift_and_lag",
+      "model_shift_only",
+      "model_first_choice_with_edit"
+    ]
+  },
+  "first": {
+    "sha256": "d1767eb67dda8b8245e2da236b84e1c928596ebe7801d7294e44105129da3345",
+    "piano": {
+      "candidates": 45,
+      "songs": 50,
+      "pairs": 2202,
+      "original_percentiles": [
+        0.532,
+        0.5533,
+        0.6815
+      ],
+      "top1": [
+        8.0,
+        3.0,
+        3.0
+      ],
+      "rank_vs_r19": {
+        "mean": 0.1283,
+        "wins": 29,
+        "losses": 19,
+        "ci": [
+          0.0122,
+          0.2414
+        ]
+      },
+      "original_static_edited_pitchonly_selected": [
+        0.0149,
+        0.1178,
+        0.1315,
+        0.1263,
+        0.1823
+      ],
+      "edited_vs_original": {
+        "mean": 0.1166,
+        "wins": 46,
+        "losses": 4,
+        "ci": [
+          0.0909,
+          0.1417
+        ]
+      },
+      "edited_vs_static": {
+        "mean": 0.0137,
+        "wins": 26,
+        "losses": 24,
+        "ci": [
+          -0.0087,
+          0.0355
+        ]
+      },
+      "lag_gain": {
+        "mean": 0.0052,
+        "wins": 35,
+        "losses": 15,
+        "ci": [
+          0.0018,
+          0.0085
+        ]
+      }
+    },
+    "guitar": {
+      "candidates": 10,
+      "songs": 50,
+      "pairs": 488,
+      "original_percentiles": [
+        0.3747,
+        0.519,
+        0.6166
+      ],
+      "top1": [
+        1.0,
+        10.0,
+        8.0
+      ],
+      "rank_vs_r19": {
+        "mean": 0.0977,
+        "wins": 26,
+        "losses": 17,
+        "ci": [
+          -0.025,
+          0.218
+        ]
+      },
+      "original_static_edited_pitchonly_selected": [
+        0.0227,
+        0.1073,
+        0.1073,
+        0.1071,
+        0.1064
+      ],
+      "edited_vs_original": {
+        "mean": 0.0846,
+        "wins": 41,
+        "losses": 9,
+        "ci": [
+          0.0537,
+          0.1148
+        ]
+      },
+      "edited_vs_static": {
+        "mean": 0.0,
+        "wins": 28,
+        "losses": 22,
+        "ci": [
+          -0.0361,
+          0.0334
+        ]
+      },
+      "lag_gain": {
+        "mean": 0.0002,
+        "wins": 23,
+        "losses": 27,
+        "ci": [
+          -0.0038,
+          0.0044
+        ]
+      }
+    },
+    "musdb": {
+      "n": 50,
+      "offered": 49,
+      "static": 7,
+      "pitch": 19,
+      "lag": 12,
+      "both": 6
+    },
+    "babyslakh": {
+      "n": 20,
+      "offered": 20,
+      "static": 12,
+      "pitch": 17,
+      "lag": 15,
+      "both": 14
+    }
+  },
+  "placement": {
+    "sha256": "1c4ace48ac08ad9587f4b56a0fe31759216827276eb637c0c83fd0f6387b900d",
+    "piano": {
+      "candidates": 45,
+      "songs": 50,
+      "pairs": 2202,
+      "original_percentiles": [
+        0.532,
+        0.5533,
+        0.6815
+      ],
+      "top1": [
+        8.0,
+        3.0,
+        3.0
+      ],
+      "selected_vs_unedited": {
+        "mean": 0.1632,
+        "wins": 35,
+        "losses": 15,
+        "ci": [
+          0.0795,
+          0.2429
+        ]
+      },
+      "selected_vs_static": {
+        "mean": -0.0044,
+        "wins": 31,
+        "losses": 19,
+        "ci": [
+          -0.0548,
+          0.0405
+        ]
+      },
+      "selected_vs_r19_unedited": {
+        "mean": 0.0894,
+        "wins": 30,
+        "losses": 20,
+        "ci": [
+          0.0169,
+          0.1595
+        ]
+      },
+      "selected_percentile": 0.5628,
+      "rank_vs_r19": {
+        "mean": 0.1283,
+        "wins": 29,
+        "losses": 19,
+        "ci": [
+          0.0122,
+          0.2414
+        ]
+      },
+      "original_static_edited_pitchonly_selected": [
+        0.0149,
+        0.1178,
+        0.1236,
+        0.1227,
+        0.1522
+      ],
+      "edited_vs_original": {
+        "mean": 0.1087,
+        "wins": 45,
+        "losses": 5,
+        "ci": [
+          0.0831,
+          0.1336
+        ]
+      },
+      "edited_vs_static": {
+        "mean": 0.0058,
+        "wins": 28,
+        "losses": 22,
+        "ci": [
+          -0.0189,
+          0.0283
+        ]
+      },
+      "lag_gain": {
+        "mean": 0.0009,
+        "wins": 29,
+        "losses": 21,
+        "ci": [
+          -0.0029,
+          0.0046
+        ]
+      }
+    },
+    "guitar": {
+      "candidates": 10,
+      "songs": 50,
+      "pairs": 488,
+      "original_percentiles": [
+        0.3747,
+        0.519,
+        0.6166
+      ],
+      "top1": [
+        1.0,
+        10.0,
+        8.0
+      ],
+      "selected_vs_unedited": {
+        "mean": 0.0774,
+        "wins": 31,
+        "losses": 19,
+        "ci": [
+          0.0028,
+          0.1481
+        ]
+      },
+      "selected_vs_static": {
+        "mean": -0.0107,
+        "wins": 24,
+        "losses": 25,
+        "ci": [
+          -0.0649,
+          0.0439
+        ]
+      },
+      "selected_vs_r19_unedited": {
+        "mean": 0.0929,
+        "wins": 29,
+        "losses": 21,
+        "ci": [
+          0.0254,
+          0.1596
+        ]
+      },
+      "selected_percentile": 0.5082,
+      "rank_vs_r19": {
+        "mean": 0.0977,
+        "wins": 26,
+        "losses": 17,
+        "ci": [
+          -0.025,
+          0.218
+        ]
+      },
+      "original_static_edited_pitchonly_selected": [
+        0.0227,
+        0.1073,
+        0.1099,
+        0.1051,
+        0.1279
+      ],
+      "edited_vs_original": {
+        "mean": 0.0872,
+        "wins": 40,
+        "losses": 10,
+        "ci": [
+          0.0518,
+          0.1223
+        ]
+      },
+      "edited_vs_static": {
+        "mean": 0.0026,
+        "wins": 28,
+        "losses": 22,
+        "ci": [
+          -0.0258,
+          0.0298
+        ]
+      },
+      "lag_gain": {
+        "mean": 0.0048,
+        "wins": 28,
+        "losses": 22,
+        "ci": [
+          -0.0007,
+          0.0102
+        ]
+      }
+    },
+    "musdb": {
+      "n": 50,
+      "offered": 49,
+      "static": 7,
+      "pitch": 14,
+      "lag": 36,
+      "both": 9
+    },
+    "second": {
+      "n": 50,
+      "offered": 49,
+      "static": 11,
+      "pitch": 16,
+      "lag": 35,
+      "both": 13
+    },
+    "short": {
+      "candidates": 13,
+      "songs": 49,
+      "pairs": 637,
+      "original_percentiles": [
+        0.3895,
+        0.5034,
+        0.6531
+      ],
+      "top1": [
+        3.0,
+        2.0,
+        9.0
+      ],
+      "selected_vs_unedited": {
+        "mean": 0.1264,
+        "wins": 32,
+        "losses": 17,
+        "ci": [
+          0.0359,
+          0.214
+        ]
+      },
+      "selected_vs_static": {
+        "mean": 0.0112,
+        "wins": 25,
+        "losses": 19,
+        "ci": [
+          -0.0634,
+          0.085
+        ]
+      },
+      "selected_vs_r19_unedited": {
+        "mean": 0.1009,
+        "wins": 33,
+        "losses": 16,
+        "ci": [
+          0.0214,
+          0.1776
+        ]
+      },
+      "selected_percentile": 0.5714,
+      "rank_vs_r19": {
+        "mean": 0.1497,
+        "wins": 32,
+        "losses": 12,
+        "ci": [
+          0.0391,
+          0.2568
+        ]
+      },
+      "original_static_edited_pitchonly_selected": [
+        0.0316,
+        0.0714,
+        0.1114,
+        0.1077,
+        0.1312
+      ],
+      "edited_vs_original": {
+        "mean": 0.0798,
+        "wins": 36,
+        "losses": 13,
+        "ci": [
+          0.0415,
+          0.1171
+        ]
+      },
+      "edited_vs_static": {
+        "mean": 0.04,
+        "wins": 27,
+        "losses": 22,
+        "ci": [
+          -0.0098,
+          0.0898
+        ]
+      },
+      "lag_gain": {
+        "mean": 0.0037,
+        "wins": 27,
+        "losses": 22,
+        "ci": [
+          -0.0016,
+          0.0101
+        ]
+      }
+    },
+    "babyslakh": {
+      "n": 20,
+      "offered": 20,
+      "static": 12,
+      "pitch": 18,
+      "lag": 18,
+      "both": 16
+    }
+  },
+  "automatic_identical_r19_bounded_r20": {
+    "songs16": {
+      "absent": 37,
+      "false_any": 3,
+      "present": 36,
+      "offered": 6,
+      "correct_any": 4,
+      "correct_first": 3
+    },
+    "history32": {
+      "absent": 322,
+      "false_any": 22,
+      "present": 321,
+      "offered": 102,
+      "correct_any": 86,
+      "correct_first": 82
+    },
+    "history100": {
+      "absent": 321,
+      "false_any": 35,
+      "present": 320,
+      "offered": 70,
+      "correct_any": 43,
+      "correct_first": 36
+    },
+    "transfer32": {
+      "absent": 149,
+      "false_any": 4,
+      "present": 148,
+      "offered": 59,
+      "correct_any": 57,
+      "correct_first": 57
+    },
+    "reserve32": {
+      "absent": 31,
+      "false_any": 0,
+      "present": 31,
+      "offered": 10,
+      "correct_any": 10,
+      "correct_first": 10
+    },
+    "mixed200": {
+      "absent": 381,
+      "false_any": 42,
+      "present": 381,
+      "offered": 91,
+      "correct_any": 62,
+      "correct_first": 58
+    },
+    "repeat32": {
+      "absent": 502,
+      "false_any": 29,
+      "present": 502,
+      "offered": 144,
+      "correct_any": 126,
+      "correct_first": 123
+    },
+    "repeat100": {
+      "absent": 502,
+      "false_any": 43,
+      "present": 502,
+      "offered": 108,
+      "correct_any": 77,
+      "correct_first": 70
+    },
+    "repeat200": {
+      "absent": 381,
+      "false_any": 33,
+      "present": 381,
+      "offered": 71,
+      "correct_any": 49,
+      "correct_first": 45
+    }
+  },
+  "annotated": {
+    "guitar_piano": {
+      "n": 9,
+      "raw": 4,
+      "static": 5,
+      "model": 5
+    },
+    "vocal_piano": {
+      "n": 7,
+      "raw": 2,
+      "static": 3,
+      "model": 1
+    },
+    "vocal_guitar": {
+      "n": 7,
+      "raw": 2,
+      "static": 4,
+      "model": 3
+    },
+    "piano_guitar": {
+      "n": 44,
+      "raw": 11,
+      "static": 32,
+      "model": 37
+    },
+    "piano_vocal": {
+      "n": 44,
+      "raw": 17,
+      "static": 24,
+      "model": 25
+    }
+  },
+  "render": {
+    "guitar": {
+      "n": 10,
+      "correct": 10
+    },
+    "vocal": {
+      "n": 19,
+      "correct": 14
+    },
+    "piano": {
+      "n": 45,
+      "correct": 44
+    }
+  },
+  "personal": {
+    "human_votes": 0,
+    "synthetic_only": true,
+    "contrasts": [
+      {
+        "k": 21,
+        "sign": 1,
+        "votes": 128,
+        "n": 147,
+        "before": 105,
+        "after": 118
+      },
+      {
+        "k": 21,
+        "sign": -1,
+        "votes": 128,
+        "n": 147,
+        "before": 42,
+        "after": 81
+      },
+      {
+        "k": 24,
+        "sign": 1,
+        "votes": 102,
+        "n": 125,
+        "before": 62,
+        "after": 108
+      },
+      {
+        "k": 24,
+        "sign": -1,
+        "votes": 102,
+        "n": 125,
+        "before": 63,
+        "after": 107
+      },
+      {
+        "k": 25,
+        "sign": 1,
+        "votes": 100,
+        "n": 109,
+        "before": 53,
+        "after": 97
+      },
+      {
+        "k": 25,
+        "sign": -1,
+        "votes": 100,
+        "n": 109,
+        "before": 56,
+        "after": 98
+      }
+    ]
+  },
+  "local_ms": {
+    "isolated": {
+      "pool 1064 cold+warm ms": [
+        4209,
+        107,
+        99,
+        93,
+        95,
+        93
+      ],
+      "vocal harmony warm ms": [
+        221,
+        204,
+        202,
+        216,
+        221
+      ],
+      "10000 replicated descriptors, retrieval only ms": [
+        102,
+        101,
+        96,
+        92,
+        97
+      ]
+    },
+    "concurrent": {
+      "pool 1064 cold+warm ms": [
+        17132,
+        318,
+        343,
+        694,
+        447,
+        401
+      ],
+      "10000 replicated descriptors, retrieval only ms": [
+        234,
+        384,
+        683,
+        696,
+        479
+      ]
+    }
+  },
+  "offline_tests": {
+    "backend_pass": 842,
+    "backend_skip": 2,
+    "msclap_pass": 6,
+    "frontend_pass": 183,
+    "research_pass": 134,
+    "paper_checks_pass": 151,
+    "byte_reproducible": true,
+    "desktop_mobile_harmony": true,
+    "desktop_mobile_daw_offline": true
+  }
+}

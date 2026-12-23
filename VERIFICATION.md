@@ -1,5 +1,67 @@
 # Verification Status
 
+See [Library and Projects](docs/library-first.md) for the current workflow and offline checks. The [R25 release checks](docs/release-r25.md) and earlier measurements below describe archived experiments. They do not establish musician preference, intent recognition or correction accuracy in the product.
+
+[Round twenty-five](e2e/round-twenty-five.md) protected more shared entrances
+and simulated pickups. Continuous offset hits were unchanged on the primary
+window and some controlled corrections regressed. See the
+[protocol](e2e/round25-protocol.md) and [measurements](e2e/intent-results.json).
+
+[Round twenty-four](e2e/round-twenty-four.md) increased recovery of deliberate
+offsets and also moved more synchronized performances. Keep the checkpoint
+opt-in. See the [protocol](e2e/round24-protocol.md) and
+[paired measurements](e2e/phrase-results.json).
+
+[Round twenty-three](e2e/round-twenty-three.md) distinguishes controlled shifts
+from continuous waveform offsets and reports a chord ablation and contrasting
+instrument preferences. See the [protocol](e2e/round23-protocol.md) and
+[results](e2e/joint-results.json). This checkpoint is for local audition only.
+
+
+[Round twenty-two](e2e/round-twenty-two.md) separates preserving a performance
+from recovering injected errors. See the [experiment plan](e2e/round22-protocol.md)
+and [paired results](e2e/preserve-results.json). The guard remains experimental
+because it can miss genuine entry errors.
+
+[Round twenty-one](e2e/round-twenty-one.md) covers hidden accompaniment
+prediction, shift recovery, controlled timing changes and local preference
+tests. See the [protocol amendment](e2e/round21-protocol.md) and
+[results](e2e/melody-results.json). Hums are synthesized from vocal tracks.
+
+[Round twenty](e2e/round-twenty.md) separates cross-song ranking with a withheld
+backing reference, controlled placement recovery, actual audio rendering and
+simulated personal choices. See [the protocol](e2e/round20-protocol.md) and
+[offline results](e2e/harmonic-results.json). No participant ratings were collected.
+
+[Round nineteen](e2e/round-nineteen.md) uses identical candidate pools for
+both versions. [Results](e2e/context-results.json) distinguish frozen
+checkpoints, a retrospective matched-budget diagnostic, temporal ablations,
+and simulated preference checks. [Protocol amendments](e2e/round19-protocol.md)
+explain the rollout limits. The bounded checkpoint is local and opt-in.
+
+[Round eighteen](e2e/round-eighteen.md) covers older-recording retrieval,
+scale and rejection checks, vocal/backing timing and future preference
+validation. [Results](e2e/library-results.json) distinguish automatic hits
+from manually requested comparisons. No human preferences were collected.
+
+[Round seventeen](e2e/round-seventeen.md) records paired recall and
+false-proposal checks, a separate short-loop transfer split, both failed
+large-pool experiments, and the browser learning tests. See the
+[aggregate results](e2e/recall-results.json).
+
+[Round sixteen](e2e/round-sixteen.md) separates annotation proxies, cross-song
+transfer, automatic routing replay and a private, offline listening exercise.
+The [protocol](e2e/sketch-protocol.md) records the post-hoc routing changes.
+
+[Round fifteen](e2e/round-fifteen.md) covers frozen model selection,
+independent song splits, instrumental transfer, serving replay and
+the offline end-to-end workflow. See the [protocol](e2e/part-protocol.md).
+
+See [round fourteen](e2e/round-fourteen.md) for local encoder and browser
+tests, the independent project player, a live Audiotool draft and the limitations
+of the mixed-library retrieval diagnostic. The [product and literature review](docs/model-first-review.zh.md)
+is separate from the submitted work.
+
 ## How to run the tests
 
 Setup:
@@ -12,14 +74,15 @@ Setup:
 - On a machine with restricted file permissions, point Numba at a writable
   cache, for example `NUMBA_CACHE_DIR=/tmp/pocket-numba-cache` before each
   pytest command.
+- Install FFmpeg and libsndfile for upload validation and WebM tests.
 - The frontend suite needs `pnpm install` first.
 
 ```bash
 # From the repository root
-(cd backend && python -m pytest -q)   # 533 pass, 2 skipped, about 30 s
+(cd backend && python -m pytest -q)
 (cd backend && ruff check .)
-python -m pytest -q research/tests    # 119 pass, about 3 min
-(cd frontend && pnpm run check)       # eslint, tsc, then 114 Vitest tests in 13 files
+python -m pytest -q research/tests
+(cd frontend && pnpm run check)       # eslint, tsc, then Vitest
 ```
 
 Reading the results:
@@ -38,6 +101,56 @@ Reading the results:
 
 Unless a path is given, backend test files are in `backend/tests/ranking/`,
 `backend/tests/api/` or `backend/tests/`.
+
+The [browser and live checks](e2e/README.md) cover the musician workflow
+and describe how to separate service availability from audio readiness.
+The [round five measurements](e2e/round-five.md) separate audio and text
+startup from Gemini grouping and list the live services used for each check.
+The [round six results](e2e/round-six.md) cover shared decoding, Gemini latency,
+a slow list read and the final live checks. Regression tests include
+`test_capture_latency.py`, `test_compact_grouping.py` and `src/lib/api.test.ts`.
+
+The [round seven checks](e2e/round-seven.md) cover microphone receipts,
+recovery after reload, startup scheduling and repeated Gemini decisions.
+See also TestRecordingReceipts in backend/tests/test_api_integration.py
+and the Capture tests in frontend/src/app/capture/page.test.tsx.
+
+The [round eight measurements](e2e/round-eight.md) cover startup
+contention, pitch evidence and the difference between an unknown key
+and a confident estimate. See backend/tests/test_music_evidence.py
+and e2e/measure_music.py for synthetic examples.
+
+The [round nine checks](e2e/round-nine.md) cover tempo ambiguity, bounded
+Gemini calls, late intent responses during playback and Memory evidence.
+The offline diagnostic also tests ten click rates. See
+`backend/tests/test_round_nine.py` for injected latency and rate limits.
+
+The [round ten checks](e2e/round-ten.md) cover duplicate automatic grouping,
+capture replay, cold Rules requests and the coverage tradeoff on real recordings.
+See `backend/tests/test_round_ten.py`, `backend/tests/test_compact_grouping.py`
+and `e2e/real_music.py`.
+
+The [round eleven checks](e2e/round-eleven.md) cover cold uploads,
+variable timing, guitar subdivisions and complementary voice/backing pairs.
+The local audio diagnostics include `e2e/expressive_timing.py` and
+`e2e/paired_music.py`.
+
+The [round twelve checks](e2e/round-twelve.md) cover the handoff from
+Memory to Producer, bounded Gemini requests, recorded piano performances,
+first WebM validation and the live Audiotool test with local inference.
+See `backend/tests/test_round_twelve.py` and `e2e/concert_timing.py`.
+
+The [round thirteen checks](e2e/round-thirteen.md) cover voice and
+accompaniment evidence on 96 training songs, Gemini output limits, fresh
+process WebM timing and an Audiotool round trip. See
+`backend/tests/test_round_thirteen.py`, `backend/tests/test_compact_grouping.py`,
+`e2e/paired_music.py` and `e2e/first_webm.py`.
+
+Run the additional MS-CLAP integration check from `backend/` with cached weights.
+
+```sh
+HF_HUB_OFFLINE=1 POCKET_RESEARCH_MODELS=1 python -m pytest -q tests/ranking/test_msclap_adapter.py
+```
 
 ## What is tested
 
@@ -82,7 +195,8 @@ Unless a path is given, backend test files are in `backend/tests/ranking/`,
 | Enrichment | An owned fragment gets its stored vector; another user's fragment never leaks a vector; existing embeddings are not overwritten | `test_enrichment.py` |
 | Retrieval | Matches only the owner's fragments; deleted fragments filtered; `k` truncates; dimension mismatch raises; scores are descending cosines | `test_retrieval.py` |
 | Zero-shot style scoring | Fixed vocabulary only; deterministic; scores in range and ordered | `test_zero_shot.py` |
-| Real-model smoke tests (skipped by default) | MS-CLAP audio embedding is finite, unit-norm and 1024-d; MERT is 768-d, has no text tower, and loads no weights on import | `test_msclap_adapter.py`, `test_mert_adapter.py` |
+| Automatic grouping | Bounded Memory and Producer turns, first recording without peers, no-group decision, invented or foreign members, unrelated matches, stale edits, full workflow for complex cases | `test_compact_grouping.py` |
+| Real-model smoke tests (skipped by default) | MS-CLAP audio embedding is finite, unit-norm and 1024-d. Reloaded audio and text graphs match the upstream encoder within float32 tolerance. MERT is 768-d, has no text tower, and loads no weights on import | `test_msclap_adapter.py`, `test_mert_adapter.py` |
 
 ### Feedback, training and offline evaluation
 
@@ -121,7 +235,7 @@ Unless a path is given, backend test files are in `backend/tests/ranking/`,
 | Beat-frame backfill | Fragments captured before beat frames were stored are skipped by `beat-fit-v1`. The backfill script has not been run on production data. | `backend/scripts/backfill_representations.py` exists. |
 | Explanations in a live session | Component tests check that evidence is rendered. Whether it matches what the musician hears is untested. | Evidence labels state measurements only (`RankEvidence` in `backend/ranking/schemas.py`). |
 | Latency under concurrent load | A single slow ranker is tested to trigger the 2-second fallback, but there is no load test with many concurrent requests. | `test_slow_adapter_triggers_timeout_fallback` in `api/test_ranking_routes.py`. |
-| Corrupt or adversarial audio | Audio is accepted if `soundfile` can decode it; there are no tests with corrupt, truncated or adversarial files beyond what `soundfile` rejects. | Decode failures are reported per file by `/session-embed`; rankers leave out candidates they cannot score, and if none can be scored the request falls back to `rules-v1`. |
+| Corrupt or adversarial audio | Upload tests cover corrupt bytes, a duration limit, a misleading extension and WebM without a duration header. Broader adversarial and truncated-file coverage remains open. | Decode failures are reported per file by `/session-embed`; rankers leave out candidates they cannot score, and if none can be scored the request falls back to `rules-v1`. |
 
 ## Known limitations left open
 
@@ -143,8 +257,8 @@ Found in a code review on 2026-11-30 and not fixed in this version.
   refreshed token starts a new bucket.
 - **Reanalysis and client disconnects.** If the client disconnects during
   `/reanalyze`, the pipeline slot is released while the analysis keeps
-  running, so the concurrency limit can be exceeded. `/session-embed` does
-  the same on cancellation.
+  running, so the concurrency limit can be exceeded. The session encoder
+  keeps its slot until the active worker has returned.
 - **Model calls without an HTTP timeout.** The Gemini client has no request
   timeout; `asyncio.wait_for` abandons the worker thread, which keeps the
   shared thread pool busy until the call returns.
@@ -152,9 +266,8 @@ Found in a code review on 2026-11-30 and not fixed in this version.
   refreshes them independently of the browser client. If Audiotool rotates
   refresh tokens, a long session may need to sign in again. Not yet checked
   against a live session.
-- **Audiotool importer on Capture.** Switching the project quickly while one
-  is still opening can import the samples of one project under the other's
-  name. An error returned from Audiotool's consent screen is not shown.
+- **Audiotool importer on Capture.** An error returned from Audiotool's
+  consent screen is not shown in the importing tab.
 - **Unbounded request fields.** Embedding and chroma vectors in `/rank`
   requests have no length limit, and tag lists have no size limit.
 - **Prompt injection.** Creator text is checked and the result is logged,

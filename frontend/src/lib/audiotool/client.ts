@@ -57,6 +57,7 @@ export function createAudiotoolController(deps: {
 }): AudiotoolController {
   let state: AudiotoolControllerState = { ...INITIAL_STATE };
   let client: NexusClientPort | null = null;
+  let selection = 0;
   let openDocument: NexusDocumentPort | null = null;
   let authorizing: Promise<void> | null = null;
   const listeners = new Set<(state: AudiotoolControllerState) => void>();
@@ -128,36 +129,49 @@ export function createAudiotoolController(deps: {
     if (client === null || state.status === "idle" || state.status === "authorizing") {
       throw new Error("Not connected to Audiotool yet");
     }
-    if (openDocument !== null) await closeProject();
+    // A slow open or WASM start can finish after a second selection or unmount.
+    const request = ++selection;
+    if (openDocument !== null) await detachDocument();
+    if (request !== selection) return;
+    let doc: NexusDocumentPort | null = null;
     try {
-      const doc = await client.open(projectName);
-      await doc.start();
-      openDocument = doc;
-      setState({
-        status: "project-open",
-        openProjectName: projectName,
-        error: null,
-      });
+      doc = await client.open(projectName);
+      if (request === selection) await doc.start();
     } catch (cause) {
+      if (doc) await stopDocument(doc);
+      if (request !== selection) return;
       const message = messageOf(cause);
       setState({ status: "connected", openProjectName: null, error: message });
       throw cause instanceof Error ? cause : new Error(message);
     }
+    if (request !== selection) {
+      await stopDocument(doc);
+      return;
+    }
+    openDocument = doc;
+    setState({ status: "project-open", openProjectName: projectName, error: null });
   }
 
-  async function closeProject(): Promise<void> {
+  async function stopDocument(doc: NexusDocumentPort) {
+    try {
+      await doc.stop();
+    } catch {
+      // The document is being thrown away either way.
+    }
+  }
+
+  async function detachDocument() {
     const doc = openDocument;
     openDocument = null;
-    if (doc !== null) {
-      try {
-        await doc.stop();
-      } catch {
-        // The document is being thrown away either way.
-      }
-    }
     if (state.status === "project-open") {
       setState({ status: "connected", openProjectName: null });
     }
+    if (doc) await stopDocument(doc);
+  }
+
+  function closeProject(): Promise<void> {
+    ++selection;
+    return detachDocument();
   }
 
   return {

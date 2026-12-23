@@ -1,4 +1,5 @@
-import { cleanup, render, screen } from "@testing-library/react";
+import { StrictMode } from "react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
@@ -18,6 +19,7 @@ import { FragmentCard } from "./index";
 afterEach(() => {
   cleanup();
   apiPost.mockReset();
+  vi.unstubAllGlobals();
 });
 
 const textFragment: Fragment = {
@@ -32,6 +34,63 @@ const textFragment: Fragment = {
   created_at: "2026-07-01T00:00:00Z",
   status: "ready",
 } as Fragment;
+
+it("plays a saved recording during analysis in Strict Mode and carries its id to Audiotool", async () => {
+  const play = vi.fn();
+  vi.stubGlobal("Audio", class { play = play; pause = vi.fn(); });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:audio"; }
+    static revokeObjectURL() {}
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["sound"]))));
+  render(<StrictMode><FragmentCard fragment={{
+    ...textFragment, type: "audio", audio_url: "/audio/f1", status: "processing",
+  }} /></StrictMode>);
+  await userEvent.click(screen.getByRole("button", { name: "Play" }));
+  await waitFor(() => expect(play).toHaveBeenCalledOnce());
+  expect(screen.getByRole("link", { name: /audiotool/i })).toHaveAttribute("href", "/audiotool?fragment_id=f1");
+});
+
+it("seeks a paused take using the native touch and keyboard slider", async () => {
+  const player = { currentTime: 0, duration: 8, play: vi.fn(), pause: vi.fn(), onloadedmetadata: vi.fn() };
+  vi.stubGlobal("Audio", class { constructor() { return player; } });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:take"; }
+    static revokeObjectURL() {}
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["take"]))));
+  render(<FragmentCard fragment={{ ...textFragment, type: "audio", audio_url: "/take" }} />);
+  await userEvent.click(screen.getByRole("button", { name: "Play" }));
+  act(() => player.onloadedmetadata());
+  await userEvent.click(screen.getByRole("button", { name: "Pause" }));
+  const slider = screen.getByRole("slider", { name: /seek/i });
+  fireEvent.change(slider, { target: { value: "3.5" } });
+  expect(player.currentTime).toBe(3.5);
+  expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+});
+
+it("gives the next audition or recording exclusive use of playback", async () => {
+  const play = vi.fn();
+  const pause = vi.fn();
+  vi.stubGlobal("Audio", class { play = play; pause = pause; });
+  vi.stubGlobal("URL", class extends URL {
+    static createObjectURL() { return "blob:audio"; }
+    static revokeObjectURL() {}
+  });
+  vi.stubGlobal("fetch", vi.fn(async () => new Response(new Blob(["sound"]))));
+  render(<>{["a", "b"].map(id => (
+    <FragmentCard key={id} fragment={{ ...textFragment, _id: id, type: "audio", audio_url: id }} />
+  ))}</>);
+  const [a, b] = screen.getAllByRole("button", { name: "Play" });
+  await userEvent.click(a);
+  await userEvent.click(b);
+  expect(play).toHaveBeenCalledTimes(2);
+  expect(pause).toHaveBeenCalledOnce();
+  expect(screen.getAllByRole("button", { name: "Pause" })).toHaveLength(1);
+  act(() => { window.dispatchEvent(new Event("pp:stop-auditions")); });
+  expect(pause).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("button", { name: "Pause" })).toBeNull();
+});
 
 describe("FragmentCard delete", () => {
   it("says so when a delete fails", async () => {
@@ -77,4 +136,76 @@ describe("FragmentCard analysis status", () => {
 
     expect(screen.queryByText("Processing failed")).not.toBeInTheDocument();
   });
+});
+
+it("shows measured intervals separately from structure and does not assume a key", async () => {
+  render(<FragmentCard fragment={{
+    ...textFragment, type: "audio", text: "", audio_url: "/clip",
+    audio_features: { pitch_evidence: {
+      pitch_classes: ["E", "A"], intervals: [7, 5, -5], repetition: false, preview_sec: 3.24,
+    } },
+  }} />);
+  await userEvent.click(screen.getByText("Pitch analysis"));
+  expect(screen.getByText(/E, A/)).toBeVisible();
+  expect(screen.getByText(/\+7, \+5, −5 semitones/)).toBeVisible();
+  expect(screen.getByText(/Key undetermined/)).toBeVisible();
+});
+
+it("explains competing attack and tracker rates without a confident BPM badge", async () => {
+  render(<FragmentCard fragment={{
+    ...textFragment, type: "audio", text: "", audio_url: "/clip",
+    audio_features: { rhythm: {
+      confidence: "ambiguous", pulse_bpm: 119.4, tracker_bpm: 39.8,
+    } },
+  }} />);
+  expect(screen.queryByText("39.8 BPM")).not.toBeInTheDocument();
+  await userEvent.click(screen.getByText(/Tempo uncertain/));
+  expect(screen.getByText(/119.4 attacks per minute/)).toBeVisible();
+  expect(screen.getByText(/39.8 BPM/)).toBeVisible();
+});
+
+it("explains varying timing without assigning a tempo to a free performance", async () => {
+  render(<FragmentCard fragment={{
+    ...textFragment, type: "audio", text: "", audio_url: "/clip",
+    audio_features: { rhythm: {
+      confidence: "low", reason: "timing_varies", tracker_bpm: 110, pulse_bpm: null,
+    } },
+  }} />);
+  await userEvent.click(screen.getByText("Tempo uncertain"));
+  expect(screen.getByText(/Timing varies/)).toBeVisible();
+  expect(screen.queryByText("110 BPM")).not.toBeInTheDocument();
+});
+
+it("distinguishes a partial beat grid from a tempo for the whole recording", async () => {
+  render(<FragmentCard fragment={{
+    ...textFragment, type: "audio", text: "", audio_url: "/clip",
+    audio_features: { rhythm: {
+      confidence: "low", reason: "partial_grid", tracker_bpm: 86, pulse_bpm: null,
+    } },
+  }} />);
+  await userEvent.click(screen.getByText("Tempo uncertain"));
+  expect(screen.getByText(/only part of this take/)).toBeVisible();
+  expect(screen.queryByText("86 BPM")).not.toBeInTheDocument();
+});
+
+it("only requests experimental fits on demand and requires confirmation", async () => {
+  const { apiFetch } = await import("@/lib/api");
+  const audio = { ...textFragment, type: "audio" as const, audio_url: "/audio/f1" };
+  const { rerender } = render(<FragmentCard fragment={audio} />);
+  expect(screen.queryByText("Find what fits")).toBeNull();
+  const update = vi.fn();
+  rerender(<FragmentCard fragment={{ ...audio, model_first: true }} onUpdated={update} />);
+  vi.mocked(apiFetch).mockResolvedValueOnce({ fits: [
+    { id: "f2", title: "Piano", can_pair: true }, { id: "f3", title: "Bass", can_pair: false },
+  ] });
+  expect(apiFetch).not.toHaveBeenCalled();
+  await userEvent.click(screen.getByText("Find what fits"));
+  expect(apiFetch).toHaveBeenCalledWith("/fragments/f1/fits");
+  expect(apiPost).not.toHaveBeenCalled();
+  expect(screen.getAllByText("Create project")).toHaveLength(1);
+  apiPost.mockResolvedValueOnce({ project_id: "pair" });
+  await userEvent.click(screen.getByText("Create project"));
+  expect(apiPost).toHaveBeenCalledWith("/fragments/f1/fits/project", { partner_id: "f2" });
+  expect(update).toHaveBeenCalledOnce();
+  expect(screen.getByText("Open project").getAttribute("href")).toBe("/projects/pair");
 });

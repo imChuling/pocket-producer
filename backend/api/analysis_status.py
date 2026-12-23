@@ -19,6 +19,17 @@ def analysis_stalled(fragment: dict, now: datetime) -> bool:
         return False
     if fragment.get("pipeline_step") in ("done", "error"):
         return False
+    return _expired(fragment, now)
+
+
+def grouping_pending(fragment: dict, now: datetime) -> bool:
+    return bool(
+        fragment.get("status") == "ready" and fragment.get("grouping_pending")
+        and not _expired(fragment, now)
+    )
+
+
+def _expired(fragment: dict, now: datetime) -> bool:
     started = fragment.get("analysis_started_at") or fragment.get("created_at")
     if not isinstance(started, datetime):
         return False

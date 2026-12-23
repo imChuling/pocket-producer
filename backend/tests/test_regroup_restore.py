@@ -1,6 +1,7 @@
 """A regroup that produces no decision must give the fragment its project back."""
 
 import asyncio
+from types import SimpleNamespace
 
 import pytest
 from bson import ObjectId
@@ -42,7 +43,8 @@ class Collection:
         for doc in self.docs:
             if _matches(doc, flt):
                 self._apply(doc, update)
-                return
+                return SimpleNamespace(matched_count=1)
+        return SimpleNamespace(matched_count=0)
 
     def update_many(self, flt, update):
         for doc in self.docs:
@@ -130,10 +132,16 @@ def test_a_placement_made_by_the_agents_is_kept(monkeypatch, library):
 
 def test_attaching_to_another_project_leaves_the_previous_one(library):
     import json
+    from contextlib import nullcontext
 
     from agents import producer
 
+    class Database(dict):
+        client = SimpleNamespace(start_session=lambda: nullcontext(
+            SimpleNamespace(with_transaction=lambda fn: fn(None))))
+
     db, pid, a, b = library
+    db = Database(db)
     other = ObjectId()
     db["projects"].insert_one(
         {"_id": other, "user_id": "u1", "title": "Night Drive", "fragment_ids": []},
@@ -149,11 +157,53 @@ def test_attaching_to_another_project_leaves_the_previous_one(library):
             producer._current_user_id.reset(user_token)
 
     assert json.loads(asyncio.run(attach()))["attached"] is True
+    assert json.loads(asyncio.run(attach()))["attached"] is True
+    assert db["projects"].find_one({"_id": other})["connection_reasons"] == ["same groove"]
+    ordinary = other
+    other = ObjectId()
+    db["projects"].insert_one({"_id": other, "user_id": "u1", "audiotool_project_id": "session"})
+    assert "error" in json.loads(asyncio.run(attach()))
+    other = ordinary
     # Left with one fragment, the previous project dissolves, as in regrouping.
     assert db["projects"].find_one({"_id": pid}) is None
     assert "project_id" not in db["fragments"].find_one({"_id": ObjectId(b)})
     assert db["projects"].find_one({"_id": other})["fragment_ids"] == [a]
     assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == str(other)
+
+
+@pytest.mark.parametrize("table,method", [("projects", "update_one"), ("fragments", "update_many")])
+def test_partial_detach_restores_links_and_project(monkeypatch, library, table, method):
+    db, pid, a, b = library
+    original = getattr(db[table], method)
+
+    def fail_once(*args, **kwargs):
+        monkeypatch.setattr(db[table], method, original)
+        raise RuntimeError("interrupted detach")
+
+    monkeypatch.setattr(db[table], method, fail_once)
+    with pytest.raises(RuntimeError, match="interrupted detach"):
+        _run(monkeypatch, db, a, None)
+    _assert_restored(db, pid, a, b)
+
+
+def test_stale_regroup_stops_when_fragment_was_moved(monkeypatch, library):
+    db, pid, a, b = library
+    elsewhere = str(ObjectId())
+    original = db["fragments"].update_one
+
+    def move_before_detach(flt, update):
+        original({"_id": ObjectId(a)}, {"$set": {"project_id": elsewhere}})
+        monkeypatch.setattr(db["fragments"], "update_one", original)
+        return original(flt, update)
+
+    async def agent(*args):
+        pytest.fail("the new placement must not be reconsidered")
+
+    monkeypatch.setattr(db["fragments"], "update_one", move_before_detach)
+    _run(monkeypatch, db, a, agent)
+    assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == elsewhere
+    assert db["fragments"].find_one({"_id": ObjectId(b)})["project_id"] == str(pid)
+    assert db["projects"].find_one({"_id": pid})["fragment_ids"] == [a, b]
 
 
 def _assert_restored(db, pid, a, b):
@@ -229,3 +279,13 @@ def test_a_run_without_a_decision_is_not_recorded_as_one(monkeypatch, library):
     asyncio.run(grouping.memory_and_project(db, "u1", a, [0.1], 0.0))
     assert recorded == []
     _assert_restored(db, pid, a, b)
+
+def test_restored_project_keeps_musician_order(monkeypatch, library):
+    db, pid, a, b = library
+    db["projects"].docs[0]["fragment_ids"] = [b, a]
+
+    async def abstain(*args):
+        return None
+
+    _run(monkeypatch, db, a, abstain)
+    assert db["projects"].find_one({"_id": pid})["fragment_ids"] == [b, a]

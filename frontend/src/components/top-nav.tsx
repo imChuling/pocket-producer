@@ -6,15 +6,14 @@ import { usePathname } from "next/navigation";
 import { useAuth } from "@/hooks/use-auth";
 import { useNotifications } from "@/hooks/use-notifications";
 import { signOut, signInWithGoogle } from "@/lib/firebase";
-import { Mic, Layers, Dna, LogOut, Bell, Sparkles, Check, Cable } from "lucide-react";
+import { Mic, Layers, LogOut, Bell, Sparkles, Check, Cable } from "lucide-react";
 import { timeAgo } from "@/lib/format";
 
 // "/" sends signed-in users to /capture, the first link.
 const navLinks = [
   { href: "/capture", icon: Mic, label: "Capture" },
   { href: "/projects", icon: Layers, label: "Projects" },
-  { href: "/dna", icon: Dna, label: "DNA" },
-  { href: "/audiotool", icon: Cable, label: "Session" },
+  { href: "/audiotool", icon: Cable, label: "Audiotool" },
 ] as const;
 
 function notificationAge(dateStr: string): string {
@@ -26,6 +25,7 @@ export function TopNav() {
   const { user, loading } = useAuth();
   const { notifications, unreadCount, markRead, markAllRead } = useNotifications();
   const [open, setOpen] = useState(false);
+  const bellRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
 
   // Close the panel on an outside click.
@@ -36,8 +36,17 @@ export function TopNav() {
         setOpen(false);
       }
     }
+    function dismiss(event: KeyboardEvent) {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      bellRef.current?.focus();
+    }
     document.addEventListener("mousedown", handleClick);
-    return () => document.removeEventListener("mousedown", handleClick);
+    document.addEventListener("keydown", dismiss);
+    return () => {
+      document.removeEventListener("mousedown", handleClick);
+      document.removeEventListener("keydown", dismiss);
+    };
   }, [open]);
 
   // Close the panel on route change.
@@ -50,36 +59,46 @@ export function TopNav() {
 
   return (
     <header className="sticky top-0 z-50 bg-[#fdfcfb]/80 backdrop-blur-xl border-b border-chalk/60">
-      <div className="flex items-center justify-between h-14 px-6 md:px-10">
+      <div className="flex items-center justify-between h-14 px-2 sm:px-4 lg:px-10">
         {/* Logo */}
-        <Link href="/" className="flex items-center gap-2 cursor-pointer">
+        <Link
+          href="/"
+          aria-label="Pocket Producer"
+          className="flex items-center gap-2 cursor-pointer"
+        >
           <span className="font-heading text-xl font-light text-obsidian tracking-tight">
-            Pocket Producer
+            <span className="sm:hidden">PP</span>
+            <span className="hidden sm:inline">Pocket Producer</span>
           </span>
         </Link>
 
         {/* Nav links, signed-in users only */}
         {!loading && user && (
-          <nav className="flex items-center gap-1">
+          <nav aria-label="Main" className="flex items-center gap-0.5">
             {navLinks.map(({ href, icon: Icon, label }) => {
               const active = pathname.startsWith(href);
-              const tourId = href === "/projects" ? "nav-projects" : href === "/dna" ? "nav-dna" : undefined;
+              const tourId = href === "/projects" ? "nav-projects" : undefined;
               return (
                 <Link
                   key={href}
                   href={href}
+                  aria-label={label}
+                  aria-current={active ? "page" : undefined}
+                  title={label}
                   data-tour={tourId}
-                  className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm transition-all duration-200 cursor-pointer btn-press ${
-                    active
-                      ? "text-white"
-                      : "text-gravel hover:text-obsidian hover:bg-powder"
+                  className={`flex items-center justify-center min-h-10 min-w-10 gap-1.5 lg:px-3.5 py-1.5 rounded-full text-sm transition-all duration-200 cursor-pointer btn-press ${
+                    active ? "text-white" : "text-gravel hover:text-obsidian hover:bg-powder"
                   }`}
-                  style={active ? {
-                    background: "linear-gradient(135deg, #1a1a1a, #2a2a3a)",
-                  } : undefined}
+                  style={
+                    active
+                      ? {
+                          background: "linear-gradient(135deg, #1a1a1a, #2a2a3a)",
+                        }
+                      : undefined
+                  }
                 >
                   <Icon size={15} strokeWidth={active ? 2 : 1.5} />
-                  <span className="hidden sm:inline">{label}</span>
+                  <span className="hidden lg:inline">{label}</span>
                 </Link>
               );
             })}
@@ -87,14 +106,16 @@ export function TopNav() {
         )}
 
         {/* Right side */}
-        <div className="flex items-center gap-2">
+        <div className="flex items-center sm:gap-2">
           {!loading && user ? (
             <>
               {/* Notification bell */}
               <div className="relative" ref={panelRef}>
                 <button
                   onClick={() => setOpen((v) => !v)}
-                  className="relative p-2 rounded-full text-gravel hover:text-obsidian hover:bg-powder transition-colors cursor-pointer btn-press"
+                  className="relative p-3 rounded-full text-gravel hover:text-obsidian hover:bg-powder transition-colors cursor-pointer btn-press"
+                  ref={bellRef}
+                  aria-expanded={open}
                   aria-label="Notifications"
                 >
                   <Bell size={16} />
@@ -107,7 +128,7 @@ export function TopNav() {
 
                 {/* Dropdown panel */}
                 {open && (
-                  <div className="absolute right-0 top-full mt-2 w-[340px] bg-white/90 backdrop-blur-xl rounded-[24px] shadow-hairline border border-white/60 overflow-hidden animate-fade-in z-50">
+                  <div className="absolute right-0 top-full mt-2 w-[min(340px,calc(100vw-5rem))] bg-white/90 backdrop-blur-xl rounded-[24px] shadow-hairline border border-white/60 overflow-hidden animate-fade-in z-50">
                     {/* Header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b border-chalk">
                       <span className="font-mono text-[11px] font-medium uppercase tracking-[0.2em] text-slate">
@@ -153,11 +174,16 @@ export function TopNav() {
                                       : "#f5f3f1",
                                   }}
                                 >
-                                  <Sparkles size={13} className={!n.read ? "text-obsidian" : "text-slate"} />
+                                  <Sparkles
+                                    size={13}
+                                    className={!n.read ? "text-obsidian" : "text-slate"}
+                                  />
                                 </div>
                               </div>
                               <div className="flex-1 min-w-0">
-                                <p className={`text-sm leading-snug ${!n.read ? "text-obsidian" : "text-gravel"}`}>
+                                <p
+                                  className={`text-sm leading-snug ${!n.read ? "text-obsidian" : "text-gravel"}`}
+                                >
                                   {n.message ? (
                                     n.message
                                   ) : (
@@ -195,7 +221,7 @@ export function TopNav() {
               {/* Sign out */}
               <button
                 onClick={() => signOut()}
-                className="flex items-center gap-1.5 text-xs text-slate hover:text-obsidian transition-colors cursor-pointer btn-press px-3 py-1.5 rounded-full hover:bg-powder"
+                className="flex items-center gap-1.5 text-xs text-slate hover:text-obsidian transition-colors cursor-pointer btn-press min-w-10 min-h-10 justify-center sm:px-3 py-1.5 rounded-full hover:bg-powder"
                 aria-label="Sign out"
               >
                 <LogOut size={14} />

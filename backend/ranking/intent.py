@@ -17,10 +17,12 @@ import json
 import logging
 import os
 import threading
+from concurrent.futures import Future
 
 from api._clients import get_genai_client as _get_genai_client
 from ranking.features import ROLE_TAGS, _intent_tokens, _parse_key, normalize_key
 from ranking.schemas import ParsedIntent, RankRequest
+from tools.model_mode import model_first
 
 logger = logging.getLogger(__name__)
 
@@ -30,6 +32,7 @@ _CACHE_MAX = 256
 
 _cache: dict[str, ParsedIntent] = {}
 _cache_lock = threading.Lock()
+_inflight: dict[str, Future] = {}
 
 
 _RESPONSE_SCHEMA = {
@@ -105,31 +108,60 @@ def parse_intent(text: str) -> ParsedIntent | None:
     with _cache_lock:
         if cache_key in _cache:
             return _cache[cache_key]
+        pending = _inflight.get(cache_key)
+        if pending is None:
+            own = _inflight[cache_key] = Future()
+    if pending is not None:
+        try:
+            return pending.result(timeout=3.5)
+        except TimeoutError:
+            return None
 
+    parsed = None
+    try:
+        parsed = _generate(text)
+        return parsed
+    finally:
+        with _cache_lock:
+            if parsed is not None:
+                if len(_cache) >= _CACHE_MAX:
+                    _cache.pop(next(iter(_cache)))
+                _cache[cache_key] = parsed
+            _inflight.pop(cache_key, None)
+        own.set_result(parsed)
+
+
+def _generate(text: str) -> ParsedIntent | None:
     from google.genai import types as genai_types
+
+    from tools.generation import check_generation
+
+    model = os.environ.get("INTENT_MODEL", "gemini-3-flash-preview")
 
     try:
         client = _get_genai_client()
         response = client.models.generate_content(
-            model=os.environ.get("INTENT_MODEL", "gemini-3-flash-preview"),
+            model=model,
             contents=_PROMPT.format(text=text),
             config=genai_types.GenerateContentConfig(
+                http_options=genai_types.HttpOptions(
+                    timeout=3500, retry_options=genai_types.HttpRetryOptions(attempts=1),
+                ),
+                thinking_config=genai_types.ThinkingConfig(thinking_level="MINIMAL")
+                if model == "gemini-3-flash-preview" else None,
+                max_output_tokens=512,
                 temperature=0.0,
                 response_mime_type="application/json",
                 response_schema=_RESPONSE_SCHEMA,
             ),
         )
+        check_generation(response, "intent")
         raw = json.loads(response.text)
         parsed = _normalize(raw)
     except Exception:
         logger.warning("intent parse failed", exc_info=True)
         return None
 
-    if parsed is not None:
-        with _cache_lock:
-            if len(_cache) >= _CACHE_MAX:
-                _cache.pop(next(iter(_cache)))
-            _cache[cache_key] = parsed
     return parsed
 
 
@@ -139,7 +171,7 @@ def apply_parsed_intent(request: RankRequest) -> RankRequest:
     - text_intent gains the parsed tags and roles as extra tokens, so
       intent_match, novelty and both cosine rankers see the expanded
       vocabulary and not only the words typed.
-    - bpm and key are filled ONLY when the live session did not provide
+    - Outside model_first, bpm and key are filled ONLY when the session did not provide
       them: the DAW's value always outranks the LLM's guess.
     """
     session = request.session
@@ -155,9 +187,11 @@ def apply_parsed_intent(request: RankRequest) -> RankRequest:
         updates["text_intent"] = " ".join(
             part for part in [session.text_intent.strip(), *extra] if part
         )
-    if session.bpm is None and parsed.bpm is not None:
+    # The experiment only expands words. Measured fields stay missing when unknown.
+    allow_defaults = not model_first()
+    if allow_defaults and session.bpm is None and parsed.bpm is not None:
         updates["bpm"] = parsed.bpm
-    if session.key is None and parsed.key is not None:
+    if allow_defaults and session.key is None and parsed.key is not None:
         updates["key"] = parsed.key
     if not updates:
         return request

@@ -12,6 +12,7 @@ Covers:
 import asyncio
 import json
 import pathlib
+from types import SimpleNamespace
 
 import pytest
 from bson import ObjectId
@@ -113,6 +114,7 @@ class Collection:
         doc = self.docs.get(flt.get("_id"))
         if doc is not None:
             doc.update(update.get("$set", {}))
+        return SimpleNamespace(matched_count=int(doc is not None))
 
 
 def fragment_doc(vec=SAME, project=None, notes=None, title="loop"):

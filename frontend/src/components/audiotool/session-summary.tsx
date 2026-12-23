@@ -42,9 +42,12 @@ export function SessionSummary({
   useEffect(() => {
     if (!onParsedIntentChange || trimmed.length < 4) return;
     const seq = ++requestSeq.current;
+    const controller = new AbortController();
+    let deadline: ReturnType<typeof setTimeout> | undefined;
     const timer = setTimeout(() => {
       setInterpreting(true);
-      parseIntent(trimmed)
+      deadline = setTimeout(() => controller.abort(), 6000);
+      parseIntent(trimmed, controller.signal)
         .then((parsed) => {
           if (seq === requestSeq.current) onParsedIntentChange(parsed);
         })
@@ -53,12 +56,15 @@ export function SessionSummary({
           if (seq === requestSeq.current) onParsedIntentChange(null);
         })
         .finally(() => {
+          clearTimeout(deadline);
           if (seq === requestSeq.current) setInterpreting(false);
         });
     }, 800);
     return () => {
       clearTimeout(timer);
+      clearTimeout(deadline);
       requestSeq.current += 1;
+      controller.abort();
     };
   }, [trimmed, onParsedIntentChange]);
 

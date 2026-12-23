@@ -139,7 +139,7 @@ export async function importProjectAsFragments(
   for (const name of sampleNames) {
     options.signal?.throwIfAborted();
     try {
-      const blob = await samplesApi.download(name, { format: "wav" });
+      const blob = await samplesApi.download(name, { format: "wav" }, options.signal);
       if (blob instanceof Error) {
         throw blob;
       }

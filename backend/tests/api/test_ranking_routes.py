@@ -137,6 +137,29 @@ def test_rank_rejects_invalid_token(anon_client):
     assert response.status_code == 401
 
 
+def test_rules_bypass_busy_audio_workers_and_still_log(auth_client):
+    from api.routes import ranking
+
+    with patch.object(ranking._rank_executor, "submit", side_effect=AssertionError), \
+            patch.object(ranking, "_log_exposure", wraps=ranking._log_exposure) as logged:
+        response = auth_client.post(
+            "/api/ranking/rank", json=rank_payload(), headers={"Authorization": "Bearer fake"},
+        )
+    assert response.status_code == 200
+    assert response.json()["model_id"] == "rules-v1" and not response.json()["fallback_used"]
+    logged.assert_called_once()
+
+
+def test_rules_skips_representation_lookup(auth_client):
+    with patch("api.routes.ranking.attach_audio_embeddings", side_effect=AssertionError) as lookup:
+        response = auth_client.post(
+            "/api/ranking/rank", json=rank_payload(), headers={"Authorization": "Bearer fake"},
+        )
+    assert response.status_code == 200
+    lookup.assert_not_called()
+    assert _stub_db["ranking_requests"].docs[0]["fragment_ids"] == ["f1"]
+
+
 def test_rank_returns_scored_candidates(auth_client):
     response = auth_client.post(
         "/api/ranking/rank",
@@ -521,6 +544,22 @@ def test_session_embed_places_regions_on_the_project_grid(auth_client, monkeypat
         assert sounding[4:8] == [True] * 4
         assert not any(sounding[:4]) and not any(sounding[8:])
 
+        with patch("api.routes.ranking.clap.get_msclap", return_value=None) as get_model:
+            fast = auth_client.post(
+                "/api/ranking/session-embed",
+                files=[("files", ("a.wav", _wav_bytes(seconds=6.0), "audio/wav"))],
+                data={
+                    "bpm": "120", "beats_only": "true",
+                    "placements": json.dumps([[{"start_beats": 4, "duration_beats": 4}]]),
+                },
+                headers={"Authorization": "Bearer fake"},
+            )
+        assert fast.status_code == 200
+        get_model.assert_not_called()
+        assert fast.json()["session_beats"] == beats
+        assert fast.json()["embeddings"] == fast.json()["chroma"] == []
+        assert fast.json()["encoded"] == 1
+
         no_tempo = auth_client.post(
             "/api/ranking/session-embed",
             files=[("files", ("a.wav", _wav_bytes(), "audio/wav"))],
@@ -706,3 +745,65 @@ def test_session_embed_timeout_preserves_completed_files(auth_client, monkeypatc
         assert len(calls) == 2
     finally:
         shared.reset_for_tests(None)
+
+
+def test_session_warmup_never_waits_for_torch(auth_client, monkeypatch):
+    from ranking.adapters import shared
+
+    monkeypatch.setenv("POCKET_ENABLE_CLAP", "1")
+    monkeypatch.setattr(shared, "warming", True, raising=False)
+    with patch.object(shared, "get_msclap", side_effect=AssertionError("blocked on torch")):
+        response = auth_client.post(
+            "/api/ranking/session-embed", files={"files": ("test.wav", _wav_bytes())},
+        )
+    assert response.status_code == 503 and response.headers["retry-after"]
+    assert auth_client.get("/ready").json()["clap"] == "loading"
+    ranked = auth_client.post("/api/ranking/rank", json=rank_payload())
+    assert ranked.json()["model_id"] == "rules-v1"
+
+
+def test_session_queue_counts_against_timeout(auth_client, monkeypatch):
+    import asyncio
+
+    from api.routes import ranking
+
+    slots = asyncio.Semaphore(0)
+    monkeypatch.setattr(ranking, "_embed_slots", slots)
+    monkeypatch.setattr(ranking, "EMBED_TIMEOUT_SECONDS", 0.02)
+    with patch.object(slots, "acquire") as acquire:
+        async def busy():
+            await asyncio.sleep(0.15)
+            return True
+        acquire.side_effect = busy
+        response = auth_client.post(
+            "/api/ranking/session-embed", files={"files": ("test.wav", _wav_bytes())},
+            data={"beats_only": "true", "bpm": "120", "placements": '[[{"start_beats":0}]]'},
+        )
+    assert response.json()["timed_out"] and slots.locked()
+
+
+def test_intent_timeout_covers_quota_and_keeps_explicit_fields(auth_client, monkeypatch):
+    import time
+
+    from api.routes import ranking
+
+    monkeypatch.setattr(ranking, "INTENT_TIMEOUT_SECONDS", .03)
+    monkeypatch.setattr(ranking, "consume_daily_quota", lambda *_: time.sleep(.12))
+    with patch.object(ranking, "parse_intent", return_value=None) as provider:
+        response = auth_client.post(
+            "/api/ranking/intent", json={"text": "a warm bass at 120 bpm"},
+            headers={"Authorization": "Bearer fake"},
+        )
+    provider.assert_not_called()
+    assert response.json()["parsed"]["bpm"] == 120
+    assert response.json()["source"] == "explicit"
+
+
+@pytest.mark.parametrize("text", ["not 120 BPM", "90 or 120 BPM", "不要 130 bpm", "100-120 BPM"])
+def test_intent_fallback_never_guesses_ambiguous_bpm(auth_client, text):
+    with patch("api.routes.ranking.parse_intent", return_value=None):
+        response = auth_client.post(
+            "/api/ranking/intent", json={"text": text},
+            headers={"Authorization": "Bearer fake"},
+        )
+    assert response.json()["parsed"] is None

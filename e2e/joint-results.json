@@ -1,0 +1,2153 @@
+{
+  "schema": {
+    "versions": [
+      "R22",
+      "R23"
+    ],
+    "native": [
+      "original_pitch",
+      "original_timing",
+      "original_both",
+      "recover_pitch",
+      "recover_entry",
+      "recover_both",
+      "keep_when_wrong",
+      "other_wrong_pitch"
+    ],
+    "isolated": [
+      "recover_pitch",
+      "wrong_edit",
+      "keep_when_wrong",
+      "recover_entry"
+    ],
+    "audio": "rows per model are original, lag only and lag plus pitch. Columns are correct pitch, timing within 232 ms (exact for original), both.",
+    "shared": "first six native columns, interior time tolerance 232 ms",
+    "cross_scores": [
+      "baseline_on_baseline",
+      "new_on_baseline",
+      "baseline_on_new",
+      "new_on_new",
+      "raw_on_new"
+    ],
+    "fixed21": "same baseline candidate",
+    "fixed22": "same new candidate",
+    "annotated_all": [
+      "near_raw",
+      "near_edited",
+      "lost",
+      "gained",
+      "unchanged_pitch"
+    ],
+    "automatic": "r18/r19 denote R22/R23",
+    "ablation": "baseline = new checkpoint with last four chord weights zeroed in both heads, no refit",
+    "chord_means": [
+      "projected",
+      "static",
+      "reverse",
+      "time_resolved"
+    ],
+    "timing": "mae_ms columns are initial proposal, final entrance alone, full curve. Shared delta is new minus old error, positive counts are regressions. Other audio reduction is old minus new.",
+    "preferences": "simulated only. direction +1 favors less pitch shift for piano and more for guitar, -1 reverses."
+  },
+  "primary": {
+    "hashes": [
+      "ef9a3f0dd1dd8b1541b15fc8a6c93bc1559e12090e5409776dce5cad23954596",
+      "d18c4f8e8bbc9bfdeac1fb5fe41b1630debd30015f37ce549583704862063f88"
+    ],
+    "voice": [
+      {
+        "n": 48,
+        "counts": [
+          27,
+          39,
+          23,
+          21,
+          22,
+          11,
+          4,
+          23
+        ]
+      },
+      {
+        "n": 48,
+        "counts": [
+          32,
+          38,
+          25,
+          21,
+          21,
+          13,
+          6,
+          21
+        ]
+      }
+    ],
+    "voice_steady": [
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 0,
+        "mae_ms": [
+          416.0,
+          101.56,
+          101.56
+        ],
+        "improvement": {
+          "mean": 314.4375,
+          "wins": 19,
+          "losses": 0,
+          "ci": [
+            198.3542,
+            435.5557
+          ]
+        }
+      },
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 2,
+        "mae_ms": [
+          154.77,
+          82.69,
+          86.07
+        ],
+        "improvement": {
+          "mean": 68.6979,
+          "wins": 5,
+          "losses": 1,
+          "ci": [
+            15.3283,
+            138.5052
+          ]
+        }
+      }
+    ],
+    "voice_linear": [
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 9,
+        "mae_ms": [
+          542.0,
+          250.96,
+          221.98
+        ],
+        "improvement": {
+          "mean": 320.0208,
+          "wins": 28,
+          "losses": 11,
+          "ci": [
+            208.8793,
+            435.6999
+          ]
+        }
+      },
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 6,
+        "mae_ms": [
+          445.96,
+          283.1,
+          279.46
+        ],
+        "improvement": {
+          "mean": 166.5,
+          "wins": 15,
+          "losses": 6,
+          "ci": [
+            81.5745,
+            265.9435
+          ]
+        }
+      }
+    ],
+    "voice_rubato": [
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 8,
+        "mae_ms": [
+          625.02,
+          125.71,
+          111.15
+        ],
+        "improvement": {
+          "mean": 513.8698,
+          "wins": 38,
+          "losses": 2,
+          "ci": [
+            396.2384,
+            638.2108
+          ]
+        }
+      },
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 13,
+        "mae_ms": [
+          293.12,
+          195.95,
+          182.51
+        ],
+        "improvement": {
+          "mean": 110.6198,
+          "wins": 15,
+          "losses": 3,
+          "ci": [
+            46.8254,
+            189.5113
+          ]
+        }
+      }
+    ],
+    "voice_piano": {
+      "pool": 45,
+      "n": 48,
+      "scores": [
+        0.16604,
+        0.16557,
+        0.17475,
+        0.19978,
+        0.03174
+      ],
+      "delta": {
+        "mean": 0.0337,
+        "wins": 28,
+        "losses": 15,
+        "ci": [
+          -0.0147,
+          0.0848
+        ]
+      },
+      "fixed21": {
+        "mean": -0.0005,
+        "wins": 17,
+        "losses": 11,
+        "ci": [
+          -0.0285,
+          0.0274
+        ]
+      },
+      "fixed22": {
+        "mean": 0.025,
+        "wins": 20,
+        "losses": 10,
+        "ci": [
+          0.0092,
+          0.0445
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.168,
+        "wins": 39,
+        "losses": 8,
+        "ci": [
+          0.1057,
+          0.2307
+        ]
+      }
+    },
+    "voice_guitar": {
+      "pool": 10,
+      "n": 48,
+      "scores": [
+        0.17424,
+        0.18856,
+        0.21732,
+        0.20957,
+        0.06212
+      ],
+      "delta": {
+        "mean": 0.0353,
+        "wins": 18,
+        "losses": 10,
+        "ci": [
+          0.0083,
+          0.0666
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0143,
+        "wins": 12,
+        "losses": 11,
+        "ci": [
+          -0.0045,
+          0.0399
+        ]
+      },
+      "fixed22": {
+        "mean": -0.0077,
+        "wins": 9,
+        "losses": 11,
+        "ci": [
+          -0.0275,
+          0.0075
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.1474,
+        "wins": 29,
+        "losses": 14,
+        "ci": [
+          0.0783,
+          0.2189
+        ]
+      }
+    },
+    "hum": [
+      {
+        "n": 48,
+        "counts": [
+          28,
+          39,
+          23,
+          21,
+          11,
+          5,
+          4,
+          23
+        ]
+      },
+      {
+        "n": 48,
+        "counts": [
+          33,
+          30,
+          21,
+          24,
+          19,
+          14,
+          5,
+          19
+        ]
+      }
+    ],
+    "hum_steady": [
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 3,
+        "mae_ms": [
+          420.83,
+          37.21,
+          40.24
+        ],
+        "improvement": {
+          "mean": 380.5885,
+          "wins": 22,
+          "losses": 2,
+          "ci": [
+            251.4078,
+            517.5184
+          ]
+        }
+      },
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 8,
+        "mae_ms": [
+          232.19,
+          137.35,
+          147.78
+        ],
+        "improvement": {
+          "mean": 84.4062,
+          "wins": 5,
+          "losses": 7,
+          "ci": [
+            4.0857,
+            183.7143
+          ]
+        }
+      }
+    ],
+    "hum_linear": [
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 6,
+        "mae_ms": [
+          551.75,
+          255.31,
+          250.14
+        ],
+        "improvement": {
+          "mean": 301.6146,
+          "wins": 28,
+          "losses": 7,
+          "ci": [
+            196.4478,
+            414.6953
+          ]
+        }
+      },
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 8,
+        "mae_ms": [
+          394.48,
+          322.81,
+          324.98
+        ],
+        "improvement": {
+          "mean": 69.4948,
+          "wins": 10,
+          "losses": 5,
+          "ci": [
+            15.0673,
+            139.1635
+          ]
+        }
+      }
+    ],
+    "hum_rubato": [
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 9,
+        "mae_ms": [
+          625.12,
+          144.89,
+          149.41
+        ],
+        "improvement": {
+          "mean": 475.7188,
+          "wins": 32,
+          "losses": 2,
+          "ci": [
+            355.6408,
+            602.7273
+          ]
+        }
+      },
+      {
+        "n": 50,
+        "offered": 48,
+        "warped": 8,
+        "mae_ms": [
+          408.9,
+          253.14,
+          252.12
+        ],
+        "improvement": {
+          "mean": 156.776,
+          "wins": 12,
+          "losses": 3,
+          "ci": [
+            63.6238,
+            262.5694
+          ]
+        }
+      }
+    ],
+    "hum_piano": {
+      "pool": 45,
+      "n": 48,
+      "scores": [
+        0.16688,
+        0.18847,
+        0.18526,
+        0.18024,
+        0.03286
+      ],
+      "delta": {
+        "mean": 0.0134,
+        "wins": 18,
+        "losses": 17,
+        "ci": [
+          -0.0311,
+          0.0544
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0216,
+        "wins": 13,
+        "losses": 9,
+        "ci": [
+          0.0011,
+          0.0449
+        ]
+      },
+      "fixed22": {
+        "mean": -0.005,
+        "wins": 8,
+        "losses": 15,
+        "ci": [
+          -0.0273,
+          0.0168
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.1474,
+        "wins": 36,
+        "losses": 10,
+        "ci": [
+          0.0924,
+          0.204
+        ]
+      }
+    },
+    "hum_guitar": {
+      "pool": 10,
+      "n": 48,
+      "scores": [
+        0.14333,
+        0.14954,
+        0.16105,
+        0.16661,
+        0.03734
+      ],
+      "delta": {
+        "mean": 0.0233,
+        "wins": 20,
+        "losses": 16,
+        "ci": [
+          -0.0295,
+          0.0805
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0062,
+        "wins": 13,
+        "losses": 15,
+        "ci": [
+          -0.0281,
+          0.0419
+        ]
+      },
+      "fixed22": {
+        "mean": 0.0056,
+        "wins": 17,
+        "losses": 13,
+        "ci": [
+          -0.0255,
+          0.0351
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.1293,
+        "wins": 30,
+        "losses": 13,
+        "ci": [
+          0.0509,
+          0.2085
+        ]
+      }
+    },
+    "baseline_labels": {
+      "vocal_piano": {
+        "n": 7,
+        "raw": 3,
+        "static": 1,
+        "model": 1
+      },
+      "vocal_guitar": {
+        "n": 7,
+        "raw": 3,
+        "static": 5,
+        "model": 5
+      },
+      "guitar_all": {
+        "n": 61,
+        "counts": [
+          14,
+          29,
+          8,
+          23,
+          14
+        ]
+      },
+      "piano_all": {
+        "n": 308,
+        "counts": [
+          89,
+          119,
+          43,
+          73,
+          66
+        ]
+      }
+    },
+    "experiment_labels": {
+      "vocal_guitar": {
+        "n": 7,
+        "raw": 2,
+        "static": 4,
+        "model": 4
+      },
+      "vocal_piano": {
+        "n": 7,
+        "raw": 4,
+        "static": 3,
+        "model": 1
+      },
+      "guitar_all": {
+        "n": 61,
+        "counts": [
+          14,
+          28,
+          6,
+          20,
+          16
+        ]
+      },
+      "piano_all": {
+        "n": 308,
+        "counts": [
+          89,
+          108,
+          45,
+          64,
+          65
+        ]
+      }
+    }
+  },
+  "isolated": {
+    "voice": {
+      "n": 48,
+      "counts": [
+        [
+          223,
+          247,
+          58,
+          22
+        ],
+        [
+          240,
+          228,
+          60,
+          21
+        ]
+      ],
+      "pitch_delta": {
+        "mean": 0.0322,
+        "wins": 7,
+        "losses": 1,
+        "ci": [
+          -0.0284,
+          0.0947
+        ]
+      }
+    },
+    "hum": {
+      "n": 48,
+      "counts": [
+        [
+          198,
+          258,
+          72,
+          11
+        ],
+        [
+          256,
+          197,
+          75,
+          19
+        ]
+      ],
+      "pitch_delta": {
+        "mean": 0.1098,
+        "wins": 13,
+        "losses": 0,
+        "ci": [
+          0.0379,
+          0.1913
+        ]
+      }
+    }
+  },
+  "continuous": {
+    "unpad": {
+      "available": 49,
+      "n": 48,
+      "counts": [
+        [
+          [
+            31,
+            37,
+            25
+          ],
+          [
+            31,
+            2,
+            1
+          ],
+          [
+            21,
+            3,
+            1
+          ]
+        ],
+        [
+          [
+            34,
+            43,
+            31
+          ],
+          [
+            32,
+            4,
+            2
+          ],
+          [
+            23,
+            5,
+            3
+          ]
+        ]
+      ],
+      "mae": [
+        [
+          67.81,
+          597.92,
+          593.06
+        ],
+        [
+          32.05,
+          595.49,
+          542.02
+        ]
+      ],
+      "reduction": [
+        {
+          "mean": 35.7604,
+          "wins": 7,
+          "losses": 1,
+          "ci": [
+            -29.0625,
+            102.5339
+          ]
+        },
+        {
+          "mean": 2.4271,
+          "wins": 11,
+          "losses": 13,
+          "ci": [
+            -109.8753,
+            107.7523
+          ]
+        },
+        {
+          "mean": 51.0469,
+          "wins": 14,
+          "losses": 11,
+          "ci": [
+            -56.2855,
+            155.7303
+          ]
+        }
+      ]
+    }
+  },
+  "previous_windows": {
+    "voice": [
+      {
+        "n": 44,
+        "counts": [
+          31,
+          36,
+          24,
+          16,
+          16,
+          5,
+          5,
+          23
+        ]
+      },
+      {
+        "n": 44,
+        "counts": [
+          26,
+          32,
+          19,
+          15,
+          15,
+          7,
+          9,
+          20
+        ]
+      }
+    ],
+    "hum": [
+      {
+        "n": 44,
+        "counts": [
+          29,
+          37,
+          24,
+          16,
+          8,
+          2,
+          10,
+          18
+        ]
+      },
+      {
+        "n": 44,
+        "counts": [
+          22,
+          36,
+          20,
+          13,
+          16,
+          4,
+          9,
+          22
+        ]
+      }
+    ]
+  },
+  "shared": {
+    "shared": {
+      "n": 40,
+      "counts": [
+        [
+          26,
+          33,
+          22,
+          18,
+          7,
+          5
+        ],
+        [
+          25,
+          31,
+          19,
+          19,
+          5,
+          5
+        ]
+      ],
+      "mae": [
+        489.91,
+        522.38
+      ],
+      "delta": {
+        "mean": 32.4625,
+        "wins": 9,
+        "losses": 8,
+        "ci": [
+          -76.2878,
+          146.1256
+        ]
+      }
+    }
+  },
+  "transfer": {
+    "Piano": [
+      18,
+      {
+        "n": 17,
+        "counts": [
+          11,
+          12,
+          8,
+          8,
+          2,
+          1,
+          2,
+          7
+        ]
+      },
+      {
+        "n": 17,
+        "counts": [
+          9,
+          13,
+          8,
+          9,
+          6,
+          3,
+          2,
+          6
+        ]
+      }
+    ],
+    "Guitar": [
+      18,
+      {
+        "n": 18,
+        "counts": [
+          9,
+          11,
+          6,
+          4,
+          2,
+          0,
+          4,
+          10
+        ]
+      },
+      {
+        "n": 18,
+        "counts": [
+          8,
+          13,
+          4,
+          5,
+          11,
+          5,
+          4,
+          9
+        ]
+      }
+    ]
+  },
+  "ablation": {
+    "chords": {
+      "n": 49,
+      "mean": [
+        0.24398,
+        0.27159,
+        0.25731,
+        0.29905
+      ],
+      "vs_static": {
+        "mean": 0.0275,
+        "wins": 32,
+        "losses": 17,
+        "ci": [
+          0.0117,
+          0.0444
+        ]
+      },
+      "vs_projected": {
+        "mean": 0.0551,
+        "wins": 40,
+        "losses": 9,
+        "ci": [
+          0.0375,
+          0.0719
+        ]
+      }
+    },
+    "piano": {
+      "pool": 45,
+      "n": 48,
+      "scores": [
+        0.14078,
+        0.14704,
+        0.12077,
+        0.19978,
+        0.03174
+      ],
+      "delta": {
+        "mean": 0.059,
+        "wins": 26,
+        "losses": 10,
+        "ci": [
+          0.0229,
+          0.0975
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0063,
+        "wins": 10,
+        "losses": 3,
+        "ci": [
+          -0.0211,
+          0.0344
+        ]
+      },
+      "fixed22": {
+        "mean": 0.079,
+        "wins": 26,
+        "losses": 6,
+        "ci": [
+          0.0387,
+          0.1226
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.168,
+        "wins": 39,
+        "losses": 8,
+        "ci": [
+          0.1057,
+          0.2307
+        ]
+      }
+    }
+  },
+  "preferences": [
+    {
+      "k": 24,
+      "sign": 1,
+      "pairs": 20,
+      "eligible": 205,
+      "offered": 200,
+      "baseline": 187,
+      "hits": 189,
+      "songs": 19
+    },
+    {
+      "k": 24,
+      "sign": -1,
+      "pairs": 20,
+      "eligible": 205,
+      "offered": 205,
+      "baseline": 4,
+      "hits": 205,
+      "songs": 19
+    },
+    {
+      "k": 25,
+      "sign": 1,
+      "pairs": 18,
+      "eligible": 197,
+      "offered": 194,
+      "baseline": 35,
+      "hits": 189,
+      "songs": 19
+    },
+    {
+      "k": 25,
+      "sign": -1,
+      "pairs": 18,
+      "eligible": 197,
+      "offered": 197,
+      "baseline": 141,
+      "hits": 197,
+      "songs": 19
+    },
+    {
+      "k": 28,
+      "sign": 1,
+      "pairs": 15,
+      "eligible": 87,
+      "offered": 86,
+      "baseline": 24,
+      "hits": 80,
+      "songs": 18
+    },
+    {
+      "k": 28,
+      "sign": -1,
+      "pairs": 15,
+      "eligible": 87,
+      "offered": 87,
+      "baseline": 61,
+      "hits": 87,
+      "songs": 18
+    },
+    {
+      "k": 27,
+      "sign": 1,
+      "pairs": 19,
+      "eligible": 224,
+      "offered": 222,
+      "baseline": 115,
+      "hits": 151,
+      "songs": 19
+    },
+    {
+      "k": 27,
+      "sign": -1,
+      "pairs": 19,
+      "eligible": 224,
+      "offered": 224,
+      "baseline": 16,
+      "hits": 214,
+      "songs": 19
+    },
+    {
+      "instrument": "piano",
+      "direction": 1,
+      "eligible": 157,
+      "prior": 152,
+      "oldHits": 0,
+      "offered": 157,
+      "hits": 157,
+      "both": 152,
+      "matchedOld": 0,
+      "matchedNew": 152
+    },
+    {
+      "instrument": "guitar",
+      "direction": 1,
+      "eligible": 48,
+      "prior": 46,
+      "oldHits": 36,
+      "offered": 47,
+      "hits": 43,
+      "both": 45,
+      "matchedOld": 35,
+      "matchedNew": 41
+    },
+    {
+      "instrument": "piano",
+      "direction": -1,
+      "eligible": 157,
+      "prior": 157,
+      "oldHits": 0,
+      "offered": 156,
+      "hits": 148,
+      "both": 156,
+      "matchedOld": 0,
+      "matchedNew": 148
+    },
+    {
+      "instrument": "guitar",
+      "direction": -1,
+      "eligible": 48,
+      "prior": 48,
+      "oldHits": 48,
+      "offered": 48,
+      "hits": 48,
+      "both": 48,
+      "matchedOld": 48,
+      "matchedNew": 48
+    }
+  ],
+  "automatic": {
+    "songs16": {
+      "r18": {
+        "absent": 37,
+        "false_any": 3,
+        "present": 36,
+        "offered": 6,
+        "correct_any": 4,
+        "correct_first": 3
+      },
+      "r19": {
+        "absent": 37,
+        "false_any": 3,
+        "present": 36,
+        "offered": 6,
+        "correct_any": 4,
+        "correct_first": 3,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 36,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "history32": {
+      "r18": {
+        "absent": 322,
+        "false_any": 22,
+        "present": 321,
+        "offered": 102,
+        "correct_any": 86,
+        "correct_first": 82
+      },
+      "r19": {
+        "absent": 322,
+        "false_any": 22,
+        "present": 321,
+        "offered": 102,
+        "correct_any": 86,
+        "correct_first": 82,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 66,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "history100": {
+      "r18": {
+        "absent": 321,
+        "false_any": 35,
+        "present": 320,
+        "offered": 70,
+        "correct_any": 43,
+        "correct_first": 36
+      },
+      "r19": {
+        "absent": 321,
+        "false_any": 35,
+        "present": 320,
+        "offered": 70,
+        "correct_any": 43,
+        "correct_first": 36,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 66,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "transfer32": {
+      "r18": {
+        "absent": 149,
+        "false_any": 4,
+        "present": 148,
+        "offered": 59,
+        "correct_any": 57,
+        "correct_first": 57
+      },
+      "r19": {
+        "absent": 149,
+        "false_any": 4,
+        "present": 148,
+        "offered": 59,
+        "correct_any": 57,
+        "correct_first": 57,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 65,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "reserve32": {
+      "r18": {
+        "absent": 31,
+        "false_any": 0,
+        "present": 31,
+        "offered": 10,
+        "correct_any": 10,
+        "correct_first": 10
+      },
+      "r19": {
+        "absent": 31,
+        "false_any": 0,
+        "present": 31,
+        "offered": 10,
+        "correct_any": 10,
+        "correct_first": 10,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 12,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "mixed200": {
+      "r18": {
+        "absent": 381,
+        "false_any": 42,
+        "present": 381,
+        "offered": 91,
+        "correct_any": 62,
+        "correct_first": 58
+      },
+      "r19": {
+        "absent": 381,
+        "false_any": 42,
+        "present": 381,
+        "offered": 91,
+        "correct_any": 62,
+        "correct_first": 58,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 121,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "repeat32": {
+      "r18": {
+        "absent": 502,
+        "false_any": 29,
+        "present": 502,
+        "offered": 144,
+        "correct_any": 126,
+        "correct_first": 123
+      },
+      "r19": {
+        "absent": 502,
+        "false_any": 29,
+        "present": 502,
+        "offered": 144,
+        "correct_any": 126,
+        "correct_first": 123,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 143,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "repeat100": {
+      "r18": {
+        "absent": 502,
+        "false_any": 43,
+        "present": 502,
+        "offered": 108,
+        "correct_any": 77,
+        "correct_first": 70
+      },
+      "r19": {
+        "absent": 502,
+        "false_any": 43,
+        "present": 502,
+        "offered": 108,
+        "correct_any": 77,
+        "correct_first": 70,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 143,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    },
+    "repeat200": {
+      "r18": {
+        "absent": 381,
+        "false_any": 33,
+        "present": 381,
+        "offered": 71,
+        "correct_any": 49,
+        "correct_first": 45
+      },
+      "r19": {
+        "absent": 381,
+        "false_any": 33,
+        "present": 381,
+        "offered": 71,
+        "correct_any": 49,
+        "correct_first": 45,
+        "gains": 0,
+        "losses": 0
+      },
+      "uploaders": 121,
+      "recall_ci": [
+        0.0,
+        0.0
+      ],
+      "false_ci": [
+        0.0,
+        0.0
+      ]
+    }
+  },
+  "pilot_seventh": {
+    "hashes": [
+      "ef9a3f0dd1dd8b1541b15fc8a6c93bc1559e12090e5409776dce5cad23954596",
+      "9e973d2b64b7c817a2e7cf736b99299901b1bb25d6920fa8973e4c08ad9e8a67"
+    ],
+    "voice": [
+      {
+        "n": 36,
+        "counts": [
+          28,
+          29,
+          23,
+          19,
+          13,
+          10,
+          3,
+          14
+        ]
+      },
+      {
+        "n": 36,
+        "counts": [
+          26,
+          25,
+          21,
+          22,
+          22,
+          15,
+          3,
+          11
+        ]
+      }
+    ],
+    "voice_steady": [
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 1,
+        "mae_ms": [
+          483.69,
+          65.11,
+          66.72
+        ],
+        "improvement": {
+          "mean": 416.9792,
+          "wins": 19,
+          "losses": 1,
+          "ci": [
+            277.3505,
+            565.3403
+          ]
+        }
+      },
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 1,
+        "mae_ms": [
+          167.67,
+          168.33,
+          169.94
+        ],
+        "improvement": {
+          "mean": -2.2708,
+          "wins": 0,
+          "losses": 1,
+          "ci": [
+            -6.8125,
+            0.0
+          ]
+        }
+      }
+    ],
+    "voice_linear": [
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 4,
+        "mae_ms": [
+          615.19,
+          240.67,
+          221.26
+        ],
+        "improvement": {
+          "mean": 393.9306,
+          "wins": 25,
+          "losses": 4,
+          "ci": [
+            270.1524,
+            526.1271
+          ]
+        }
+      },
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 3,
+        "mae_ms": [
+          504.42,
+          498.97,
+          491.58
+        ],
+        "improvement": {
+          "mean": 12.8333,
+          "wins": 3,
+          "losses": 0,
+          "ci": [
+            0.0,
+            29.1946
+          ]
+        }
+      }
+    ],
+    "voice_rubato": [
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 9,
+        "mae_ms": [
+          595.08,
+          120.64,
+          102.42
+        ],
+        "improvement": {
+          "mean": 492.6597,
+          "wins": 26,
+          "losses": 1,
+          "ci": [
+            348.4436,
+            641.741
+          ]
+        }
+      },
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 5,
+        "mae_ms": [
+          350.78,
+          350.79,
+          343.8
+        ],
+        "improvement": {
+          "mean": 6.9792,
+          "wins": 5,
+          "losses": 0,
+          "ci": [
+            1.2847,
+            14.3979
+          ]
+        }
+      }
+    ],
+    "voice_piano": {
+      "pool": 45,
+      "n": 37,
+      "scores": [
+        0.19566,
+        0.20118,
+        0.21997,
+        0.21234,
+        0.02533
+      ],
+      "delta": {
+        "mean": 0.0167,
+        "wins": 19,
+        "losses": 12,
+        "ci": [
+          -0.0369,
+          0.0655
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0055,
+        "wins": 16,
+        "losses": 8,
+        "ci": [
+          -0.039,
+          0.04
+        ]
+      },
+      "fixed22": {
+        "mean": -0.0076,
+        "wins": 13,
+        "losses": 10,
+        "ci": [
+          -0.0617,
+          0.0388
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.187,
+        "wins": 28,
+        "losses": 8,
+        "ci": [
+          0.0993,
+          0.2686
+        ]
+      }
+    },
+    "voice_guitar": {
+      "pool": 10,
+      "n": 37,
+      "scores": [
+        0.20512,
+        0.23961,
+        0.19211,
+        0.17332,
+        0.06009
+      ],
+      "delta": {
+        "mean": -0.0318,
+        "wins": 16,
+        "losses": 17,
+        "ci": [
+          -0.104,
+          0.0384
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0345,
+        "wins": 16,
+        "losses": 12,
+        "ci": [
+          -0.0205,
+          0.0975
+        ]
+      },
+      "fixed22": {
+        "mean": -0.0188,
+        "wins": 13,
+        "losses": 15,
+        "ci": [
+          -0.0528,
+          0.0146
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.1132,
+        "wins": 21,
+        "losses": 14,
+        "ci": [
+          0.0306,
+          0.2046
+        ]
+      }
+    },
+    "hum": [
+      {
+        "n": 36,
+        "counts": [
+          23,
+          29,
+          17,
+          15,
+          9,
+          6,
+          3,
+          18
+        ]
+      },
+      {
+        "n": 36,
+        "counts": [
+          25,
+          22,
+          16,
+          19,
+          21,
+          12,
+          3,
+          14
+        ]
+      }
+    ],
+    "hum_steady": [
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 0,
+        "mae_ms": [
+          587.0,
+          70.92,
+          70.92
+        ],
+        "improvement": {
+          "mean": 516.0833,
+          "wins": 22,
+          "losses": 0,
+          "ci": [
+            367.7222,
+            664.4722
+          ]
+        }
+      },
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 1,
+        "mae_ms": [
+          277.39,
+          278.03,
+          281.9
+        ],
+        "improvement": {
+          "mean": -4.5139,
+          "wins": 0,
+          "losses": 1,
+          "ci": [
+            -13.5417,
+            0.0
+          ]
+        }
+      }
+    ],
+    "hum_linear": [
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 4,
+        "mae_ms": [
+          603.5,
+          238.54,
+          224.36
+        ],
+        "improvement": {
+          "mean": 379.1389,
+          "wins": 26,
+          "losses": 1,
+          "ci": [
+            271.4842,
+            493.5085
+          ]
+        }
+      },
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 3,
+        "mae_ms": [
+          473.44,
+          471.69,
+          461.23
+        ],
+        "improvement": {
+          "mean": 12.2153,
+          "wins": 2,
+          "losses": 1,
+          "ci": [
+            -0.9722,
+            31.6667
+          ]
+        }
+      }
+    ],
+    "hum_rubato": [
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 4,
+        "mae_ms": [
+          639.47,
+          157.83,
+          153.43
+        ],
+        "improvement": {
+          "mean": 486.0417,
+          "wins": 24,
+          "losses": 1,
+          "ci": [
+            349.7009,
+            625.8951
+          ]
+        }
+      },
+      {
+        "n": 44,
+        "offered": 36,
+        "warped": 2,
+        "mae_ms": [
+          363.72,
+          364.92,
+          365.72
+        ],
+        "improvement": {
+          "mean": -2.0,
+          "wins": 1,
+          "losses": 1,
+          "ci": [
+            -7.2708,
+            1.2708
+          ]
+        }
+      }
+    ],
+    "hum_piano": {
+      "pool": 45,
+      "n": 37,
+      "scores": [
+        0.21523,
+        0.19324,
+        0.20863,
+        0.20527,
+        0.05234
+      ],
+      "delta": {
+        "mean": -0.01,
+        "wins": 12,
+        "losses": 19,
+        "ci": [
+          -0.0438,
+          0.0265
+        ]
+      },
+      "fixed21": {
+        "mean": -0.022,
+        "wins": 9,
+        "losses": 17,
+        "ci": [
+          -0.0423,
+          -0.0041
+        ]
+      },
+      "fixed22": {
+        "mean": -0.0034,
+        "wins": 12,
+        "losses": 15,
+        "ci": [
+          -0.0163,
+          0.0087
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.1529,
+        "wins": 25,
+        "losses": 12,
+        "ci": [
+          0.0564,
+          0.249
+        ]
+      }
+    },
+    "hum_guitar": {
+      "pool": 10,
+      "n": 37,
+      "scores": [
+        0.20433,
+        0.21155,
+        0.20154,
+        0.19282,
+        0.05778
+      ],
+      "delta": {
+        "mean": -0.0115,
+        "wins": 14,
+        "losses": 12,
+        "ci": [
+          -0.0452,
+          0.0206
+        ]
+      },
+      "fixed21": {
+        "mean": 0.0072,
+        "wins": 14,
+        "losses": 8,
+        "ci": [
+          -0.0297,
+          0.0411
+        ]
+      },
+      "fixed22": {
+        "mean": -0.0087,
+        "wins": 13,
+        "losses": 10,
+        "ci": [
+          -0.0488,
+          0.0233
+        ]
+      },
+      "vs_raw": {
+        "mean": 0.135,
+        "wins": 23,
+        "losses": 11,
+        "ci": [
+          0.0307,
+          0.2368
+        ]
+      }
+    },
+    "baseline_labels": {
+      "vocal_piano": {
+        "n": 7,
+        "raw": 3,
+        "static": 1,
+        "model": 1
+      },
+      "vocal_guitar": {
+        "n": 7,
+        "raw": 3,
+        "static": 5,
+        "model": 5
+      },
+      "guitar_all": {
+        "n": 61,
+        "counts": [
+          14,
+          29,
+          8,
+          23,
+          14
+        ]
+      },
+      "piano_all": {
+        "n": 308,
+        "counts": [
+          89,
+          119,
+          43,
+          73,
+          66
+        ]
+      }
+    },
+    "experiment_labels": {
+      "vocal_guitar": {
+        "n": 7,
+        "raw": 3,
+        "static": 3,
+        "model": 4
+      },
+      "vocal_piano": {
+        "n": 7,
+        "raw": 3,
+        "static": 3,
+        "model": 1
+      },
+      "guitar_all": {
+        "n": 61,
+        "counts": [
+          14,
+          28,
+          6,
+          20,
+          16
+        ]
+      },
+      "piano_all": {
+        "n": 308,
+        "counts": [
+          89,
+          108,
+          45,
+          64,
+          65
+        ]
+      }
+    }
+  },
+  "pilot_eighth": {
+    "unpad": {
+      "available": 39,
+      "n": 26,
+      "counts": [
+        [
+          [
+            16,
+            22,
+            14
+          ],
+          [
+            14,
+            1,
+            1
+          ],
+          [
+            10,
+            1,
+            1
+          ]
+        ],
+        [
+          [
+            16,
+            16,
+            11
+          ],
+          [
+            17,
+            4,
+            3
+          ],
+          [
+            10,
+            3,
+            2
+          ]
+        ]
+      ],
+      "mae": [
+        [
+          82.61,
+          599.35,
+          635.08
+        ],
+        [
+          237.1,
+          832.96,
+          922.88
+        ]
+      ],
+      "reduction": [
+        {
+          "mean": -154.4904,
+          "wins": 2,
+          "losses": 6,
+          "ci": [
+            -348.3077,
+            27.6827
+          ]
+        },
+        {
+          "mean": -233.6154,
+          "wins": 4,
+          "losses": 11,
+          "ci": [
+            -448.1423,
+            -25.524
+          ]
+        },
+        {
+          "mean": -287.8077,
+          "wins": 2,
+          "losses": 13,
+          "ci": [
+            -486.5077,
+            -91.801
+          ]
+        }
+      ]
+    }
+  },
+  "entry_ninth": {
+    "voice": {
+      "n": 20,
+      "counts": [
+        [
+          75,
+          123,
+          22,
+          9
+        ],
+        [
+          104,
+          72,
+          44,
+          6
+        ]
+      ],
+      "pitch_delta": {
+        "mean": 0.1318,
+        "wins": 5,
+        "losses": 2,
+        "ci": [
+          -0.05,
+          0.3273
+        ]
+      }
+    },
+    "hum": {
+      "n": 20,
+      "counts": [
+        [
+          84,
+          102,
+          34,
+          6
+        ],
+        [
+          86,
+          88,
+          46,
+          5
+        ]
+      ],
+      "pitch_delta": {
+        "mean": 0.0091,
+        "wins": 4,
+        "losses": 1,
+        "ci": [
+          -0.1182,
+          0.1318
+        ]
+      }
+    }
+  },
+  "entry_tenth": {
+    "unpad": {
+      "available": 17,
+      "n": 8,
+      "counts": [
+        [
+          [
+            3,
+            7,
+            3
+          ],
+          [
+            6,
+            0,
+            0
+          ],
+          [
+            2,
+            0,
+            0
+          ]
+        ],
+        [
+          [
+            4,
+            2,
+            1
+          ],
+          [
+            3,
+            0,
+            0
+          ],
+          [
+            2,
+            0,
+            0
+          ]
+        ]
+      ],
+      "mae": [
+        [
+          29.0,
+          615.25,
+          615.25
+        ],
+        [
+          470.25,
+          599.0,
+          563.0
+        ]
+      ],
+      "reduction": [
+        {
+          "mean": -441.25,
+          "wins": 0,
+          "losses": 5,
+          "ci": [
+            -693.875,
+            -183.0
+          ]
+        },
+        {
+          "mean": 16.25,
+          "wins": 1,
+          "losses": 3,
+          "ci": [
+            -161.5,
+            289.0
+          ]
+        },
+        {
+          "mean": 52.25,
+          "wins": 1,
+          "losses": 2,
+          "ci": [
+            -113.125,
+            296.0
+          ]
+        }
+      ]
+    }
+  },
+  "performance": [
+    "pool 1064 cold+warm ms [2973, 63, 62, 61, 61, 63] cache 1064",
+    "vocal harmony warm ms [369, 354, 354, 352, 367]",
+    "10000 replicated descriptors, retrieval only ms [64, 62, 61, 62, 62]"
+  ]
+}

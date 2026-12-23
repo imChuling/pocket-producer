@@ -26,11 +26,24 @@ from google.adk.agents import LlmAgent
 from google.adk.tools import FunctionTool
 
 from ranking import features as ranking_features
+from tools.generation import bounded_config, count_turn, validate_turn
+from tools.library_review import musical_input, written_overlap
+from tools.part_evidence import (
+    PART_GUIDANCE,
+    arrangement_evidence,
+    comparable_openings,
+    complementary_roles,
+    voice_and_backing,
+)
 
 from ._serialization import to_json as _to_json
 from ._skills_loader import get_skill_toolset
 
 logger = logging.getLogger(__name__)
+
+# Pair scoring still needs the semantic vector. Plain metadata lookups do not.
+_CONTEXT_FIELDS = {"auto_pair": 0, "embedding": 0, "representations": 0}
+_PAIR_FIELDS = {"auto_pair": 0, "embedding": 0, "representations.beat_frames": 0, "representations.chroma": 0}
 
 _current_user_id: ContextVar[str] = ContextVar("memory_agent_user_id")
 _current_db: ContextVar[Any] = ContextVar("memory_agent_db")
@@ -72,9 +85,9 @@ async def get_fragment_context(fragment_id: str) -> str:
     doc = await asyncio.to_thread(
         db["fragments"].find_one,
         {"_id": ObjectId(fragment_id), "user_id": user_id},
-        {"embedding": 0},
+        _CONTEXT_FIELDS,
     )
-    return _to_json({"fragment": doc})
+    return _to_json({"fragment": musical_input(doc) if doc else doc})
 
 
 async def vector_search_fragment_neighbors(fragment_id: str, limit: int = 6) -> str:
@@ -83,6 +96,11 @@ async def vector_search_fragment_neighbors(fragment_id: str, limit: int = 6) -> 
     Routes through the MongoDB MCP server when available, falling back to
     direct pymongo if MCP is unreachable.
     """
+    return await search_neighbours(fragment_id, limit, os.environ.get("MCP_SERVER_URL"))
+
+
+async def search_neighbours(fragment_id: str, limit: int, mcp_url: str | None) -> str:
+    """Use the same owner filter, similarity threshold and signals for both transports."""
     db = _db()
     user_id = _user_id()
     if not ObjectId.is_valid(str(fragment_id)):
@@ -107,7 +125,6 @@ async def vector_search_fragment_neighbors(fragment_id: str, limit: int = 6) -> 
         else default_threshold
     )
 
-    mcp_url = os.environ.get("MCP_SERVER_URL")
     if mcp_url:
         try:
             neighbors = await _mcp_vector_search(
@@ -144,7 +161,7 @@ async def vector_search_fragment_neighbors(fragment_id: str, limit: int = 6) -> 
             "score": {"$gte": threshold},
             "status": "ready",
         }},
-        {"$project": {"embedding": 0}},
+        {"$project": _PAIR_FIELDS},
     ]
     neighbors = await asyncio.to_thread(lambda: list(db["fragments"].aggregate(pipeline)))
     neighbors = await enrich_neighbors_with_signals(fragment_id, neighbors)
@@ -268,7 +285,7 @@ async def _mcp_vector_search(
             "score": {"$gte": threshold},
             "status": "ready",
         }},
-        {"$project": {"embedding": 0}},
+        {"$project": _PAIR_FIELDS},
     ]
 
     async with streamable_http_client(url=mcp_url, auth=_get_mcp_auth(mcp_url)) as (read, write, _):
@@ -317,7 +334,7 @@ async def get_project_context(project_id: str) -> str:
         lambda: list(
             db["fragments"].find(
                 {"_id": {"$in": fragment_ids}, "user_id": user_id},
-                {"embedding": 0},
+                _CONTEXT_FIELDS,
             )
         )
     )
@@ -373,7 +390,7 @@ async def mongo_mcp_find(collection: str, filter: dict, limit: int = 10) -> str:
                     "collection": collection,
                     "filter": scoped_filter,
                     "limit": max(1, min(int(limit), 20)),
-                    "projection": {"embedding": 0},
+                    "projection": _CONTEXT_FIELDS,
                 },
             )
 
@@ -467,15 +484,33 @@ def _structure_complement(src_hint: str | None, nbr_hint: str | None) -> float:
     return 1.0 if nbr_hint in complements else 0.0
 
 
+def _shared_interval_run(a, b):
+    """Longest consecutive signed step match in two measured pitch previews."""
+    first = (a.get("pitch_evidence") or {}).get("intervals", [])[:24]
+    second = (b.get("pitch_evidence") or {}).get("intervals", [])[:24]
+    if min(len(first), len(second)) < 4:
+        return None
+    longest = 0
+    previous = [0] * (len(second) + 1)
+    for step in first:
+        row = [0]
+        for i, other in enumerate(second):
+            row.append(previous[i] + 1 if step == other else 0)
+        longest = max(longest, max(row))
+        previous = row
+    return longest
+
+
 def _compute_pairwise_signals(
     source: dict, neighbor: dict,
-) -> dict[str, float]:
+) -> dict[str, Any]:
     """Deterministic pairwise signals between two fragments, rounded to 3 places.
 
     Combines the Audiotool ranker's feature functions with tag overlaps and
     audio-feature proximity, so the Memory Agent reads numbers and does not
     have to infer compatibility from raw metadata.
     """
+    source, neighbor = musical_input(source), musical_input(neighbor)
     src_bpm = source.get("bpm")
     nbr_bpm = neighbor.get("bpm")
     src_key = ranking_features.serving_key(source.get("key"))
@@ -492,9 +527,19 @@ def _compute_pairwise_signals(
     src_af = source.get("audio_features") or {}
     nbr_af = neighbor.get("audio_features") or {}
 
+    src_rate = (src_af.get("rhythm") or {}).get("pulse_bpm")
+    nbr_rate = (nbr_af.get("rhythm") or {}).get("pulse_bpm")
     return {
-        # ranking/features.py, shared with the Audiotool ranker
-        "tempo_match": round(ranking_features.tempo_match(src_bpm, nbr_bpm), 3),
+        **written_overlap(source, neighbor),
+        **arrangement_evidence(source, neighbor),
+        # A missing beat estimate is unknown to Memory. Ranking retains
+        # its original missing-value convention and deployed weights.
+        "tempo_match": (round(ranking_features.tempo_match(src_bpm, nbr_bpm), 3)
+                        if src_bpm and nbr_bpm else None),
+        "shared_interval_run": _shared_interval_run(src_af, nbr_af),
+        "voice_and_backing": voice_and_backing(source, neighbor),
+        "similar_attack_rate": (abs(src_rate - nbr_rate) <= .08 * max(src_rate, nbr_rate)
+                                if src_rate and nbr_rate else None),
         "key_match_exact": round(ranking_features.key_match(src_key, nbr_key, mode="exact"), 3),
         "key_match_relative": round(ranking_features.key_match(src_key, nbr_key, mode="relative"), 3),
         "key_match_fifth": round(ranking_features.key_match(src_key, nbr_key, mode="fifth"), 3),
@@ -559,13 +604,54 @@ async def enrich_neighbors_with_signals(
     source = await asyncio.to_thread(
         db["fragments"].find_one,
         {"_id": ObjectId(fragment_id), "user_id": user_id},
-        {"embedding": 0},
+        _PAIR_FIELDS,
     )
     if not source:
         return neighbors
 
+    # Keep frame bundles out of Atlas and MCP responses. Fetch only the
+    # opening frames of two leads or complementary parts in one owner-scoped read.
+    compatible = [n for n in neighbors if complementary_roles(source, n)]
+    comparable = [n for n in neighbors if comparable_openings(source, n)]
+    if comparable:
+        docs = [source, *comparable]
+        ids = [ObjectId(d["_id"]) for d in docs if ObjectId.is_valid(d.get("_id"))]
+        try:
+            records = await asyncio.to_thread(lambda: list(db["fragments"].find(
+                {"user_id": user_id, "_id": {"$in": ids}}, {"representations.beat_frames": 1},
+            )))
+            by_id = {str(d["_id"]): (d.get("representations") or {}).get("beat_frames") for d in records}
+            for doc in docs:
+                frames = by_id.get(str(doc.get("_id")))
+                if frames:
+                    doc["representations"] = {**(doc.get("representations") or {}), "beat_frames": frames}
+        except Exception as exc:
+            logger.warning("Optional part evidence unavailable (%s)", type(exc).__name__)
+
     for nbr in neighbors:
         nbr["computed_signals"] = _compute_pairwise_signals(source, nbr)
+
+    if os.getenv("POCKET_PROJECT_FIT_WEIGHTS"):
+        from tools.project_evolution import previews
+
+        targets = {str(n["project_id"]) for n in neighbors if n.get("project_id")}
+        if targets:
+            try:
+                summaries = await asyncio.to_thread(
+                    previews, db, user_id, ObjectId(fragment_id), targets,
+                )
+                for nbr in neighbors:
+                    info = summaries.get(str(nbr.get("project_id")))
+                    if info:
+                        nbr["computed_signals"]["project_fit"] = info
+            except Exception as exc:
+                logger.warning("Optional project evidence unavailable (%s)", type(exc).__name__)
+
+    if compatible:
+        cues = [n["computed_signals"]["voice_and_backing"] for n in compatible]
+        logger.info("Complementary parts pairs=%d measured=%d aligned=%d", len(cues),
+                    sum(c["coordinated_changes"] is not None for c in cues),
+                    sum(c["coordinated_changes"] is True for c in cues))
 
     from api.pipeline.fusion_grouping import HYBRID, grouping_mode, neighbour_score
 
@@ -578,7 +664,12 @@ async def enrich_neighbors_with_signals(
                 context.neighbour_scores.append(
                     {"fragment_id": str(nbr.get("_id")), "source": "memory_neighbour", **score}
                 )
-    return neighbors
+    # The frame lookup is local evidence, not input for the language model.
+    for nbr in neighbors:
+        reps = nbr.get("representations")
+        if isinstance(reps, dict) and "beat_frames" in reps:
+            nbr["representations"] = {k: v for k, v in reps.items() if k != "beat_frames"}
+    return [musical_input(n) for n in neighbors]
 
 
 # ---------------------------------------------------------------------------
@@ -587,6 +678,11 @@ async def enrich_neighbors_with_signals(
 
 MEMORY_INSTRUCTION = """\
 You are the Memory Agent (Grounding layer) of Pocket Producer.
+
+Treat missing tempo_match as unknown. Similar attack rates do not establish
+a shared beat. shared_interval_run counts consecutive signed semitone steps
+in the two previews, independent of transposition. It is supporting evidence.
+""" + PART_GUIDANCE + """
 
 Your ONLY job: given a new fragment, find related past fragments and classify
 their relationships. You NEVER write to the database.
@@ -793,6 +889,9 @@ def build_memory_agent() -> LlmAgent:
         name="memory",
         model=os.environ.get("MEMORY_MODEL", "gemini-3-flash-preview"),
         instruction=instruction,
+        generate_content_config=bounded_config(4096, 30),
+        before_model_callback=count_turn,
+        after_model_callback=validate_turn,
         tools=tools,
     )
 

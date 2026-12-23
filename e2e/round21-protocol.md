@@ -1,0 +1,11 @@
+# Round 21 offline protocol
+
+Keep R20 placement, non-vocal search, the nine bounded pools, DAW, grouping and submitted claims intact as controls. Only change voluntary harmony exploration for a vocal query. Learn a pitch-class backing distribution with rotational weight sharing from MUSDB fit artists. Select regularization and score blends by development artists. No test threshold selection.
+
+Compare against R20 on previously reported 50-song windows, exact native pitch recovery under known displacements, lag within one 232 ms bin and joint recovery. Check an additional non-overlapping 10 s window per eligible held-out song with isolated voice, separate proxy hum and original backing. These artists are unseen by training, but the songs were evaluated in prior rounds. Hum is synthesized using an estimated monophonic pitch track from the voice. No claims about real hummers. Compare to hidden backing on the original Freesound piano/guitar pools with raw centered chroma, including first choice vs the same part before editing and vs static pitch adjustment. Include the seven annotated vocal queries without tuning on them.
+
+Evaluate known gradual and reversing timing displacements on held-out frames and unmodified controls. Count abstentions. Report absolute timing residuals at interior anchors with the same query and candidate for fixed and flexible timing. This is controlled drift over played audio, not ground truth for natural rubato. Bound any preview warp, preserve original files and verify audio and mix persistence offline. Preference labels remain synthetic and on-device only.
+
+### Post-replay safeguard
+
+The first free path moved 30/49 already synchronous historical pairs and lost some correct entrances. Preserve the first results. Keep the predictor weights unchanged. Estimate a minimum path improvement from synchronous dev segments only (90th percentile, rounded up to an observed value). When evidence is insufficient use the R20 fixed entrance exactly. Keep path changes inside the same per-segment limits. Evaluate on identical pools and report regressions. Neither the historical nor the additional test windows count as new confirmatory data after this policy amendment.

@@ -1,0 +1,80 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; media-src data:; connect-src 'none'">
+<title>Pocket Producer · 跨曲盲听</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f6f4ec;color:#193e36;font:16px/1.6 system-ui,sans-serif}
+main{width:min(710px,94%);margin:4vh auto;padding:0 8px}
+header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+header{font-weight:650;font-size:13px;letter-spacing:.06em}
+small,summary{color:#597268;font-size:13px}
+progress{display:block;width:100%;height:6px;accent-color:#167259;margin:10px 0 26px}
+h1{font-size:clamp(27px,5vw,38px);line-height:1.3;letter-spacing:-.03em;margin:8px 0}
+p{margin:0 0 16px}audio{width:100%;display:block}
+article{background:white;border-radius:20px;padding:16px;margin:10px 0;display:grid;grid-template-columns:33px minmax(0,1fr);align-items:center}
+article b{font-size:21px}
+button{font:inherit;cursor:pointer;padding:10px 15px;border-radius:12px;background:transparent;border:1px solid #b5c6bb;color:inherit}
+button:disabled{opacity:.45;cursor:default}
+button:enabled:hover{border-color:#12684f;background:#e7eedc}
+button[aria-pressed=true],button[aria-pressed=true]:hover,#save{background:#17483d;color:white}
+#choices button{flex:auto}nav{margin:20px 0}
+#answer{margin:10px 0;min-height:26px}details{font-size:12px;overflow-wrap:anywhere;margin-top:20px}
+summary{cursor:pointer}#credits{white-space:pre-wrap}
+</style>
+<main>
+<header><span>POCKET PRODUCER　/　盲听室</span><span id="progress"></span></header>
+<progress id="bar"></progress>
+<small id="number"></small>
+<h1 id="title"></h1>
+<p>保留同一条主素材，换两种搭档。哪一版让你想接着写下去？</p>
+<article><b>A</b><audio aria-label="试听 A" controls preload="metadata"></audio></article>
+<article><b>B</b><audio aria-label="试听 B" controls preload="metadata"></audio></article>
+<div id="answer" role="status"></div>
+<div id="choices" class="row"></div>
+<nav><button id="prev">上一组</button><button id="next">下一组</button><button id="save">导出选择</button></nav>
+<small>原速、原调，片头对齐。只做听感电平调整和首尾淡化。选择保存在当前浏览器，随时可改。导出的 JSON 只包含测试编号和选择，不上传音频或训练模型。</small>
+<details><summary>本地研究用途与素材署名</summary><p>请勿转发此页面。MUSDB18-HQ · zenodo.org/records/3338373。Freesound 预览的来源和授权如下，片段已裁切并与其他声部混合。</p><div id="credits"></div></details>
+</main>
+<script>
+const tasks=__AUDIO__, code='__CODE__', key='pocket-blind-'+code;
+const el=id=>document.getElementById(id), audio=[...document.querySelectorAll("audio")];
+el('credits').textContent=__CREDITS__.join('\n');
+const options={A:'选 A',B:'选 B',both:'都合适',neither:'都不合适',unsure:'暂不确定'};
+let votes={}, i=0, played=new Set(), stored=true;
+try{votes=JSON.parse(localStorage.getItem(key)||'{}')}catch{stored=false}
+const buttons=Object.entries(options).map(([value,label])=>{
+  const btn=document.createElement('button');btn.textContent=label;
+  btn.onclick=()=>{votes[tasks[i].id]=value;
+    try{localStorage.setItem(key,JSON.stringify(votes))}catch{stored=false}
+    update()};
+  el('choices').append(btn);return [btn,value];
+});
+function update(){
+  const v=votes[tasks[i].id], count=Object.keys(votes).length;
+  el('progress').textContent='已选 '+count+' / '+tasks.length;
+  el('bar').max=tasks.length;el('bar').value=count;
+  el('save').disabled=count===0;
+  for(const [b,x] of buttons){b.disabled=played.size<2&&!v;b.setAttribute('aria-pressed',String(x===v))}
+  el('answer').textContent=(v?'已记录「'+options[v]+'」':played.size===2?'请选择听感更好的组合。':'请先试听 A 和 B，再做选择。')+
+    (stored?'':' 浏览器无法保存，请在关闭前导出。');
+}
+function show(){
+  played.clear();
+  const t=tasks[i];el('title').textContent=t.label;el('number').textContent='第 '+(i+1)+' 组　/　共 '+tasks.length+' 组';
+  el('prev').disabled=i===0;el('next').disabled=i===tasks.length-1;
+  audio.forEach((a,j)=>{a.pause();a.src='data:audio/wav;base64,'+t.clips[j]});
+  update();
+}
+audio.forEach((a,j)=>{
+  a.onplay=()=>audio[1-j].pause();
+  a.ontimeupdate=()=>{if(a.currentTime>=1){played.add(j);update()}};
+});
+el('prev').onclick=()=>{i--;show()};el('next').onclick=()=>{i++;show()};
+el('save').onclick=()=>{
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({code,votes})],{type:'application/json'}));
+  a.download='pocket-listening-'+code+'.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),15000);
+};
+show();
+</script>
+</html>

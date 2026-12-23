@@ -1,14 +1,18 @@
 import asyncio
 import logging
+import os
 import uuid
 from datetime import UTC, datetime
+from typing import Literal
 
 from bson import ObjectId
 from fastapi import APIRouter, Depends, Form, Header, HTTPException, Query, Request
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from pymongo import ReturnDocument
 
-from ..analysis_status import analysis_stalled
+from tools.model_mode import library_auditions, model_first
+
+from ..analysis_status import analysis_stalled, grouping_pending
 from ..auth import verify_firebase_token
 from ..deps import (
     acquire_pipeline_slot,
@@ -32,6 +36,48 @@ TAG_EDITS_LIMIT = 20
 _background_tasks: set[asyncio.Task] = set()
 
 
+@router.get("/{fragment_id}/fits")
+@limiter.limit("20/minute")
+async def fragment_fits(request: Request, fragment_id: str,
+                        target: Literal["any", "voice", "backing"] = "any",
+                        search: Literal["related", "across", "compare", "harmony"] = "related",
+                        user_id: str = Depends(verify_firebase_token)):
+    if not library_auditions():
+        raise HTTPException(404, "Experiment disabled")
+    from ..pipeline.music_fits import suggestions
+
+    oid = parse_object_id(fragment_id, "fragment_id")
+    return await asyncio.to_thread(suggestions, get_db(), user_id, oid, target, search)
+
+
+class ProposedEdit(BaseModel):
+    semitones: int = Field(ge=-6,le=6)
+    offset_ms: int = Field(ge=-1250,le=1250)
+    drift_ms: list[int] | None = Field(default=None,min_length=5,max_length=5)
+
+
+class FitConfirmation(BaseModel):
+    partner_id: str
+    search: Literal["related", "across", "harmony"] = "related"
+    edit: ProposedEdit | None = None
+    follow_drift: bool = True
+    target: Literal["any", "voice", "backing"] = "any"
+
+
+@router.post("/{fragment_id}/fits/project")
+@limiter.limit("10/minute")
+async def create_pair(request: Request, fragment_id: str, body: FitConfirmation,
+                      user_id: str = Depends(verify_firebase_token)):
+    if not library_auditions():
+        raise HTTPException(404, "Experiment disabled")
+    from ..pipeline.music_fits import confirm_pair
+
+    return await confirm_pair(get_db(), user_id, parse_object_id(fragment_id, "fragment_id"),
+                              parse_object_id(body.partner_id, "partner_id"), body.target, body.search,
+                              body.edit.model_dump(exclude_unset=True) if body.edit else None,
+                              body.follow_drift, allow_drift=model_first())
+
+
 @router.get("/{fragment_id}/status-stream")
 async def fragment_status_stream(
     request: Request,
@@ -44,28 +90,30 @@ async def fragment_status_stream(
     oid = parse_object_id(fragment_id, "fragment_id")
 
     async def _sse():
-        last_step = None
+        last_state = None
         for _ in range(120):
             if await request.is_disconnected():
                 break
             frag = await asyncio.to_thread(
                 db["fragments"].find_one,
                 {"_id": oid, "user_id": user_id},
-                {"status": 1, "pipeline_step": 1, "project_id": 1, "project_title": 1},
+                {"status": 1, "pipeline_step": 1, "project_title": 1, "grouping_pending": 1,
+                 "created_at": 1, "analysis_started_at": 1},
             )
             if not frag:
                 yield "data: {}\n\n"
                 break
             step = frag.get("pipeline_step", "")
             status = frag.get("status", "processing")
-            if step != last_step:
-                last_step = step
+            pending = grouping_pending(frag, datetime.now(UTC))
+            if (step, status, pending) != last_state:
+                last_state = (step, status, pending)
                 import json as _json
-                payload = {"step": step, "status": status}
+                payload = {"step": step, "status": status, "grouping_pending": pending}
                 if frag.get("project_title"):
                     payload["project_title"] = frag["project_title"]
                 yield f"data: {_json.dumps(payload)}\n\n"
-            if status in ("ready", "error") or step == "done":
+            if not pending and (status in ("ready", "error", "timeout") or step == "done"):
                 break
             await asyncio.sleep(1.5)
 
@@ -83,9 +131,30 @@ async def list_fragments(
     user_id: str = Depends(verify_firebase_token),
     limit: int = Query(50, ge=1, le=200),
     before: str | None = Query(None, max_length=80),
+    project_id: str | None = Query(None, max_length=24),
+    fragment_id: str | None = Query(None, max_length=24),
 ):
     db = get_db()
     query = {"user_id": user_id}
+    source = {}
+    if project_id is not None and fragment_id is not None:
+        raise HTTPException(status_code=400, detail="Select one source")
+    if project_id is not None:
+        project = await asyncio.to_thread(
+            db["projects"].find_one,
+            {"_id": parse_object_id(project_id, "project_id"), "user_id": user_id},
+            {"title": 1, "fragment_ids": 1},
+        )
+        if not project:
+            raise HTTPException(status_code=404, detail="Project not found")
+        # Session mirrors share fragments with ordinary projects. Membership
+        # comes from the project, never from a fragment's primary project_id.
+        query["_id"] = {"$in": [
+            ObjectId(fid) for fid in project.get("fragment_ids", []) if ObjectId.is_valid(fid)
+        ]}
+        source = {"project_id": project_id, "source_title": project.get("title")}
+    elif fragment_id is not None:
+        query["_id"] = parse_object_id(fragment_id, "fragment_id")
     if before is not None:
         try:
             timestamp, object_id = before.split("|")
@@ -103,7 +172,7 @@ async def list_fragments(
     fragments = await asyncio.to_thread(
         lambda: list(
             db["fragments"]
-            .find(query, {"embedding": 0, "edit_history": 0, "representations": 0})
+            .find(query, {"auto_pair": 0, "embedding": 0, "edit_history": 0, "representations": 0})
             .sort([("created_at", -1), ("_id", -1)])
             .limit(limit + 1)
         )
@@ -117,8 +186,17 @@ async def list_fragments(
     now = datetime.now(UTC)
     for fragment in fragments:
         fragment["_id"] = str(fragment["_id"])
+        if model_first():
+            fragment["model_first"] = True
+        if library_auditions() and os.getenv("POCKET_SKETCH_WEIGHTS"):
+            fragment["sketch_enabled"] = True
         fragment["analysis_stalled"] = analysis_stalled(fragment, now)
-    return {"fragments": fragments, "next_cursor": next_cursor}
+        fragment["grouping_pending"] = grouping_pending(fragment, now)
+    if fragment_id is not None:
+        if not fragments:
+            raise HTTPException(status_code=404, detail="Fragment not found")
+        source = {"fragment_id": fragment_id, "source_title": fragments[0].get("title")}
+    return {"fragments": fragments, "next_cursor": next_cursor, **source}
 
 
 @router.get("/{fragment_id}")
@@ -129,11 +207,16 @@ async def get_fragment(request: Request, fragment_id: str, user_id: str = Depend
     fragment = await asyncio.to_thread(
         db["fragments"].find_one,
         {"_id": oid, "user_id": user_id},
-        {"embedding": 0},
+        {"auto_pair": 0, "embedding": 0, "representations": 0} if model_first()
+        else {"auto_pair": 0, "embedding": 0},
     )
     if not fragment:
         raise HTTPException(status_code=404, detail="Fragment not found")
     fragment["_id"] = str(fragment["_id"])
+    if model_first():
+        fragment["model_first"] = True
+    if library_auditions() and os.getenv("POCKET_SKETCH_WEIGHTS"):
+        fragment["sketch_enabled"] = True
     return fragment
 
 
@@ -216,6 +299,8 @@ async def _schedule_project_reeval(db, user_id: str, oid: ObjectId, fragment_id:
 
     Does nothing for a fragment without an embedding.
     """
+    if model_first():
+        return
     frag = await asyncio.to_thread(
         db["fragments"].find_one, {"_id": oid, "user_id": user_id}, {"embedding": 1},
     )
@@ -364,11 +449,18 @@ def _delete_fragment_sync(db, oid, user_id, fragment_id):
     logged and does not fail the request.
     """
     fragment = db["fragments"].find_one(
-        {"_id": oid, "user_id": user_id}, {"audio_url": 1}
+        {"_id": oid, "user_id": user_id}, {"audio_url": 1, "take_id": 1}
     )
     if not fragment:
         raise HTTPException(status_code=404, detail="Fragment not found")
 
+    # Seal the receipt before deletion even if the original worker crashed
+    # between inserting this fragment and acknowledging its save.
+    if fragment.get("take_id"):
+        db["capture_receipts"].update_one(
+            {"_id": f"{user_id}:{fragment['take_id']}", "user_id": user_id, "fragment_id": oid},
+            {"$set": {"saved": True}},
+        )
     result = db["fragments"].delete_one({"_id": oid, "user_id": user_id})
     if result.deleted_count == 0:
         raise HTTPException(status_code=404, detail="Fragment not found")
@@ -511,8 +603,10 @@ _TEXT_TAG_DEFAULTS = {
 
 def _acoustic_estimates(features: dict) -> dict:
     values = {}
-    if features.get("bpm"):
+    if "bpm" in features:
         values["bpm"] = features["bpm"]
+    if "estimated_key" in features:
+        values["key"] = None
     if features.get("estimated_key"):
         suffix = "m" if features.get("estimated_mode") == "minor" else ""
         values["key"] = features["estimated_key"] + suffix
@@ -538,6 +632,12 @@ async def _analyze_edited_text(user_id, fragment_id, new_text, tagger, revision,
     db = get_db()
     current = {"_id": ObjectId(fragment_id), "user_id": user_id, "analysis_revision": revision}
     try:
+        if model_first():
+            # Text edits must not replace acoustic tags or trigger reassignment.
+            await asyncio.to_thread(save_analysis_fields, db, current, {
+                **acoustic, "status": "ready", "pipeline_step": "done", "grouping_pending": False,
+            })
+            return
         context = await asyncio.to_thread(user_edit_context, db, user_id, "tagging")
         tags, embedding = await asyncio.gather(
             tagger(new_text, user_context=context),
@@ -552,7 +652,8 @@ async def _analyze_edited_text(user_id, fragment_id, new_text, tagger, revision,
             fields["embedding"] = embedding
         complete = tagged and embedded
         fields["status"] = "ready" if complete else "error"
-        fields["pipeline_step"] = "done" if complete else "error"
+        fields["pipeline_step"] = "Finding connections..." if complete else "error"
+        fields["grouping_pending"] = complete
         if not await asyncio.to_thread(save_analysis_fields, db, current, fields):
             return
     except Exception:
@@ -568,6 +669,11 @@ async def _analyze_edited_text(user_id, fragment_id, new_text, tagger, revision,
             await memory_and_project(db, user_id, fragment_id, embedding, time.monotonic())
         except Exception:
             logger.exception("Project grouping after text edit failed for %s", fragment_id)
+        finally:
+            await asyncio.to_thread(
+                db["fragments"].update_one, current,
+                {"$set": {"pipeline_step": "done", "grouping_pending": False}},
+            )
     await debounced_dna_update(user_id)
 
 
@@ -806,6 +912,8 @@ async def group_fragment_with_agent_endpoint(
 ):
     import os
 
+    if model_first():
+        raise HTTPException(409, "Use Find what fits and confirm a pairing")
     db = get_db()
     oid = parse_object_id(fragment_id, "fragment_id")
     fragment = await asyncio.to_thread(

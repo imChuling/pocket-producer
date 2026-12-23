@@ -7,7 +7,9 @@ from datetime import UTC, datetime
 from bson import ObjectId
 from fastapi import APIRouter, Depends, Header, HTTPException, Request
 
-from ..analysis_status import analysis_stalled
+from tools.model_mode import model_first
+
+from ..analysis_status import analysis_stalled, grouping_pending
 from ..auth import verify_firebase_token
 from ..deps import debounced_dna_update, get_db, limiter
 
@@ -79,43 +81,54 @@ async def reprocess_projects(
 
     from ..pipeline import memory_and_project
 
+    if model_first():
+        raise HTTPException(409, "Confirm pairings in the library")
+
     db = get_db()
-    fragments = await asyncio.to_thread(
-        lambda: list(
-            db["fragments"].find(
-                {
-                    "user_id": user_id,
-                    "embedding": {"$exists": True},
-                    "project_id": {"$exists": False},
-                    "status": "ready",
-                },
-                {"embedding": 1, "emotions": 1, "themes": 1, "tags": 1, "structure_hint": 1},
-            )
-        )
-    )
-    if not fragments:
-        return {"message": "No fragments to reprocess", "processed": 0}
-
+    # Reuse the stored analysis. The agent lock already serializes a user's
+    # decisions. Read in bounded pages and recheck membership after each one.
+    eligible = {
+        "user_id": user_id, "status": "ready",
+        "project_id": None,
+    }
+    processed = unavailable = failed = 0
+    last = None
     t0 = time.monotonic()
-
-    async def _process_one(frag):
-        frag_id = str(frag["_id"])
-        embedding = frag.get("embedding")
-        if not embedding:
-            return False
-        try:
-            await memory_and_project(db, user_id, frag_id, embedding, t0)
-            return True
-        except Exception:
-            logger.exception("Reprocess failed for %s", frag_id)
-            return False
-
-    results = await asyncio.gather(*[_process_one(f) for f in fragments])
-    processed = sum(1 for r in results if r)
-
-    await debounced_dna_update(user_id)
-
-    return {"message": f"Processed {processed} fragments", "processed": processed}
+    while True:
+        query = {**eligible, **({"_id": {"$gt": last}} if last else {})}
+        page = await asyncio.to_thread(
+            lambda q=query: list(db["fragments"].find(q, {"_id": 1}).sort("_id", 1).limit(100))
+        )
+        if not page:
+            break
+        last = page[-1]["_id"]
+        for row in page:
+            frag = await asyncio.to_thread(
+                db["fragments"].find_one, {**eligible, "_id": row["_id"]},
+                {"embedding": 1, "status": 1, "grouping_pending": 1,
+                 "analysis_started_at": 1, "created_at": 1},
+            )
+            if not frag or grouping_pending(frag, datetime.now(UTC)):
+                continue
+            if not frag.get("embedding"):
+                unavailable += 1
+                continue
+            try:
+                await memory_and_project(
+                    db, user_id, str(row["_id"]), frag["embedding"], t0, skip_if_grouped=True
+                )
+                processed += 1
+            except Exception:
+                logger.exception("Reprocess failed for %s", row["_id"])
+                failed += 1
+    if processed:
+        await debounced_dna_update(user_id)
+    message = f"Checked {processed} ungrouped fragments." if processed else "No new matches checked."
+    if unavailable:
+        message += f" {unavailable} need analysis before matching."
+    if failed:
+        message += f" Couldn’t check {failed}. Try again."
+    return {"message": message, "processed": processed, "unavailable": unavailable, "failed": failed}
 
 
 @router.post("/api/fix-stuck")
@@ -173,6 +186,8 @@ async def reset_projects(
     user_id: str = Depends(verify_firebase_token),
 ):
     db = get_db()
+    if model_first():
+        raise HTTPException(409, "Automatic regrouping is disabled")
     count = await asyncio.to_thread(_reset_projects_sync, db, user_id)
     return {"deleted_projects": count}
 
@@ -180,6 +195,9 @@ async def reset_projects(
 @router.get("/api/agent-memory/status")
 @limiter.limit("10/minute")
 async def agent_memory_status(request: Request, user_id: str = Depends(verify_firebase_token)):
+    if model_first():
+        return {"user_id": user_id, "pipeline": "model_first",
+                "path": "Audio features -> cross-role retrieval -> musician confirmation"}
     return {
         "user_id": user_id,
         "pipeline": "producer_agent -> memory_agent (AgentTool)",
@@ -287,6 +305,11 @@ def _delete_account_sync(db, user_id):
         if url and url.startswith("gs://"):
             gcs_uris.append(url)
 
+    for receipt in db["capture_receipts"].find({"user_id": user_id, "saved": {"$ne": True}}):
+        uri = receipt.get("audio_url")
+        if uri and uri not in gcs_uris:
+            gcs_uris.append(uri)
+    db["capture_receipts"].delete_many({"user_id": user_id})
     r_frags = db["fragments"].delete_many({"user_id": user_id})
     r_projects = db["projects"].delete_many({"user_id": user_id})
     r_dna = db["user_dna"].delete_many({"user_id": user_id})

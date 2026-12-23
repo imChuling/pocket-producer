@@ -48,6 +48,10 @@ class RankingService:
             }
         )
 
+    def ready_role(self, vector):
+        probe, fallback = self._registry.resolve("role-gap-v1")
+        return None if fallback else probe.ready_role(vector)
+
     def model_cards(self) -> list[dict]:
         return [
             getattr(adapter, "model_card", None) or {"id": adapter.model_id}
@@ -61,6 +65,7 @@ def default_service() -> RankingService:
     from ranking.mean_session import MeanSessionRanker
     from ranking.recency import RecencyRanker
     from ranking.text_cosine import TextCosineRanker
+    from tools.model_mode import model_first
 
     registry = RankerRegistry()
     registry.register(RulesRanker())
@@ -75,7 +80,8 @@ def default_service() -> RankingService:
 
         return embed_query(text)
 
-    registry.register(TextCosineRanker(text_encoder=encode_intent_text))
+    if not model_first():
+        registry.register(TextCosineRanker(text_encoder=encode_intent_text))
 
     if os.environ.get("POCKET_ENABLE_CLAP") == "1":
         from functools import lru_cache
@@ -112,7 +118,12 @@ def default_service() -> RankingService:
         from ranking.fusion_ranker import FusionRanker, load_weights
 
         try:
-            registry.register(FusionRanker(load_weights(fusion_weights)))
+            artifact = load_weights(fusion_weights)
+            registry.register(FusionRanker(artifact))
+            if model_first():
+                from ranking.cross_role import CrossRoleRanker
+
+                registry.register(CrossRoleRanker(artifact["weights"]))
             logger.info("registered fusion-5sig-v1 from %s", fusion_weights)
         except Exception:
             logger.warning(

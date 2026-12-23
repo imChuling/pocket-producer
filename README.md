@@ -4,18 +4,18 @@
 [![Code: Apache 2.0](https://img.shields.io/badge/Code-Apache%202.0-cfdaf5?style=flat&labelColor=1a1a2e)](LICENSE)
 [![Try it](https://img.shields.io/badge/Try%20it-pocketproducer.vercel.app-ffa773?style=flat&labelColor=1a1a2e)](https://pocketproducer.vercel.app)
 
-Musicians pile up voice memos, riffs and half-written lyrics that never become songs. Pocket Producer collects those fragments, figures out which ones could work together, and brings them back when you are arranging in [Audiotool](https://www.audiotool.com).
+Pocket Producer brings voice memos, instrumental takes and lyrics into one Library. It analyzes each fragment in the background and groups related ideas into projects. Listen to two takes together, move an entrance and keep the natural pace of each performance.
 
 > **[Video](https://youtu.be/MaJJVM_RI6Q)** · **[Live app](https://pocketproducer.vercel.app)** · **[Paper](https://ismir2026program.ismir.net/lbd_609.html)** (ISMIR 2026 Late-Breaking Demo)
 
-**In short:**
+## Working with fragments
 
-1. Upload audio, type lyrics, record in the browser, or import from Audiotool.
-2. The app analyzes each fragment: tempo, key, audio embedding, AI-generated tags.
-3. Two AI agents group fragments that could become the same song.
-4. While you work on a track in Audiotool, the app ranks your library against the open session and lets you preview, insert and undo each suggestion.
+1. Record, type or upload an idea. Edit its tags or add a note.
+2. In the Library, each new fragment is compared with earlier ideas. Memory and Producer can start a project, add a fragment to one or leave the idea available for later. In hybrid mode the learned Fusion score is one piece of evidence.
+3. In Projects, choose two ready recordings, even when a project also contains lyrics and other takes. Save the mix or export a preview of up to ten seconds. Source recordings stay unchanged.
+4. Optionally open an Audiotool session for session-aware ranking, preview, insert and undo.
 
-Every ranking comes with the evidence behind it. Every generated tag can be edited. The musician stays in control.
+[Release and restore](docs/freeze.md) · [Current local workflow and limits](docs/library-first.md) · [Archived R25 experiment](docs/release-r25.md). The video, published measurements and live app describe earlier configurations. New project controls are local until deployed.
 
 ---
 
@@ -27,7 +27,7 @@ Every ranking comes with the evidence behind it. Every generated tag can be edit
 
 | Part | Role |
 |---|---|
-| **(a) Library** | Captures each fragment once, analyzes it and groups it into a project |
+| **(a) Library** | Analyzes each fragment and groups related ideas into projects |
 | **(b) Session** | Ranks your library every time you ask for suggestions in Audiotool |
 | **(c) Training** | Runs offline on the Freesound Loop Dataset; produces the five fusion weights the app loads |
 

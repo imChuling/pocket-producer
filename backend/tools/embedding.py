@@ -2,8 +2,10 @@ import asyncio
 import logging
 import os
 import time
+from typing import TYPE_CHECKING
 
-import voyageai
+if TYPE_CHECKING:
+    import voyageai
 
 logger = logging.getLogger(__name__)
 
@@ -16,14 +18,18 @@ _query_client = None
 QUERY_TIMEOUT_SECS = 5.0
 
 
-def _get_client() -> voyageai.Client:
+def _get_client() -> "voyageai.Client":
+    import voyageai
+
     global _client
     if _client is None:
         _client = voyageai.Client(api_key=os.environ["VOYAGE_API_KEY"])
     return _client
 
 
-def _get_query_client() -> voyageai.Client:
+def _get_query_client() -> "voyageai.Client":
+    import voyageai
+
     global _query_client
     if _query_client is None:
         _query_client = voyageai.Client(

@@ -163,23 +163,6 @@ function Reveal({
   );
 }
 
-// Horizontally scrolling text divider.
-function Marquee({ text, className = "" }: { text: string; className?: string }) {
-  return (
-    <div className={`overflow-hidden whitespace-nowrap ${className}`}>
-      <motion.div
-        className="inline-block"
-        animate={{ x: ["0%", "-50%"] }}
-        transition={{ duration: 50, ease: "linear", repeat: Infinity }}
-      >
-        {Array.from({ length: 8 }).map((_, i) => (
-          <span key={i} className="mx-8">{text}</span>
-        ))}
-      </motion.div>
-    </div>
-  );
-}
-
 // Landing page. The layout breaks the grid on purpose.
 function LandingPage() {
   const { scrollYProgress, scrollY } = useScroll();
@@ -228,35 +211,34 @@ function LandingPage() {
         {/* Headline: staggered lines, misaligned on purpose */}
         <motion.div style={{ opacity: heroOpacity }} className="relative z-20 px-6 md:px-12">
           <div className="mb-8 md:mb-12 max-w-[1300px] mx-auto">
-            {/* "Nothing": oversized, flush left */}
             <motion.h1
+              aria-label="Hear what fits"
               initial={{ opacity: 0, y: 40, filter: "blur(14px)" }}
               animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
               transition={{ type: "spring", stiffness: 28, damping: 14, delay: 0.5 }}
               style={{ x: titleShiftL }}
               className="font-heading font-light text-obsidian tracking-[-0.03em] leading-[0.85] mb-2"
             >
-              <span style={{ fontSize: "clamp(4.5rem, 13vw, 11rem)" }}>Nothing</span>
+              <span style={{ fontSize: "clamp(4.5rem, 13vw, 11rem)" }}>Hear</span>
             </motion.h1>
 
-            {/* "is lost": indented, with "is" italic and faded */}
             <motion.div
               initial={{ opacity: 0, y: 30 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ type: "spring", stiffness: 30, damping: 14, delay: 0.8 }}
-              className="flex items-baseline gap-4 md:gap-6 ml-[10vw] md:ml-[15vw]"
+              className="flex items-baseline gap-3 md:gap-6 ml-[5vw] md:ml-[15vw]"
             >
               <motion.span
                 style={{ y: isShiftY }}
-                className="font-heading font-light italic text-gravel/40 leading-[0.85]"
+                className="font-heading font-light italic text-gravel/80 leading-[0.85]"
               >
-                <span style={{ fontSize: "clamp(4rem, 10vw, 8rem)" }}>is</span>
+                <span style={{ fontSize: "clamp(3.2rem, 10vw, 8rem)" }}>what</span>
               </motion.span>
               <motion.span
                 style={{ x: titleShiftR }}
                 className="font-heading font-light text-obsidian tracking-[-0.03em] leading-[0.85]"
               >
-                <span style={{ fontSize: "clamp(4.5rem, 13vw, 11rem)" }}>lost</span>
+                <span style={{ fontSize: "clamp(4.5rem, 13vw, 11rem)" }}>fits</span>
               </motion.span>
             </motion.div>
           </div>
@@ -270,9 +252,9 @@ function LandingPage() {
               className="max-w-[340px] md:ml-[15vw]"
             >
               <p className="text-[13px] md:text-[14px] text-gravel leading-[1.9]">
-                The melody you hummed at 3 AM.<br />
-                The lyric that arrived mid-conversation.<br />
-                <span className="text-obsidian">AI preserves the spark.</span>
+                A melody you hummed on the way home.<br />
+                A piano part you recorded last month.<br />
+                <span className="text-obsidian">Bring them into one project.</span>
               </p>
             </motion.div>
 
@@ -288,7 +270,7 @@ function LandingPage() {
                 transition={{ duration: 1.2, delay: 0.2 }}
                 className="font-mono text-[9px] md:text-[10px] font-medium uppercase tracking-[0.4em] text-slate"
               >
-                An AI memory for music makers
+                A library for unfinished music
               </motion.p>
               <button
                 onClick={() => signInWithGoogle()}
@@ -315,55 +297,7 @@ function LandingPage() {
         </div>
       </section>
 
-      {/* Marquee divider */}
-      <div className="py-6 border-y border-chalk/60">
-        <Marquee
-          text="CAPTURE · REMEMBER · CONNECT · DISCOVER · CREATE"
-          className="font-mono text-[10px] tracking-[0.4em] text-fog"
-        />
-      </div>
-
-      {/* Philosophy: asymmetric 12-column layout */}
-      <section className="py-32 md:py-48 px-6 md:px-12">
-        <div className="max-w-[1300px] mx-auto grid md:grid-cols-12 gap-8 md:gap-4 items-start">
-          {/* Oversized editorial number */}
-          <div className="md:col-span-3 relative">
-            <Reveal>
-              <span
-                className="font-heading font-light text-[120px] md:text-[180px] leading-none tracking-tight select-none block"
-                style={{ color: "rgba(207,218,245,0.25)" }}
-              >
-                01
-              </span>
-              <p className="font-mono text-[9px] uppercase tracking-[0.4em] text-slate mt-4 ml-2">
-                The problem
-              </p>
-            </Reveal>
-          </div>
-
-          {/* Text: offset from top */}
-          <Reveal className="md:col-span-7 md:col-start-5 md:pt-20" delay={0.15}>
-            <h2
-              className="font-heading font-light text-obsidian tracking-tight leading-[1.2] mb-8"
-              style={{ fontSize: "clamp(2rem, 4vw, 2.4rem)" }}
-            >
-              Inspiration doesn&apos;t wait<br />
-              <span className="italic text-gravel/70">for the studio</span>
-            </h2>
-            <div
-              className="w-16 h-[1px] mb-8"
-              style={{ background: "linear-gradient(to right, #a0b5eb, transparent)" }}
-            />
-            <p className="text-[14px] text-gravel leading-[2] max-w-[480px]">
-              Most songs die as voice memos. The creator forgets the feeling.
-              The context fades. A verse that belonged with a chorus
-              recorded three weeks apart never finds its other half.
-            </p>
-          </Reveal>
-        </div>
-      </section>
-
-      {/* Three pillars: overlapping collage, not a 3-column grid */}
+      {/* Capture, Library and Projects */}
       <section id="how" className="py-20 md:py-32 relative">
         {/* Atmosphere wash */}
         <div
@@ -380,13 +314,13 @@ function LandingPage() {
             </p>
           </Reveal>
 
-          {/* Cards: stacked on mobile, overlapping collage on desktop via CSS */}
-          <div className="relative md:min-h-[520px] flex flex-col md:block gap-6">
+          {/* Keep the sequence readable at tablet widths. */}
+          <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
             {/* Card 1: Capture, top-left, tilted */}
-            <Reveal delay={0} direction="left" className="relative md:absolute md:left-0 md:top-0 md:w-[380px] z-10">
+            <Reveal delay={0} direction="left" className="relative min-w-0">
               <motion.div
                 whileHover={{ y: -8, rotate: 0, transition: { type: "spring", stiffness: 200, damping: 18 } }}
-                className="rounded-[20px] p-8 md:p-10 relative overflow-hidden cursor-default"
+                className="rounded-[20px] h-full p-8 xl:p-10 relative overflow-hidden cursor-default"
                 style={{
                   background: "linear-gradient(150deg, rgba(207,218,245,0.4) 0%, rgba(207,218,245,0.08) 100%)",
                   rotate: -1.5,
@@ -394,7 +328,7 @@ function LandingPage() {
               >
                 <span className="absolute top-4 right-5 font-mono text-[10px]" style={{ color: "rgba(160,181,235,0.5)" }}>01</span>
                 <h3 className="font-heading font-light text-[32px] md:text-[40px] leading-[1] tracking-tight text-obsidian mb-5">Capture</h3>
-                <p className="text-[13px] text-gravel leading-[1.9] max-w-[280px]">Record a melody. Type a lyric. Drop a voice memo. The moment is safe before the thought dissolves.</p>
+                <p className="text-[13px] text-gravel leading-[1.9] max-w-[280px]">Hum a melody, type a lyric or bring in a voice memo. Keep the timing and dynamics of your take.</p>
                 <div className="mt-8 h-8 flex items-end">
                   {[12, 20, 8, 28, 16, 10, 24, 6, 18, 14, 22, 10, 26, 8, 16, 20, 12, 24, 8, 18].map((h, j) => (
                     <motion.div
@@ -409,11 +343,11 @@ function LandingPage() {
               </motion.div>
             </Reveal>
 
-            {/* Card 2: Connect, center-offset, overlapping */}
-            <Reveal delay={0.15} className="relative md:absolute md:left-[32%] md:top-[70px] md:w-[380px] z-20">
+            {/* Card 2: Library */}
+            <Reveal delay={0.15} className="relative min-w-0">
               <motion.div
                 whileHover={{ y: -8, rotate: 0, transition: { type: "spring", stiffness: 200, damping: 18 } }}
-                className="rounded-[20px] p-8 md:p-10 relative overflow-hidden cursor-default"
+                className="rounded-[20px] h-full p-8 xl:p-10 relative overflow-hidden cursor-default"
                 style={{
                   background: "linear-gradient(150deg, rgba(255,200,170,0.4) 0%, rgba(255,148,115,0.08) 100%)",
                   rotate: 0.8,
@@ -421,8 +355,8 @@ function LandingPage() {
                 }}
               >
                 <span className="absolute top-4 right-5 font-mono text-[10px]" style={{ color: "rgba(255,148,115,0.5)" }}>02</span>
-                <h3 className="font-heading font-light text-[32px] md:text-[40px] leading-[1] tracking-tight text-obsidian mb-5">Connect</h3>
-                <p className="text-[13px] text-gravel leading-[1.9] max-w-[280px]">A verse from Tuesday shares emotional DNA with a hook from last month. AI finds what your memory missed.</p>
+                <h3 className="font-heading font-light text-[32px] md:text-[40px] leading-[1] tracking-tight text-obsidian mb-5">Library</h3>
+                <p className="text-[13px] text-gravel leading-[1.9] max-w-[280px]">Each fragment is analyzed in the background. Related ideas form projects automatically. The rest stay here for later.</p>
                 <div className="mt-8 h-8 flex items-center">
                   <div className="w-3 h-3 rounded-full border" style={{ background: "rgba(255,148,115,0.3)", borderColor: "rgba(255,148,115,0.4)" }} />
                   <div className="flex-1 h-[1px] mx-2" style={{ background: "linear-gradient(90deg, rgba(255,148,115,0.4), rgba(226,193,97,0.3))" }} />
@@ -433,19 +367,19 @@ function LandingPage() {
               </motion.div>
             </Reveal>
 
-            {/* Card 3: Discover, right side, lower */}
-            <Reveal delay={0.3} direction="right" className="relative md:absolute md:right-0 md:top-[140px] md:w-[380px] z-10">
+            {/* Card 3: Projects, right side, lower */}
+            <Reveal delay={0.3} direction="right" className="relative min-w-0">
               <motion.div
                 whileHover={{ y: -8, rotate: 0, transition: { type: "spring", stiffness: 200, damping: 18 } }}
-                className="rounded-[20px] p-8 md:p-10 relative overflow-hidden cursor-default"
+                className="rounded-[20px] h-full p-8 xl:p-10 relative overflow-hidden cursor-default"
                 style={{
                   background: "linear-gradient(150deg, rgba(226,193,97,0.3) 0%, rgba(240,210,140,0.06) 100%)",
                   rotate: -0.6,
                 }}
               >
                 <span className="absolute top-4 right-5 font-mono text-[10px]" style={{ color: "rgba(226,193,97,0.5)" }}>03</span>
-                <h3 className="font-heading font-light text-[32px] md:text-[40px] leading-[1] tracking-tight text-obsidian mb-5">Discover</h3>
-                <p className="text-[13px] text-gravel leading-[1.9] max-w-[280px]">See your artistic identity in data. Emotional patterns, creative rhythms, and dormant projects, surfaced.</p>
+                <h3 className="font-heading font-light text-[32px] md:text-[40px] leading-[1] tracking-tight text-obsidian mb-5">Projects</h3>
+                <p className="text-[13px] text-gravel leading-[1.9] max-w-[280px]">Listen to two recordings together. Move an entrance, adjust the balance and export a short WAV without changing either take.</p>
                 <div className="mt-8 h-8 flex items-end">
                   {[0.3, 0.7, 0.5, 0.9, 0.4, 0.6, 0.8].map((h, j) => (
                     <div key={j} className="w-4 rounded-sm mr-2" style={{ height: `${h * 32}px`, background: `rgba(226,193,97,${0.15 + h * 0.25})` }} />
@@ -455,162 +389,6 @@ function LandingPage() {
             </Reveal>
           </div>
         </div>
-      </section>
-
-      {/* Fragment showcase: floating UI pieces and an oversized "AI" */}
-      <section className="py-32 md:py-48 px-6 md:px-12 relative overflow-hidden">
-        <div className="max-w-[1300px] mx-auto grid md:grid-cols-12 gap-8 items-center">
-          {/* Text side */}
-          <div className="md:col-span-5 relative">
-            {/* Oversized "AI" ghost text */}
-            <Reveal direction="left" className="absolute -top-16 -left-4">
-              <span
-                className="font-heading font-light text-[180px] md:text-[260px] leading-none select-none pointer-events-none"
-                style={{ color: "rgba(255,148,115,0.05)" }}
-              >
-                AI
-              </span>
-            </Reveal>
-
-            <Reveal delay={0.15} className="relative z-10">
-              <p className="font-mono text-[9px] uppercase tracking-[0.5em] text-slate mb-6">
-                Intelligent memory
-              </p>
-              <h2
-                className="font-heading font-light text-obsidian tracking-tight leading-[1.15] mb-6"
-                style={{ fontSize: "clamp(2rem, 3.5vw, 2.8rem)" }}
-              >
-                Every fragment<br />
-                has a <span className="italic text-gravel/70">fingerprint</span>
-              </h2>
-              <p className="text-[14px] text-gravel leading-[2] max-w-[380px]">
-                Emotion. Key. Tempo. Theme. Each idea gets a complete profile the moment
-                you capture it. When two fragments resonate, the system surfaces the connection.
-              </p>
-            </Reveal>
-          </div>
-
-          {/* Floating mock cards: tilted collage */}
-          <div className="md:col-span-6 md:col-start-7 relative min-h-[380px] md:min-h-[420px]">
-            <Reveal delay={0.3}>
-              <motion.div
-                className="absolute top-0 left-0 md:left-8 w-[270px] md:w-[300px]"
-                style={{ rotate: -2 }}
-                whileHover={{ rotate: 0, scale: 1.03 }}
-                transition={{ type: "spring", stiffness: 200, damping: 18 }}
-              >
-                <div className="bg-white rounded-[16px] p-5 shadow-hairline">
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full" style={{ background: "rgba(160,181,235,0.15)", color: "#7b8fc4" }}>melancholy</span>
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full" style={{ background: "rgba(255,148,115,0.15)", color: "#d97b5a" }}>Am</span>
-                  </div>
-                  <p className="text-[13px] text-obsidian leading-snug mb-3">Rain on empty streets at 2 AM, neon reflections...</p>
-                  <div className="flex items-center gap-1 opacity-40">
-                    {[4, 8, 6, 12, 5, 9, 7, 3, 10, 6, 8, 4].map((h, j) => (
-                      <div key={j} className="w-[2px] rounded-full bg-obsidian" style={{ height: `${h}px` }} />
-                    ))}
-                  </div>
-                </div>
-              </motion.div>
-            </Reveal>
-
-            <Reveal delay={0.5}>
-              <motion.div
-                className="absolute top-[170px] left-[40px] md:left-[100px] w-[270px] md:w-[300px] z-10"
-                style={{ rotate: 1.5 }}
-                whileHover={{ rotate: 0, scale: 1.03 }}
-                transition={{ type: "spring", stiffness: 200, damping: 18 }}
-              >
-                <div className="bg-white rounded-[16px] p-5" style={{ boxShadow: "0 2px 8px rgba(0,0,0,0.06)" }}>
-                  <div className="flex items-center gap-2 mb-3">
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full" style={{ background: "rgba(226,193,97,0.15)", color: "#b89540" }}>nostalgia</span>
-                    <span className="font-mono text-[10px] px-2 py-0.5 rounded-full" style={{ background: "rgba(160,181,235,0.15)", color: "#7b8fc4" }}>72 bpm</span>
-                  </div>
-                  <p className="text-[13px] text-obsidian leading-snug">We used to drive with the windows down...</p>
-                </div>
-              </motion.div>
-            </Reveal>
-
-            {/* Connection line between cards */}
-            <Reveal delay={0.7}>
-              <div
-                className="absolute top-[140px] left-[65px] md:left-[130px] w-[2px] h-[35px] z-20"
-                style={{ background: "linear-gradient(180deg, rgba(160,181,235,0.5), rgba(255,148,115,0.3))" }}
-              />
-            </Reveal>
-
-            <Reveal delay={0.8}>
-              <div className="absolute top-[310px] left-[20px] md:left-[60px]">
-                <div className="flex items-center gap-2 px-3 py-1.5 rounded-full bg-white shadow-hairline">
-                  <div className="w-1.5 h-1.5 rounded-full bg-sky-mint" />
-                  <span className="font-mono text-[10px] text-gravel">2 fragments connected</span>
-                </div>
-              </div>
-            </Reveal>
-          </div>
-        </div>
-      </section>
-
-      {/* Features: magazine-style list with a sideways label */}
-      <section className="py-32 md:py-44 px-6 md:px-12">
-        <div className="max-w-[1300px] mx-auto grid md:grid-cols-12 gap-8">
-          {/* Rotated sideways label */}
-          <div className="md:col-span-2 relative hidden md:block">
-            <span
-              className="font-mono text-[9px] uppercase tracking-[0.5em] text-slate origin-bottom-left whitespace-nowrap absolute top-0 left-5"
-              style={{ transform: "rotate(-90deg) translateX(-100%)" }}
-            >
-              Core capabilities
-            </span>
-          </div>
-
-          <div className="md:col-span-8 md:col-start-4">
-            {[
-              { title: "Emotion Detection", detail: "22 musical emotions mapped in real-time using AI analysis", color: "#a0b5eb" },
-              { title: "Vector Memory", detail: "Semantic search finds connections your memory missed", color: "#ffa773" },
-              { title: "Auto-Grouping", detail: "Related fragments form projects automatically across time", color: "#e2c161" },
-              { title: "Creative DNA", detail: "Your artistic patterns visualized: emotions, themes, rhythms", color: "#8fa3d0" },
-              { title: "Rescue Score", detail: "Forgotten ideas resurfaced before they disappear forever", color: "#ff9473" },
-            ].map((f, i) => (
-              <Reveal key={f.title} delay={i * 0.08}>
-                <div className="group flex items-start gap-6 py-7 border-b border-chalk/50 cursor-default">
-                  <motion.div
-                    className="w-2 h-2 rounded-full mt-2 flex-shrink-0"
-                    style={{ background: f.color }}
-                    whileHover={{ scale: 2.5 }}
-                    transition={{ type: "spring", stiffness: 300, damping: 15 }}
-                  />
-                  <div className="flex-1">
-                    <div className="flex items-baseline justify-between gap-4">
-                      <h4 className="text-[16px] md:text-[18px] font-medium tracking-tight">{f.title}</h4>
-                      <span className="font-mono text-[10px] text-fog opacity-0 group-hover:opacity-100 transition-opacity duration-300">
-                        0{i + 1}
-                      </span>
-                    </div>
-                    <p className="text-[13px] text-gravel leading-[1.8] mt-1 max-w-[400px]">{f.detail}</p>
-                  </div>
-                </div>
-              </Reveal>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* Quote: full-bleed typography */}
-      <section className="py-40 md:py-56 relative overflow-hidden">
-        <div
-          className="absolute inset-0 pointer-events-none"
-          style={{ background: "radial-gradient(ellipse 100% 60% at 50% 50%, rgba(207,218,245,0.1), transparent 70%)" }}
-        />
-        <Reveal className="max-w-[900px] mx-auto px-6 md:px-12 text-center relative z-10">
-          <blockquote
-            className="font-heading font-light italic text-obsidian tracking-tight leading-[1.3]"
-            style={{ fontSize: "clamp(1.8rem, 4.5vw, 3.5rem)" }}
-          >
-            &ldquo;The best song you&apos;ll ever write is already inside you
-            <span className="text-gravel/60">, scattered across a hundred quiet moments.</span>&rdquo;
-          </blockquote>
-        </Reveal>
       </section>
 
       {/* CTA with a horizon line */}
@@ -633,7 +411,7 @@ function LandingPage() {
             className="font-heading font-light text-obsidian tracking-tight leading-[1.1] mb-14"
             style={{ fontSize: "clamp(2.8rem, 7vw, 5.5rem)" }}
           >
-            The song is waiting.
+            Start with one idea.
           </h2>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-4">
           <motion.button
@@ -661,7 +439,7 @@ function LandingPage() {
               Pocket Producer
             </span>
             <span className="font-mono text-[9px] text-fog tracking-[0.2em]">
-              An AI memory for music makers
+              A library for unfinished music
             </span>
           </div>
           <span className="font-mono text-[9px] text-fog tracking-wider">

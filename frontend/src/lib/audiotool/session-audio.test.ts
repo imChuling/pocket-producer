@@ -48,6 +48,126 @@ function fakeDocument(
 }
 
 describe("extractSessionAudio", () => {
+  it("passes cancellation through to an active Nexus download", async () => {
+    const doc = fakeDocument(
+      [{ id: "r", sampleRef: "s", positionTicks: 0 }],
+      [{ id: "s", sampleName: "samples/piano" }],
+    );
+    const controller = new AbortController();
+    const download = vi.fn(async () => new Blob(["audio"]));
+    const request = extractSessionAudio(doc, { download }, {
+      backendUrl: "/embed", authToken: "tok", modelId: "fusion-5sig-v1", signal: controller.signal,
+    });
+    controller.abort();
+    await expect(request).rejects.toMatchObject({ name: "AbortError" });
+    expect(download).toHaveBeenCalledWith("samples/piano", { format: "wav" }, controller.signal);
+  });
+
+  it("avoids a download during warmup but allows a retry after the hint expires", async () => {
+    const { noteAudioWarmup } = await import("../model-warmup");
+    const doc = fakeDocument(
+      [{ id: "r", sampleRef: "s", positionTicks: 0 }],
+      [{ id: "s", sampleName: "samples/piano" }],
+    );
+    const download = vi.fn(async () => new Blob(["audio"]));
+    const options = { backendUrl: "/embed", authToken: "tok", modelId: "fusion-5sig-v1" };
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ embeddings: [[1]] })));
+    try {
+      noteAudioWarmup(true);
+      const cold = await extractSessionAudio(doc, { download }, options);
+      expect(cold.backendError).toMatch(/warming/);
+      expect(download).not.toHaveBeenCalled();
+      vi.advanceTimersByTime(15_000);
+      await extractSessionAudio(doc, { download }, options);
+      expect(download).toHaveBeenCalledOnce();
+    } finally {
+      noteAudioWarmup(false);
+      vi.useRealTimers();
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("caches beat-only analysis without starving Fusion of vectors", async () => {
+    const doc = fakeDocument(
+      [{ id: "r", sampleRef: "s", positionTicks: 0 }],
+      [{ id: "s", sampleName: "samples/piano" }],
+    );
+    const download = vi.fn(async () => new Blob(["wav"]));
+    const options = { backendUrl: "/embed", authToken: "tok", bpm: 120, cache: new Map() };
+    const fetchSpy = vi.fn<(url: string, init: { body: FormData }) => Promise<Response>>()
+      .mockResolvedValueOnce(Response.json({ embeddings: [], encoded: 1, session_beats: { bpm: 120 } }))
+      .mockResolvedValueOnce(Response.json({ embeddings: [[1]] }));
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      for (let i = 0; i < 2; i++) {
+        const beats = await extractSessionAudio(doc, { download }, { ...options, modelId: "beat-fit-v1" });
+        expect(beats.sessionBeats?.bpm).toBe(120);
+      }
+      const full = await extractSessionAudio(doc, { download }, { ...options, modelId: "fusion-5sig-v1" });
+      expect(full.embeddings).toEqual([[1]]);
+      expect(download).toHaveBeenCalledTimes(2);
+      expect(fetchSpy.mock.calls[0][1].body.get("beats_only")).toBe("true");
+      expect(fetchSpy.mock.calls[1][1].body.has("beats_only")).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("reuses a complete Fusion grid for Beat Fit on the same placements", async () => {
+    const doc = fakeDocument(
+      [{ id: "r", sampleRef: "s", positionTicks: 0 }],
+      [{ id: "s", sampleName: "samples/piano" }],
+    );
+    const download = vi.fn(async () => new Blob(["wav"]));
+    const options = { backendUrl: "/embed", authToken: "tok", bpm: 120, cache: new Map() };
+    vi.stubGlobal("fetch", vi.fn(async () =>
+      Response.json({ embeddings: [[1]], chroma: [[1]], session_beats: { bpm: 120 } })));
+    try {
+      await extractSessionAudio(doc, { download }, { ...options, modelId: "fusion-5sig-v1" });
+      const beats = await extractSessionAudio(doc, { download }, { ...options, modelId: "beat-fit-v1" });
+      expect(download).toHaveBeenCalledOnce();
+      expect(beats.sessionBeats?.bpm).toBe(120);
+      expect(beats.embeddings).toEqual([]);
+      expect(beats.chroma).toEqual([]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it("bounds concurrent downloads and keeps placements aligned across a failed sample", async () => {
+    const samples = ["a", "b", "c", "d"].map(id => ({ id, sampleName: "samples/" + id }));
+    const doc = fakeDocument(samples.map(({ id }, i) => ({
+      id: "r" + id, sampleRef: id, positionTicks: i * 3840,
+    })), samples);
+    let active = 0, peak = 0;
+    const download = vi.fn(async (name: string) => {
+      peak = Math.max(peak, ++active);
+      await Promise.resolve();
+      if (name === "samples/a") await Promise.resolve();
+      active--;
+      if (name === "samples/b") throw new Error("offline");
+      return new Blob([name]);
+    });
+    const fetchSpy = vi.fn<(url: string, init: { body: FormData }) => Promise<Response>>()
+      .mockResolvedValue(Response.json({ embeddings: [], encoded: 3, session_beats: { bpm: 120 } }));
+    vi.stubGlobal("fetch", fetchSpy);
+    try {
+      const result = await extractSessionAudio(doc, { download }, {
+        backendUrl: "/embed", authToken: "tok", bpm: 120, modelId: "beat-fit-v1",
+      });
+      expect(peak).toBe(3);
+      expect(describeSessionAudio(result)).toContain("3/4");
+      const form = fetchSpy.mock.calls[0][1].body;
+      expect(form.getAll("files").map(file => (file as File).name))
+        .toEqual(["samples_a.wav", "samples_c.wav", "samples_d.wav"]);
+      expect(JSON.parse(String(form.get("placements"))).map(([p]: [{ start_beats: number }]) => p.start_beats))
+        .toEqual([0, 2, 3]);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it("returns empty when document has no queryEntities", async () => {
     const doc = { start: vi.fn(), stop: vi.fn() } as unknown as NexusDocumentPort;
     const result = await extractSessionAudio(doc, { download: vi.fn() }, {
@@ -83,7 +203,7 @@ describe("extractSessionAudio", () => {
         backendUrl: "/embed",
         authToken: "tok",
       });
-      expect(download).toHaveBeenCalledWith("samples/uuid-1", { format: "wav" });
+      expect(download).toHaveBeenCalledWith("samples/uuid-1", { format: "wav" }, undefined);
       expect(result.embeddings).toEqual([[0.1, 0.2]]);
     } finally {
       vi.unstubAllGlobals();
@@ -115,8 +235,8 @@ describe("extractSessionAudio", () => {
     });
 
     expect(download).toHaveBeenCalledTimes(2);
-    expect(download).toHaveBeenCalledWith("samples/aaa", { format: "wav" });
-    expect(download).toHaveBeenCalledWith("samples/bbb", { format: "wav" });
+    expect(download).toHaveBeenCalledWith("samples/aaa", { format: "wav" }, undefined);
+    expect(download).toHaveBeenCalledWith("samples/bbb", { format: "wav" }, undefined);
     expect(result.embeddings).toEqual([[1, 2], [3, 4]]);
     expect(result.sampleCount).toBe(2);
 

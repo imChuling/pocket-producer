@@ -1,21 +1,26 @@
-"""The one MS-CLAP instance the process shares.
+"""One process-wide MS-CLAP adapter.
 
-The ranking service, the session-embed route, ingest and the role probe all
-need the same 658 MB model. One instance per call site would load it several
-times into a 4 GiB container and leave all but one copy cold after warmup.
-
-- Every caller goes through get_msclap().
-- Inference is serialized with infer_lock: the model is not thread-safe.
+In the service image a frozen audio graph can run independently of the
+text encoder. Serialize calls to each encoder. When the graph is
+absent the original combined model shares a single lock for both modalities.
 """
 
+import logging
 import os
 import threading
+from pathlib import Path
 
 from ranking.adapters.msclap import MsClapAdapter
 
 _adapter: MsClapAdapter | None = None
 _lock = threading.Lock()
 infer_lock = threading.Lock()
+_text_lock = threading.Lock()
+logger = logging.getLogger(__name__)
+# Managed by the lifespan warmup. Never take the model lock from /ready.
+warming = False
+warmup_failed = False
+text_state = "loading"
 
 
 def enabled() -> bool:
@@ -25,8 +30,7 @@ def enabled() -> bool:
 def get_msclap() -> MsClapAdapter | None:
     """Return the shared adapter, or None when CLAP is disabled.
 
-    Creating the adapter never blocks startup: the weights load on its first
-    encode call (see MsClapAdapter._load).
+    Called from the warmup thread or encoding workers, never from /ready.
     """
     global _adapter
     if _adapter is not None:
@@ -37,16 +41,34 @@ def get_msclap() -> MsClapAdapter | None:
         if _adapter is None:
             import torch
 
-            torch.set_num_threads(2)
-            _adapter = MsClapAdapter()
+            from tools.analysis_startup import gate
+
+            torch.set_num_threads(1 if os.getenv("POCKET_TORCH_THREADS") == "1" else 2)
+            gate.imported()
+            graph = os.getenv("POCKET_CLAP_GRAPH")
+            if graph:
+                from ranking.adapters.audio_graph import load_audio_graph
+
+                try:
+                    text = os.getenv("POCKET_CLAP_TEXT_GRAPH")
+                    _adapter = load_audio_graph(Path(graph), Path(text) if text else None)
+                    logger.info("Loaded baked MS-CLAP audio graph")
+                except Exception:
+                    logger.exception("Failed to load audio graph, using original MS-CLAP")
+            if _adapter is None:
+                _adapter = MsClapAdapter()
     return _adapter
 
 
 def status() -> str:
     if not enabled():
         return "disabled"
+    if warming:
+        return "loading"
+    if warmup_failed:
+        return "failed"
     adapter = _adapter
-    if adapter is None or getattr(adapter, "_model", None) is None:
+    if getattr(adapter, "graph", None) is None and getattr(adapter, "_model", None) is None:
         return "loading"
     return "ready"
 
@@ -56,17 +78,33 @@ def encode_audio(waveform, sample_rate: int):
     if adapter is None:
         raise RuntimeError("CLAP is disabled on this server")
     with infer_lock:
-        return adapter.encode_audio(waveform, sample_rate)
+        global warmup_failed
+        vector = adapter.encode_audio(waveform, sample_rate)
+        warmup_failed = False
+        return vector
+
+
+def text_status() -> str:
+    return text_state if enabled() else "disabled"
 
 
 def encode_text(texts: list[str]):
+    global text_state
     adapter = get_msclap()
     if adapter is None:
         raise RuntimeError("CLAP is disabled on this server")
-    with infer_lock:
-        return adapter.encode_text(texts)
+    lock = _text_lock if getattr(adapter, "graph", None) is not None else infer_lock
+    with lock:
+        try:
+            result = adapter.encode_text(texts)
+        except Exception:
+            text_state = "failed"
+            raise
+        text_state = "ready"
+        return result
 
 
 def reset_for_tests(adapter: MsClapAdapter | None) -> None:
-    global _adapter
+    global _adapter, text_state
     _adapter = adapter
+    text_state = "loading"

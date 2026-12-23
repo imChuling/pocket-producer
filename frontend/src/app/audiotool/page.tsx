@@ -1,15 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter, useSearchParams } from "next/navigation";
 import { FolderOpen, Loader2, Unplug } from "lucide-react";
 
 import { ConnectionPanel } from "@/components/audiotool/connection-panel";
 import { ContinuationPanel } from "@/components/audiotool/continuation-panel";
 import { useAudiotool } from "@/hooks/use-audiotool";
 import { useAuth } from "@/hooks/use-auth";
-import { useFragments } from "@/hooks/use-fragments";
+import { useFragments, type LibrarySource } from "@/hooks/use-fragments";
 import {
   insertFragment as nexusInsertFragment,
   undoInsert,
@@ -35,12 +35,71 @@ import {
 import type { Fragment } from "@/types";
 import type { NexusDocumentPort, ParsedIntent } from "@/types/audiotool";
 
+// The registered OAuth callback has no library query. Carry only the selection
+// across that redirect, for this tab and Pocket Producer account.
+const RETURN_SOURCE = "pp:audiotool-source";
+
+function readSource(params: Pick<URLSearchParams, "get">): LibrarySource | undefined {
+  for (const key of ["project_id", "fragment_id"] as const) {
+    const id = params.get(key);
+    if (id !== null) return { key, id };
+  }
+}
+
 export default function AudiotoolPage() {
+  return <Suspense fallback={<p role="status">Loading Audiotool…</p>}><Workspace /></Suspense>;
+}
+
+function Workspace() {
+  const params = useSearchParams();
+  const [returned, setReturned] = useState(() => {
+    if (!params.has("code")) return null;
+    try {
+      const saved = new URLSearchParams(sessionStorage.getItem(RETURN_SOURCE) ?? "");
+      return Number(saved.get("until")) > Date.now() ? saved : null;
+    } catch {
+      return null;
+    }
+  });
+  useEffect(() => {
+    if (returned) {
+      try { sessionStorage.removeItem(RETURN_SOURCE); } catch { /* storage unavailable */ }
+    }
+  }, [returned]);
   const { user, loading: authLoading } = useAuth();
   const audiotool = useAudiotool();
   const [importHistory] = useState(() => new Map<string, Set<string>>());
   const scope = JSON.stringify([user?.uid, audiotool.openProjectName]);
   const router = useRouter();
+  const saved = returned?.get("user") === user?.uid ? returned : null;
+  const source = readSource(params) ?? (saved ? readSource(saved) : undefined);
+  const session = params.get("session") ?? saved?.get("session");
+  // Only offer a destination from the authenticated Nexus project list.
+  const linked = audiotool.projects.find(project => project.name === session);
+  const destinations = linked
+    ? [linked, ...audiotool.projects.filter(project => project !== linked)]
+    : audiotool.projects;
+
+  function connect() {
+    try {
+      if ((source || session) && user) {
+        sessionStorage.setItem(RETURN_SOURCE, new URLSearchParams({
+          ...(source ? { [source.key]: source.id } : {}),
+          ...(session ? { session } : {}),
+          user: user.uid, until: String(Date.now() + 15 * 60_000),
+        }).toString());
+      } else {
+        sessionStorage.removeItem(RETURN_SOURCE);
+      }
+    } catch { /* OAuth can still proceed with storage disabled. */ }
+    void audiotool.connect();
+  }
+
+  function clearSource() {
+    setReturned(null);
+    router.replace("/audiotool", { scroll: false });
+  }
+
   const [openingProject, setOpeningProject] = useState<string | null>(null);
   const [availableModels, setAvailableModels] = useState<string[]>();
 
@@ -73,11 +132,18 @@ export default function AudiotoolPage() {
 
   return (
     <main className="mx-auto w-full max-w-5xl px-4 py-8 space-y-6">
+      {source && audiotool.status !== "project-open" && (
+        <p className="text-sm text-gravel">
+          {source.key === "project_id" ? "Project fragments selected." : "One fragment selected."}{" "}
+          Choose a destination to try the selection.{" "}
+          <button className="underline" onClick={clearSource}>Use full library</button>
+        </p>
+      )}
       {audiotool.status === "idle" || audiotool.status === "authorizing" || audiotool.status === "error" ? (
         <ConnectionPanel
           status={audiotool.status}
           error={audiotool.error}
-          onConnect={() => void audiotool.connect()}
+          onConnect={connect}
         />
       ) : audiotool.status === "connected" ? (
         <section className="mx-auto max-w-md space-y-4">
@@ -91,14 +157,17 @@ export default function AudiotoolPage() {
               </span>
             )}
           </header>
-          {audiotool.projects.length === 0 ? (
+          {session && !linked && (
+            <p role="status" className="text-sm text-amber-800">The linked project is unavailable in this account.</p>
+          )}
+          {destinations.length === 0 ? (
             <p className="rounded-xl border border-chalk bg-powder p-6 text-center text-sm text-slate">
               No Audiotool projects found for this account yet. Create one in
               Audiotool, then reload this page.
             </p>
           ) : (
             <ul className="space-y-2">
-              {audiotool.projects.map((project) => (
+              {destinations.map((project) => (
                 <li key={project.name}>
                   <button
                     type="button"
@@ -118,6 +187,7 @@ export default function AudiotoolPage() {
                       <FolderOpen className="h-4 w-4 text-slate" />
                     )}
                     {project.displayName}
+                    {project === linked && <span className="ml-auto text-xs text-slate">Linked session</span>}
                   </button>
                 </li>
               ))}
@@ -132,6 +202,9 @@ export default function AudiotoolPage() {
       ) : (
         <OpenSession
           key={scope}
+          ownerId={user.uid}
+          source={source}
+          clearSource={clearSource}
           audiotool={audiotool}
           availableModels={availableModels}
           importHistory={importHistory}
@@ -143,26 +216,38 @@ export default function AudiotoolPage() {
 }
 
 function OpenSession({
-  audiotool, availableModels, importHistory, scope,
+  audiotool, availableModels, importHistory, scope, ownerId, source, clearSource,
 }: {
   audiotool: ReturnType<typeof useAudiotool>;
   availableModels?: string[];
   importHistory: Map<string, Set<string>>;
   scope: string;
+  ownerId: string;
+  source?: LibrarySource;
+  clearSource: () => void;
 }) {
+  const recordFeedback = useCallback(
+    (payload: FeedbackPayload) => sendFeedbackQueued(payload, ownerId), [ownerId],
+  );
   const [cursors, setCursors] = useState<string[]>([]);
   const before = cursors.at(-1) ?? null;
-  const { fragments, refresh, loading, error: libraryError, nextCursor } = useFragments(before);
+  const { fragments, refresh, loading, error: libraryError, nextCursor, sourceTitle } =
+    useFragments(before, source);
+  const libraryPage = JSON.stringify([source?.key, source?.id, before]);
   const [intent, setIntent] = useState("");
   // LLM reading of the intent, after the user has reviewed its chips.
   const [parsedIntent, setParsedIntent] = useState<ParsedIntent | null>(null);
-  const [lastInsert, setLastInsert] = useState<{
+  const [inserts, setInserts] = useState<{
     receipt: InsertReceipt;
     document: NexusDocumentPort;
     feedback: FeedbackPayload;
     mirrorLink: Promise<unknown>;
+    mirrorId?: string | null;
     title: string;
-  } | null>(null);
+    tags: string[];
+  }[]>([]);
+  const lastInsert = inserts.at(-1);
+  const [undoNotice, setUndoNotice] = useState<string | null>(null);
   const mutationInFlight = useRef(false);
   const [mutation, setMutation] = useState<"insert" | "undo" | null>(null);
   const [undoError, setUndoError] = useState<string | null>(null);
@@ -175,21 +260,26 @@ function OpenSession({
     const names = listImportableSampleNames(doc);
     return names.length > 0 && names.every((name) => completed.has(name));
   });
-  // Tag sets of fragments inserted this session, in insert order. One entry
-  // per insert, so undoing an insert also retracts its tags from the fusion
-  // ranker's context.
-  const [insertedTagSets, setInsertedTagSets] = useState<string[][]>([]);
   // Why audio-based rankers may have fallen back, shown next to the model chip.
   const [sessionAudioNote, setSessionAudioNote] = useState<string | null>(null);
+  const [rankingProgress, setRankingProgress] = useState("");
+  const activeAnalysis = useRef<AbortController | null>(null);
+  // An asynchronous interpretation applies to the next request. It must
+  // never interrupt a preview or analysis the musician already started.
+  useEffect(() => () => activeAnalysis.current?.abort(), [libraryPage, intent]);
+
   const sessionTags = useMemo(
-    () => [...new Set(insertedTagSets.flat())],
-    [insertedTagSets],
+    () => [...new Set(inserts.flatMap(entry => entry.tags))],
+    [inserts],
   );
+  const [audition, setAudition] = useState<{ id: string; loading: boolean } | null>(null);
   const preview = useRef<{
     controller: AbortController;
     audio?: HTMLAudioElement;
     url?: string;
   } | null>(null);
+  // Retain just the most recent preview in this account, project and library page.
+  const previewBlob = useRef<{ fragment: Fragment; blob: Blob } | null>(null);
   const [previewError, setPreviewError] = useState<string | null>(null);
   // Cached session audio results (key: see session-audio.ts). Asking again
   // for an unchanged session does not re-download and re-encode its audio.
@@ -199,6 +289,7 @@ function OpenSession({
     const current = preview.current;
     if (!current) return;
     preview.current = null;
+    setAudition(null);
     current.controller.abort();
     if (current.audio) {
       current.audio.onended = null;
@@ -210,8 +301,11 @@ function OpenSession({
 
   useEffect(() => () => {
     releasePreview();
+    previewBlob.current = null;
     setPreviewError(null);
-  }, [before, releasePreview]);
+  }, [libraryPage, releasePreview]);
+
+  useEffect(() => () => releasePreview(), [intent, releasePreview]);
 
   const activeImport = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
@@ -243,23 +337,29 @@ function OpenSession({
     const controller = new AbortController();
     const { signal } = controller;
     preview.current = { controller };
+    setAudition({ id: fragment._id, loading: true });
 
     function failed() {
       if (signal.aborted) return;
       releasePreview();
+      previewBlob.current = null;
       setPreviewError(`Couldn’t preview “${fragment.title ?? "Untitled fragment"}”. Try again.`);
     }
 
     try {
-      const token = await getIdToken();
-      if (signal.aborted) return;
-      const response = await fetch(`/api/fragments/${fragment._id}/audio`, {
-        headers: { Authorization: `Bearer ${token}` },
-        signal,
-      });
-      if (!response.ok) throw new Error("Could not load preview audio");
-      const blob = await response.blob();
-      if (signal.aborted) return;
+      let blob = previewBlob.current?.fragment === fragment ? previewBlob.current.blob : null;
+      if (!blob) {
+        const token = await getIdToken();
+        if (signal.aborted) return;
+        const response = await fetch(`/api/fragments/${fragment._id}/audio`, {
+          headers: { Authorization: `Bearer ${token}` },
+          signal,
+        });
+        if (!response.ok) throw new Error("Could not load preview audio");
+        blob = await response.blob();
+        if (signal.aborted) return;
+        previewBlob.current = { fragment, blob };
+      }
       const url = URL.createObjectURL(blob);
       preview.current.url = url;
       const audio = new Audio(url);
@@ -269,6 +369,7 @@ function OpenSession({
       };
       audio.onerror = failed;
       await audio.play();
+      if (!signal.aborted) setAudition({ id: fragment._id, loading: false });
     } catch {
       failed();
     }
@@ -278,6 +379,8 @@ function OpenSession({
     async (fragment: Fragment, feedback: FeedbackPayload) => {
       if (mutationInFlight.current) throw new Error("An Audiotool edit is in progress.");
       mutationInFlight.current = true;
+      releasePreview();
+      setUndoNotice(null);
       setMutation("insert");
       try {
         const doc = audiotool.document();
@@ -289,12 +392,15 @@ function OpenSession({
         if (!candidate) {
           throw new Error("This fragment has no playable audio to insert");
         }
-        const token = await getIdToken();
-        const response = await fetch(`/api/fragments/${fragment._id}/audio`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        if (!response.ok) throw new Error("Could not load the fragment's audio");
-        const audioBlob = await response.blob();
+        let audioBlob = previewBlob.current?.fragment === fragment ? previewBlob.current.blob : null;
+        if (!audioBlob) {
+          const token = await getIdToken();
+          const response = await fetch(`/api/fragments/${fragment._id}/audio`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (!response.ok) throw new Error("Could not load the fragment's audio");
+          audioBlob = await response.blob();
+        }
         if (!mountedRef.current || audiotool.document() !== doc) {
           throw new Error("The project changed before insertion.");
         }
@@ -315,6 +421,7 @@ function OpenSession({
             audioBlob,
             // The playhead is not read from Nexus, so inserts land at the start
             // of the timeline.
+            isCurrent: () => mountedRef.current && audiotool.document() === doc,
             playheadSeconds: 0,
             projectBpm: fingerprint?.bpm ?? null,
           },
@@ -329,25 +436,27 @@ function OpenSession({
           fragment_id: fragment._id,
           insertion_id: receipt.regionId,
         }).catch((cause) => console.warn("[audiotool-project] link failed:", cause));
-        setLastInsert({
+        setInserts(previous => [...previous, {
           receipt,
           document: doc,
           feedback: { ...feedback, insertion_id: receipt.regionId },
           title: fragment.title ?? "Fragment",
           mirrorLink,
+          tags: fragment.tags.map(t => t.toLowerCase()),
+        }]);
+        void mirrorLink.then(link => {
+          setInserts(previous => previous.map(entry => entry.receipt === receipt
+            ? { ...entry, mirrorId: link?.project_id ?? null }
+            : entry));
         });
         setUndoError(null);
-        setInsertedTagSets((previous) => [
-          ...previous,
-          fragment.tags.map((t) => t.toLowerCase()),
-        ]);
         return receipt.regionId;
       } finally {
         mutationInFlight.current = false;
         setMutation(null);
       }
     },
-    [audiotool, fingerprint],
+    [audiotool, fingerprint, releasePreview],
   );
 
   const handleUndo = useCallback(async () => {
@@ -355,6 +464,8 @@ function OpenSession({
     const doc = audiotool.document();
     if (doc !== lastInsert.document) return;
     mutationInFlight.current = true;
+    releasePreview();
+    setUndoNotice(null);
     setMutation("undo");
     setUndoError(null);
     try {
@@ -362,7 +473,7 @@ function OpenSession({
         doc as unknown as Parameters<typeof undoInsert>[0],
         lastInsert.receipt,
       );
-      sendFeedbackQueued({ ...lastInsert.feedback, event: "undo" });
+      recordFeedback({ ...lastInsert.feedback, event: "undo" });
       void lastInsert.mirrorLink
         .then(() => unlinkAudiotoolInsert({
           audiotool_project_id: lastInsert.feedback.project_id,
@@ -370,15 +481,15 @@ function OpenSession({
           insertion_id: lastInsert.receipt.regionId,
         }))
         .catch((cause) => console.warn("[audiotool-project] unlink failed:", cause));
-      setLastInsert(null);
-      setInsertedTagSets((previous) => previous.slice(0, -1));
+      setInserts(previous => previous.slice(0, -1));
+      setUndoNotice(`Removed “${lastInsert.title}” from the timeline.`);
     } catch (cause) {
       setUndoError(cause instanceof Error ? cause.message : "Could not undo the insertion. Try again.");
     } finally {
       mutationInFlight.current = false;
       setMutation(null);
     }
-  }, [audiotool, lastInsert]);
+  }, [audiotool, lastInsert, recordFeedback, releasePreview]);
 
   const handleImportProject = useCallback(async () => {
     const doc = audiotool.document();
@@ -432,6 +543,13 @@ function OpenSession({
   async function rankSuggestions(limit: number, modelId: string, skipped: ReadonlySet<string>) {
     const fresh = getFingerprint();
     if (!fresh) throw new Error("No session to rank against");
+    releasePreview();
+    setPreviewError(null);
+    activeAnalysis.current?.abort();
+    const controller = new AbortController();
+    activeAnalysis.current = controller;
+    const { signal } = controller;
+    setRankingProgress("");
     fresh.context_tags = sessionTags;
     fresh.parsed_intent = parsedIntent;
     const doc = audiotool.document();
@@ -442,14 +560,18 @@ function OpenSession({
     } else if (doc && samplesApi) {
       try {
         const token = await getIdToken();
+        signal.throwIfAborted();
         if (!token) throw new Error("not authenticated");
         const result = await extractSessionAudio(doc, samplesApi, {
           backendUrl: "/api/ranking/session-embed",
           modelId,
           authToken: token,
           cache: sessionAudioCacheRef.current,
+          signal,
+          onProgress: setRankingProgress,
           bpm: fresh.bpm,
         });
+        signal.throwIfAborted();
         if (result.embeddings.length > 0) {
           fresh.region_audio_embeddings = result.embeddings;
         }
@@ -461,6 +583,8 @@ function OpenSession({
         }
         setSessionAudioNote(describeSessionAudio(result));
       } catch (cause) {
+        // A superseded session must not generate a new ranking exposure.
+        signal.throwIfAborted();
         // Session audio is best-effort and rules-v1 ranks without it, but
         // the reason must reach the user.
         console.warn("[session-audio] extraction failed:", cause);
@@ -473,13 +597,19 @@ function OpenSession({
         "Session audio unavailable: no open document or samples API.",
       );
     }
-    const remaining = fragments.filter((fragment) => !skipped.has(fragment._id));
+    setRankingProgress("");
+    // Do not recommend the part we just placed as its own accompaniment.
+    const placed = new Set(modelId === "cross-role-v1"
+      ? inserts.map(entry => entry.receipt.fragmentId) : []);
+    const remaining = fragments.filter(fragment =>
+      !skipped.has(fragment._id) && !placed.has(fragment._id));
+
     return requestRecommendations(fresh, remaining, { limit, modelId });
   }
 
   return fingerprint ? (
     <>
-      <header className="flex items-center justify-between">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-lg font-medium text-obsidian">
           Continue this session
         </h1>
@@ -505,6 +635,7 @@ function OpenSession({
           </button>
           <button
             type="button"
+            disabled={mutation !== null || importing !== null}
             onClick={() => void audiotool.closeProject()}
             className="inline-flex items-center gap-1.5 text-sm text-slate hover:text-gravel"
           >
@@ -512,12 +643,28 @@ function OpenSession({
           </button>
         </div>
       </header>
+      {source && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-chalk bg-powder px-4 py-3 text-sm text-gravel">
+          <span className="break-words">
+            {source.key === "project_id" ? "Project" : "Fragment"} · {sourceTitle || "Selected source"}
+            {!loading && !libraryError && (
+              <> · {toCandidates(fragments).length} playable on this page</>
+            )}
+          </span>
+          <button
+            className="underline underline-offset-4"
+            onClick={() => { setCursors([]); clearSource(); }}
+          >
+            Use full library
+          </button>
+        </div>
+      )}
       {importMessage && (
         <p className="rounded-xl border border-chalk bg-powder px-4 py-2.5 text-sm text-gravel">
           {importMessage}
         </p>
       )}
-      {!loading && !libraryError && !before && fragments.length === 0 && importing === null && !importMessage && (
+      {!source && !loading && !libraryError && !before && fragments.length === 0 && importing === null && !importMessage && (
         <div className="rounded-xl border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
           <span className="font-medium">Your library is empty.</span>{" "}
           Click{" "}
@@ -536,17 +683,24 @@ function OpenSession({
           .
         </div>
       )}
+      {undoNotice && <p role="status" className="text-sm text-gravel">{undoNotice}</p>}
       {lastInsert && (
-        <div className="flex items-center justify-between rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
-          <span>
-            Inserted “{lastInsert.title}” at the start of the timeline;
-            check your Audiotool project.
+        <div className="sticky top-16 z-10 flex items-center justify-between gap-3 rounded-xl border border-emerald-300 bg-emerald-50 px-4 py-3 text-sm text-emerald-900">
+          <span role="status" className="min-w-0 break-words">
+            Inserted “{lastInsert.title}” at the start of the timeline.
+            {inserts.length > 1 ? ` ${inserts.length} inserts can be undone, newest first. ` : " "}
+            {lastInsert.mirrorId && (
+              <Link href={`/projects/${lastInsert.mirrorId}`} target="_blank" rel="noopener" className="underline">
+                View project
+              </Link>
+            )}
+            {lastInsert.mirrorId === null && "The Projects link could not be saved."}
           </span>
           <button
             type="button"
             disabled={mutation !== null}
             onClick={() => void handleUndo()}
-            className="rounded-lg border border-emerald-400 px-3 py-1.5 text-emerald-900 hover:bg-emerald-100 disabled:opacity-60"
+            className="shrink-0 rounded-lg border border-emerald-400 px-4 py-2 text-emerald-900 hover:bg-emerald-100 disabled:opacity-60"
           >
             {mutation === "undo" ? "Undoing…" : "Undo"}
           </button>
@@ -590,11 +744,14 @@ function OpenSession({
           </button>
         </p>
       )}
+      {source && !loading && !libraryError && fragments.length === 0 && (
+        <p className="text-sm text-gravel">No fragments in this selection.</p>
+      )}
       {loading && <p role="status" className="text-sm text-slate">Loading fragments…</p>}
       {previewError && <p role="alert" className="text-sm text-red-600">{previewError}</p>}
       <ContinuationPanel
-        libraryPage={before}
-        libraryReady={!loading && (!libraryError || fragments.length > 0)}
+        libraryPage={libraryPage}
+        libraryReady={!loading && !libraryError && fragments.length > 0}
         mutationPending={mutation !== null}
         fingerprint={fingerprint}
         fragments={fragments}
@@ -603,11 +760,18 @@ function OpenSession({
         intentText={intent}
         onIntentChange={setIntent}
         sessionAudioNote={sessionAudioNote}
+        rankingProgress={rankingProgress}
         parsedIntent={parsedIntent}
         onParsedIntentChange={setParsedIntent}
+        onEditInterpretation={() => {
+          activeAnalysis.current?.abort();
+          releasePreview();
+        }}
+        audition={audition}
+        onStopPreview={releasePreview}
         onPreview={previewFragment}
         onInsert={insertFragment}
-        onFeedback={sendFeedbackQueued}
+        onFeedback={recordFeedback}
       />
     </>
   ) : (

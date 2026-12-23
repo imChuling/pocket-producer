@@ -1,9 +1,11 @@
 "use client";
 
 import { useState, useCallback, useEffect, useRef } from "react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Send, Loader2 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
+import { useTakeRecovery } from "@/hooks/use-take-recovery";
 import { useAuth } from "@/hooks/use-auth";
 import { useFragments } from "@/hooks/use-fragments";
 import { apiPost } from "@/lib/api";
@@ -24,16 +26,45 @@ export default function CapturePage() {
     if (!authLoading && !user) router.replace("/login");
   }, [authLoading, user, router]);
   if (authLoading || !user) return null;
-  return <CaptureDashboard />;
+  return <CaptureDashboard key={user.uid} owner={user.uid} />;
 }
 
-function CaptureDashboard() {
+function CaptureDashboard({ owner }: { owner: string }) {
   const { user } = useAuth();
-  const { fragments, loading, refresh, error: libraryError } = useFragments();
+  const [cursors, setCursors] = useState<string[]>([]);
+  const before = cursors.at(-1) ?? null;
+  const { fragments, loading, refresh, nextCursor, error: libraryError } = useFragments(before);
+  // A hash jump can run before authentication or before the list has height.
+  const entered = useRef(false);
+  useEffect(() => {
+    if (loading || entered.current) return;
+    entered.current = true;
+    if (window.location.hash === "#library") {
+      document.getElementById("library")?.scrollIntoView({ block: "start" });
+    }
+  }, [loading]);
+
+  const [savedId, setSavedId] = useState<string | null>(null);
+  const saved = fragments.find(f => f._id === savedId);
+  const onSaved = useCallback((id: string) => {
+    setSavedId(id);
+    if (before) setCursors([]);
+    else void refresh();
+  }, [before, refresh]);
   const [text, setText] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const [submitting, setSubmitting] = useState(false);
+  const [uploading, setSubmitting] = useState(false);
   const [status, setStatus] = useState<string | null>(null);
+
+  const recovery = useTakeRecovery(owner, onSaved, setStatus);
+  const unsaved = recovery.draft?.file;
+  const submitting = uploading || recovery.saving;
+
+  useEffect(() => {
+    if (!status || submitting) return;
+    const timer = window.setTimeout(() => setStatus(null), 5000);
+    return () => window.clearTimeout(timer);
+  }, [status, submitting]);
 
   // Finished or stopped on the server, but the stored status still says processing.
   const settledCount = fragments.filter(
@@ -59,46 +90,21 @@ function CaptureDashboard() {
 
   const firstName = user?.displayName?.split(" ")[0] ?? "";
 
-  const handleRecorded = useCallback(
-    async (blob: Blob) => {
-      setSubmitting(true);
-      setStatus("Processing audio...");
-      try {
-        const form = new FormData();
-        const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
-        form.append("file", blob, `recording.${ext}`);
-        await apiPost("/ingest", form);
-        setStatus("Saved. AI analysis takes ~30–60s");
-        refresh();
-      } catch (e) {
-        setStatus(e instanceof Error ? e.message : "Processing failed");
-      } finally {
-        setSubmitting(false);
-        setTimeout(() => setStatus(null), 5000);
-      }
-    },
-    [refresh],
-  );
-
-  const handleFile = useCallback(
-    async (file: File) => {
-      setSubmitting(true);
-      setStatus("Uploading...");
-      try {
-        const form = new FormData();
-        form.append("file", file);
-        await apiPost("/ingest", form);
-        setStatus("Saved. AI analysis takes ~30–60s");
-        refresh();
-      } catch (e) {
-        setStatus(e instanceof Error ? e.message : "Upload failed");
-      } finally {
-        setSubmitting(false);
-        setTimeout(() => setStatus(null), 5000);
-      }
-    },
-    [refresh],
-  );
+  const handleFile = useCallback(async (file: File) => {
+    setSubmitting(true);
+    setStatus("Uploading…");
+    try {
+      const form = new FormData();
+      form.append("file", file);
+      const result = await apiPost<{ fragment_id: string }>("/ingest", form);
+      onSaved(result.fragment_id);
+      setStatus("Saved to your library. You can listen while analysis runs.");
+    } catch (e) {
+      setStatus(e instanceof Error ? e.message : "Upload failed");
+    } finally {
+      setSubmitting(false);
+    }
+  }, [onSaved]);
 
   async function submitText() {
     if (!text.trim() || submitting) return;
@@ -107,19 +113,18 @@ function CaptureDashboard() {
     try {
       const form = new FormData();
       form.append("text", text.trim());
-      await apiPost("/ingest", form);
+      const result = await apiPost<{ fragment_id: string }>("/ingest", form);
       setText("");
       if (textareaRef.current) {
         textareaRef.current.style.height = "20px";
         textareaRef.current.style.overflowY = "hidden";
       }
-      setStatus("Saved!");
-      refresh();
+      setStatus("Saved to your library.");
+      onSaved(result.fragment_id);
     } catch (e) {
       setStatus(e instanceof Error ? e.message : "Failed");
     } finally {
       setSubmitting(false);
-      setTimeout(() => setStatus(null), 3000);
     }
   }
 
@@ -147,9 +152,29 @@ function CaptureDashboard() {
                       filter: "blur(24px)",
                     }}
                   />
-                  <AudioRecorder onRecorded={handleRecorded} />
+                  <AudioRecorder onRecorded={recovery.record} disabled={submitting || recovery.restoring || !!unsaved} />
                 </div>
               </div>
+              {unsaved && (
+                <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                  <p role="alert">Save unconfirmed. {recovery.draft.local
+                    ? "Your take is stored in this browser until saved or discarded."
+                    : "Keep this tab open or download the take before leaving."}</p>
+                  <div className="flex flex-wrap gap-4">
+                    <button disabled={submitting} className="underline" onClick={() => void recovery.retry()}>Retry save</button>
+                    <button className="underline" onClick={() => {
+                      const link = document.createElement("a");
+                      link.href = URL.createObjectURL(unsaved);
+                      link.download = unsaved.name;
+                      link.click();
+                      setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+                    }}>Download take</button>
+                    <button disabled={submitting} onClick={() => {
+                      if (window.confirm("Discard the local copy of this recording?")) void recovery.discard();
+                    }}>Discard</button>
+                  </div>
+                </div>
+              )}
               <AnimatePresence>
                 {status && (
                   <motion.div
@@ -157,6 +182,7 @@ function CaptureDashboard() {
                     animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
                     exit={{ opacity: 0, y: -8, filter: "blur(4px)" }}
                     transition={{ type: "spring", stiffness: 200, damping: 20 }}
+                    role="status"
                     className="flex items-center justify-center gap-2 text-sm text-gravel"
                   >
                     {submitting && <Loader2 size={14} className="animate-spin" />}
@@ -197,10 +223,37 @@ function CaptureDashboard() {
                 </button>
               </div>
               <FileDropzone onFile={handleFile} />
-              <AudiotoolImporter onImported={refresh} />
+              <AudiotoolImporter onImported={onSaved} />
+              {saved && (
+                <a href={`#fragment-${saved._id}`} className="block text-center text-sm text-gravel underline underline-offset-4">
+                  Show latest capture
+                </a>
+              )}
             </div>
           </div>
-          <div className="flex-1 min-w-0" data-tour="fragments">
+          <div id="library" className="flex-1 min-w-0 scroll-mt-20" data-tour="fragments">
+            <div className="mb-4 flex flex-wrap items-center gap-4 text-sm text-gravel">
+              <h2 className="mr-auto font-heading text-xl text-obsidian">Library</h2>
+              <Link className="text-xs hover:underline" href="/dna">Library stats</Link>
+              <Link className="hover:underline" href="/projects">Projects →</Link>
+            </div>
+            {fragments.length > 0 && !fragments[0].model_first && (
+              <p className="mb-4 text-sm leading-relaxed text-gravel">
+                Each recording or lyric is analyzed here. Related fragments are grouped into projects. Unmatched ideas stay in your library.
+              </p>
+            )}
+            {(before || nextCursor) && (
+              <nav aria-label="Library pages" className="mb-4 flex flex-wrap gap-4 text-xs text-gravel">
+                <span>Page {cursors.length + 1}</span>
+                {before && (
+                  <button className="underline" onClick={() => setCursors(cursors.slice(0, -1))}>Newer fragments</button>
+                )}
+                {nextCursor && (
+                  <button className="underline" onClick={() => setCursors([...cursors, nextCursor])}>Older fragments</button>
+                )}
+              </nav>
+            )}
+            {loading && <p role="status" className="text-sm text-slate">Loading fragments…</p>}
             {!loading && fragments.length > 0 && (
               <div className="space-y-5 pb-12">
                 <div className="flex items-center gap-3">
@@ -229,11 +282,13 @@ function CaptureDashboard() {
                     {fragments.map((f, i) => (
                       <motion.div
                         key={f._id}
+                        id={`fragment-${f._id}`}
+                        className="scroll-mt-20"
                         layout
                         initial={{ opacity: 0, y: 24, scale: 0.96, filter: "blur(4px)" }}
                         animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
                         exit={{ opacity: 0, scale: 0.94, filter: "blur(4px)" }}
-                        transition={{ type: "spring", stiffness: 200, damping: 22, delay: i * 0.05 }}
+                        transition={{ type: "spring", stiffness: 200, damping: 22, delay: Math.min(i, 4) * 0.04 }}
                       >
                         <FragmentCard fragment={f} onDeleted={refresh} onUpdated={refresh} />
                       </motion.div>
@@ -242,7 +297,7 @@ function CaptureDashboard() {
                 </div>
               </div>
             )}
-            {!loading && libraryError && fragments.length === 0 && (
+            {!loading && libraryError && (
               <p role="alert" className="py-16 text-center text-sm text-red-600">
                 {libraryError}{" "}
                 <button
@@ -254,7 +309,7 @@ function CaptureDashboard() {
                 </button>
               </p>
             )}
-            {!loading && !libraryError && fragments.length === 0 && (
+            {!before && !loading && !libraryError && fragments.length === 0 && (
               <div className="flex flex-col items-center justify-center py-16 space-y-8 animate-fade-in">
                 <div
                   className="w-20 h-20 rounded-full opacity-50 morph-blob"
@@ -263,28 +318,8 @@ function CaptureDashboard() {
                 <div className="space-y-2 text-center">
                   <p className="text-sm text-gravel">Record, type, upload, or import your first musical idea</p>
                   <p className="text-xs text-slate max-w-[300px] mx-auto leading-relaxed">
-                    Each idea becomes a fragment. AI analyzes its emotion, key, tempo, and themes, then groups related fragments into projects automatically.
+                    Each idea is analyzed in the background. Related fragments form projects automatically.
                   </p>
-                </div>
-                <div className="flex flex-col gap-3 w-full max-w-[280px]">
-                  {[
-                    { step: "1", label: "Capture", detail: "Record, type, drop audio, or import from Audiotool" },
-                    { step: "2", label: "Analyze", detail: "AI profiles your idea (audio ~30–60s)" },
-                    { step: "3", label: "Connect", detail: "Related fragments form projects" },
-                  ].map((s) => (
-                    <div key={s.step} className="flex items-start gap-3">
-                      <span
-                        className="w-5 h-5 rounded-full flex items-center justify-center flex-shrink-0 text-[10px] font-mono font-medium text-gravel"
-                        style={{ background: "linear-gradient(135deg, rgba(160,181,235,0.2), rgba(226,193,97,0.1))" }}
-                      >
-                        {s.step}
-                      </span>
-                      <div>
-                        <p className="text-xs font-medium text-obsidian">{s.label}</p>
-                        <p className="text-[11px] text-slate leading-snug">{s.detail}</p>
-                      </div>
-                    </div>
-                  ))}
                 </div>
               </div>
             )}

@@ -23,10 +23,12 @@ function getSupportedMimeType(): string {
 
 interface AudioRecorderProps {
   onRecorded: (blob: Blob) => void;
+  disabled?: boolean;
 }
 
-export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
+export function AudioRecorder({ onRecorded, disabled }: AudioRecorderProps) {
   const [recording, setRecording] = useState(false);
+  const [starting, setStarting] = useState(false);
   const [seconds, setSeconds] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const mediaRecorder = useRef<MediaRecorder | null>(null);
@@ -35,14 +37,15 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
   // permission prompt, and a second click during it must not open a second
   // recorder on the same microphone.
   const startingRef = useRef(false);
-  const mimeRef = useRef("");
+  const deliver = useRef(onRecorded);
+  useEffect(() => { deliver.current = onRecorded; }, [onRecorded]);
   const analyserRef = useRef<AnalyserNode | null>(null);
   const audioCtxRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const recordingRef = useRef(false);
   const mountedRef = useRef(true);
-  const elapsedRef = useRef(0);
+
 
   useEffect(() => {
     recordingRef.current = recording;
@@ -67,6 +70,7 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
     const cy = size / 2;
     const innerR = 56;
     const barCount = 80;
+    const data = new Uint8Array(128);
     let frame = 0;
     let rafId = 0;
 
@@ -75,7 +79,6 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
       ctx!.clearRect(0, 0, size, size);
 
       if (recordingRef.current && analyserRef.current) {
-        const data = new Uint8Array(analyserRef.current.frequencyBinCount);
         analyserRef.current.getByteFrequencyData(data);
 
         // Outer glow pulse
@@ -173,99 +176,90 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
     return () => cancelAnimationFrame(rafId);
   }, []);
 
-  // Unmounting mid-recording must release the microphone and discard the
-  // take; the parent is gone, so there is nowhere to deliver the blob.
-  useEffect(() => {
-    return () => {
-      mountedRef.current = false;
-      const recorder = mediaRecorder.current;
-      if (recorder && recorder.state !== "inactive") {
-        recorder.onstop = null;
-        recorder.stop();
-      }
-      mediaRecorder.current = null;
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
-      if (timerRef.current) clearInterval(timerRef.current);
-      audioCtxRef.current?.close().catch(() => {});
-      audioCtxRef.current = null;
-      analyserRef.current = null;
-    };
+  const release = useCallback(() => {
+    if (timerRef.current) clearInterval(timerRef.current);
+    timerRef.current = null;
+    const recorder = mediaRecorder.current;
+    mediaRecorder.current = null;
+    if (recorder) {
+      recorder.onstop = null;
+      recorder.onerror = null;
+      if (recorder.state !== "inactive") recorder.stop();
+    }
+    streamRef.current?.getTracks().forEach(t => t.stop());
+    streamRef.current = null;
+    audioCtxRef.current?.close().catch(() => {});
+    audioCtxRef.current = null;
+    analyserRef.current = null;
   }, []);
 
+  useEffect(() => {
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+      release();
+    };
+  }, [release]);
+
   const start = useCallback(async () => {
-    const active = mediaRecorder.current;
-    if (startingRef.current || (active && active.state !== "inactive")) return;
+    if (disabled || startingRef.current || mediaRecorder.current) return;
     startingRef.current = true;
+    setStarting(true);
     setError(null);
     try {
       const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
       if (!mountedRef.current) {
-        // The permission prompt outlived the page: nobody owns this stream.
-        stream.getTracks().forEach((t) => t.stop());
+        stream.getTracks().forEach(t => t.stop());
         return;
       }
       streamRef.current = stream;
+      window.dispatchEvent(new Event("pp:stop-auditions"));
 
-      const audioCtx = new AudioContext();
-      audioCtxRef.current = audioCtx;
-      if (audioCtx.state === "suspended") await audioCtx.resume();
-      const source = audioCtx.createMediaStreamSource(stream);
-      const analyser = audioCtx.createAnalyser();
-      analyser.fftSize = 256;
-      source.connect(analyser);
-      analyserRef.current = analyser;
+      // A visual meter is optional. Don't delay recording while Web Audio wakes up.
+      try {
+        const ctx = new AudioContext();
+        audioCtxRef.current = ctx;
+        if (ctx.state === "suspended") void ctx.resume().catch(() => {});
+        const analyser = ctx.createAnalyser();
+        analyser.fftSize = 256;
+        ctx.createMediaStreamSource(stream).connect(analyser);
+        analyserRef.current = analyser;
+      } catch {
+        analyserRef.current = null;
+      }
 
       const mime = getSupportedMimeType();
-      mimeRef.current = mime;
-      const options: MediaRecorderOptions = mime ? { mimeType: mime } : {};
-      const recorder = new MediaRecorder(stream, options);
-      // Each take keeps its own chunks, so one recording can never carry
-      // another's audio.
+      const recorder = new MediaRecorder(stream, mime ? { mimeType: mime } : {});
       const chunks: Blob[] = [];
-
-      recorder.ondataavailable = (e) => {
-        if (e.data.size > 0) chunks.push(e.data);
+      recorder.ondataavailable = e => { if (e.data.size) chunks.push(e.data); };
+      recorder.onerror = () => {
+        release();
+        setRecording(false);
+        setError("Recording was interrupted. Check your microphone and try again.");
       };
       recorder.onstop = () => {
-        analyserRef.current = null;
-        audioCtxRef.current?.close().catch(() => {});
-        audioCtxRef.current = null;
-        const blobType = mimeRef.current || "audio/webm";
-        const blob = new Blob(chunks, { type: blobType });
-        if (blob.size > MAX_FILE_SIZE) {
+        if (mediaRecorder.current !== recorder) return;
+        release();
+        setRecording(false);
+        const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
+        if (!blob.size) setError("Empty take. Try recording again.");
+        else if (blob.size > MAX_FILE_SIZE) {
           setError(`Recording too large (${formatSize(blob.size)}). Max ${formatSize(MAX_FILE_SIZE)}.`);
-          stream.getTracks().forEach((t) => t.stop());
-          return;
-        }
-        onRecorded(blob);
-        stream.getTracks().forEach((t) => t.stop());
+        } else deliver.current(blob);
       };
 
       mediaRecorder.current = recorder;
       recorder.start();
+      const started = performance.now();
       setRecording(true);
       setSeconds(0);
-      elapsedRef.current = 0;
-      if (timerRef.current) clearInterval(timerRef.current);
-      // The duration cap is enforced here in the interval callback. A state
-      // updater must stay pure: StrictMode runs updaters twice in development,
-      // and stopping an already-inactive recorder throws.
       timerRef.current = setInterval(() => {
-        elapsedRef.current += 1;
-        setSeconds(elapsedRef.current);
-        if (elapsedRef.current >= MAX_DURATION) {
-          if (timerRef.current) clearInterval(timerRef.current);
-          timerRef.current = null;
-          if (recorder.state !== "inactive") recorder.stop();
-          setRecording(false);
-        }
-      }, 1000);
+        const elapsed = Math.floor((performance.now() - started) / 1000);
+        setSeconds(Math.min(elapsed, MAX_DURATION));
+        if (elapsed >= MAX_DURATION && recorder.state !== "inactive") recorder.stop();
+      }, 250);
     } catch (err) {
-      audioCtxRef.current?.close().catch(() => {});
-      audioCtxRef.current = null;
-      streamRef.current?.getTracks().forEach((t) => t.stop());
-      streamRef.current = null;
+      release();
       const name = err instanceof DOMException ? err.name : "";
       if (name === "NotAllowedError" || name === "SecurityError") {
         setError("Microphone access denied. Check browser and OS permission settings");
@@ -278,15 +272,15 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
       }
     } finally {
       startingRef.current = false;
+      setStarting(false);
     }
-  }, [onRecorded]);
+  }, [disabled, release]);
 
-  const stop = useCallback(() => {
-    mediaRecorder.current?.stop();
-    setRecording(false);
-    if (timerRef.current) clearInterval(timerRef.current);
-    analyserRef.current = null;
-  }, []);
+  function stop() {
+    const recorder = mediaRecorder.current;
+    if (recorder?.state === "recording") recorder.stop();
+    // Only onstop owns finalization, including automatic or device stops.
+  }
 
   const formatTime = (s: number) =>
     `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
@@ -299,6 +293,7 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
         {/* Record button */}
         <button
           onClick={recording ? stop : start}
+          disabled={!recording && (starting || disabled)}
           className={`relative z-10 w-[88px] h-[88px] rounded-full flex items-center justify-center cursor-pointer transition-all duration-300 btn-press ${
             recording
               ? "bg-obsidian"
@@ -335,11 +330,13 @@ export function AudioRecorder({ onRecorded }: AudioRecorderProps) {
 
       {/* Label */}
       {!recording && (
-        <p className="text-[11px] text-slate tracking-wide">Tap to record</p>
+        <p className="text-[11px] text-slate tracking-wide" role="status">
+          {starting ? "Waiting for microphone…" : disabled ? "Recording on hold" : "Tap to record"}
+        </p>
       )}
 
       {error && (
-        <span className="text-xs text-red-500 animate-fade-in">{error}</span>
+        <span role="alert" className="text-xs text-red-500 animate-fade-in">{error}</span>
       )}
     </div>
   );

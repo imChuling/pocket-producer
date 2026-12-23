@@ -1,0 +1,477 @@
+{
+  "protocol": "library-protocol.md",
+  "final": {
+    "checkpoint_sha256": "df799ebaeaa987cb1c9ab3e96d49bfc8fe52d4d07b02d1e07cb66d5d4e72f7f6",
+    "reserve32": {
+      "r17": {
+        "present": 31,
+        "correct_any": 11,
+        "correct_first": 11,
+        "offered": 11,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 31,
+        "false_any": 2
+      },
+      "r18": {
+        "present": 31,
+        "correct_any": 10,
+        "correct_first": 10,
+        "offered": 10,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 31,
+        "false_any": 0
+      },
+      "manual": {},
+      "users": 12,
+      "recall_ci": [
+        -0.0909,
+        0.0
+      ],
+      "false_ci": [
+        -0.1613,
+        0.0
+      ]
+    },
+    "history32": {
+      "r17": {
+        "present": 321,
+        "correct_any": 95,
+        "correct_first": 90,
+        "offered": 110,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 322,
+        "false_any": 23
+      },
+      "r18": {
+        "present": 321,
+        "correct_any": 86,
+        "correct_first": 82,
+        "offered": 102,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 322,
+        "false_any": 22
+      },
+      "manual": {},
+      "users": 66,
+      "recall_ci": [
+        -0.0538,
+        0.0
+      ],
+      "false_ci": [
+        -0.0171,
+        0.0111
+      ]
+    },
+    "transfer32": {
+      "r17": {
+        "present": 148,
+        "correct_any": 56,
+        "correct_first": 56,
+        "offered": 61,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 149,
+        "false_any": 7
+      },
+      "r18": {
+        "present": 148,
+        "correct_any": 57,
+        "correct_first": 57,
+        "offered": 59,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 149,
+        "false_any": 4
+      },
+      "manual": {},
+      "users": 65,
+      "recall_ci": [
+        -0.0286,
+        0.043
+      ],
+      "false_ci": [
+        -0.0461,
+        0.0
+      ]
+    },
+    "history100": {
+      "r17": {
+        "present": 320,
+        "correct_any": 55,
+        "correct_first": 44,
+        "offered": 84,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 321,
+        "false_any": 43
+      },
+      "r18": {
+        "present": 320,
+        "correct_any": 43,
+        "correct_first": 35,
+        "offered": 70,
+        "outside": 0,
+        "recovered": 0,
+        "absent": 321,
+        "false_any": 35
+      },
+      "manual": {},
+      "users": 66,
+      "recall_ci": [
+        -0.0565,
+        -0.012
+      ],
+      "false_ci": [
+        -0.0455,
+        -0.0069
+      ]
+    },
+    "mixed200": {
+      "r17": {
+        "present": 381,
+        "correct_any": 41,
+        "correct_first": 37,
+        "offered": 67,
+        "outside": 203,
+        "recovered": 0,
+        "absent": 381,
+        "false_any": 39
+      },
+      "r18": {
+        "present": 381,
+        "correct_any": 62,
+        "correct_first": 54,
+        "offered": 91,
+        "outside": 203,
+        "recovered": 32,
+        "absent": 381,
+        "false_any": 42
+      },
+      "manual": {
+        "present": 381,
+        "top3": 249,
+        "top12": 281,
+        "extra": 219
+      },
+      "users": 121,
+      "recall_ci": [
+        0.0253,
+        0.0901
+      ],
+      "false_ci": [
+        -0.0166,
+        0.0317
+      ]
+    }
+  },
+  "first": {
+    "checkpoint_sha256": "05ba39d104a30a05e0fdd1e208ffc285d6323acd32bc67b2be63a6e161881e88",
+    "reserve32": {
+      "r17": {
+        "absent": 31,
+        "false_any": 2,
+        "present": 31,
+        "offered": 11,
+        "correct_first": 11,
+        "correct_any": 11
+      },
+      "r18": {
+        "absent": 31,
+        "false_any": 0,
+        "present": 31,
+        "offered": 8,
+        "correct_first": 8,
+        "correct_any": 8
+      },
+      "delta_ci": {
+        "recall": [
+          -0.25,
+          0.0334
+        ],
+        "false_any": [
+          -0.1667,
+          0.0
+        ]
+      },
+      "users": 12
+    },
+    "history32": {
+      "r17": {
+        "absent": 322,
+        "false_any": 23,
+        "present": 321,
+        "offered": 110,
+        "correct_first": 90,
+        "correct_any": 95
+      },
+      "r18": {
+        "absent": 322,
+        "false_any": 21,
+        "present": 321,
+        "offered": 100,
+        "correct_first": 84,
+        "correct_any": 86
+      },
+      "delta_ci": {
+        "recall": [
+          -0.0625,
+          0.0115
+        ],
+        "false_any": [
+          -0.0295,
+          0.0124
+        ]
+      },
+      "users": 66
+    },
+    "transfer32": {
+      "r17": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 61,
+        "correct_first": 56,
+        "correct_any": 56
+      },
+      "r18": {
+        "absent": 149,
+        "false_any": 6,
+        "present": 148,
+        "offered": 64,
+        "correct_first": 60,
+        "correct_any": 61
+      },
+      "delta_ci": {
+        "recall": [
+          -0.0263,
+          0.0922
+        ],
+        "false_any": [
+          -0.0432,
+          0.0284
+        ]
+      },
+      "users": 65
+    },
+    "history100": {
+      "r17": {
+        "absent": 321,
+        "false_any": 43,
+        "present": 320,
+        "offered": 84,
+        "correct_first": 44,
+        "correct_any": 55
+      },
+      "r18": {
+        "absent": 321,
+        "false_any": 41,
+        "present": 320,
+        "offered": 73,
+        "correct_first": 38,
+        "correct_any": 45
+      },
+      "delta_ci": {
+        "recall": [
+          -0.0732,
+          0.0145
+        ],
+        "false_any": [
+          -0.0444,
+          0.0274
+        ]
+      },
+      "users": 66
+    }
+  },
+  "blend": {
+    "checkpoint_sha256": "a8e7a8c3b9a7ef6d0e95d6137c022408790b5f3aa568068381e72543b0cec043",
+    "mixed200": {
+      "r17": {
+        "absent": 381,
+        "false_any": 39,
+        "outside": 203,
+        "recovered": 0,
+        "present": 381,
+        "offered": 67,
+        "correct_first": 37,
+        "correct_any": 41
+      },
+      "r18": {
+        "absent": 381,
+        "false_any": 66,
+        "outside": 203,
+        "recovered": 44,
+        "present": 381,
+        "offered": 127,
+        "correct_first": 73,
+        "correct_any": 88
+      },
+      "delta_ci": {
+        "recall": [
+          0.0841,
+          0.1635
+        ],
+        "false_any": [
+          0.037,
+          0.1016
+        ]
+      },
+      "users": 143
+    },
+    "reserve32": {
+      "r17": {
+        "absent": 31,
+        "false_any": 2,
+        "present": 31,
+        "offered": 11,
+        "correct_first": 11,
+        "correct_any": 11
+      },
+      "r18": {
+        "absent": 31,
+        "false_any": 0,
+        "present": 31,
+        "offered": 12,
+        "correct_first": 12,
+        "correct_any": 12
+      },
+      "delta_ci": {
+        "recall": [
+          0.0,
+          0.1
+        ],
+        "false_any": [
+          -0.1667,
+          0.0
+        ]
+      },
+      "users": 12
+    },
+    "history32": {
+      "r17": {
+        "absent": 322,
+        "false_any": 23,
+        "present": 321,
+        "offered": 110,
+        "correct_first": 90,
+        "correct_any": 95
+      },
+      "r18": {
+        "absent": 322,
+        "false_any": 28,
+        "present": 321,
+        "offered": 124,
+        "correct_first": 99,
+        "correct_any": 105
+      },
+      "delta_ci": {
+        "recall": [
+          0.003,
+          0.0641
+        ],
+        "false_any": [
+          -0.0064,
+          0.0313
+        ]
+      },
+      "users": 66
+    },
+    "transfer32": {
+      "r17": {
+        "absent": 149,
+        "false_any": 7,
+        "present": 148,
+        "offered": 61,
+        "correct_first": 56,
+        "correct_any": 56
+      },
+      "r18": {
+        "absent": 149,
+        "false_any": 8,
+        "present": 148,
+        "offered": 69,
+        "correct_first": 64,
+        "correct_any": 65
+      },
+      "delta_ci": {
+        "recall": [
+          0.0217,
+          0.1007
+        ],
+        "false_any": [
+          -0.0147,
+          0.0311
+        ]
+      },
+      "users": 65
+    },
+    "history100": {
+      "r17": {
+        "absent": 321,
+        "false_any": 43,
+        "present": 320,
+        "offered": 84,
+        "correct_first": 44,
+        "correct_any": 55
+      },
+      "r18": {
+        "absent": 321,
+        "false_any": 70,
+        "present": 320,
+        "offered": 131,
+        "correct_first": 69,
+        "correct_any": 92
+      },
+      "delta_ci": {
+        "recall": [
+          0.0712,
+          0.1638
+        ],
+        "false_any": [
+          0.0354,
+          0.1247
+        ]
+      },
+      "users": 66
+    }
+  },
+  "sequence": {
+    "songs": 50,
+    "all": 35,
+    "pitch_changes_only": 36,
+    "rests_and_attacks_only": 28,
+    "without_contour": 35,
+    "without_breaks": 35
+  },
+  "independently_retrained_identical": true,
+  "real_listener_votes": 0,
+  "local_ms": {
+    "full_1064_isolated": [
+      2215,
+      80,
+      86,
+      86,
+      86,
+      85
+    ],
+    "full_1064_under_load": [
+      12606,
+      429,
+      393,
+      375,
+      390,
+      291
+    ],
+    "replicated_10000_prefilter_only": [
+      95,
+      82,
+      82,
+      80,
+      80
+    ]
+  }
+}

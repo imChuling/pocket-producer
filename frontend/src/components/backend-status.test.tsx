@@ -22,6 +22,29 @@ describe("BackendStatus", () => {
     vi.useRealTimers();
   });
 
+  it("aborts a hung check and recovers on the next poll", async () => {
+    const fetchMock = vi.fn()
+      .mockImplementationOnce((_url, { signal }) => new Promise((_resolve, reject) => {
+        signal.addEventListener("abort", () => reject(signal.reason));
+      }))
+      .mockResolvedValue(readyResponse({ mongo: "ok", clap: "ready" }));
+    vi.stubGlobal("fetch", fetchMock);
+    render(<BackendStatus />);
+    await act(() => vi.advanceTimersByTimeAsync(15_000));
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+    await act(() => vi.advanceTimersByTimeAsync(10_000));
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("keeps Rules visible when audio warmup fails", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => readyResponse({ mongo: "ok", clap: "failed" })));
+    render(<BackendStatus />);
+    await act(() => vi.advanceTimersByTimeAsync(3_000));
+    expect(screen.getByRole("status").textContent).toMatch(/Rules/);
+  });
+
   it("shows nothing when the backend is already up", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => readyResponse({ mongo: "ok", clap: "ready" })));
     render(<BackendStatus />);
@@ -43,7 +66,7 @@ describe("BackendStatus", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByRole("status").textContent).toMatch(/deployment limits/);
+    expect(screen.getByRole("status").textContent).toMatch(/starting/i);
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(5_000);
@@ -64,7 +87,7 @@ describe("BackendStatus", () => {
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
-    expect(screen.getByRole("status").textContent).toMatch(/starting now/);
+    expect(screen.getByRole("status").textContent).toMatch(/starting/i);
   });
 
   it.each(["/", "/privacy"])(

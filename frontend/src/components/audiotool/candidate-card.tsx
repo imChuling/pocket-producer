@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Loader2, Play, Plus, X } from "lucide-react";
+import { Loader2, Play, Plus, Square, X } from "lucide-react";
 
 import type { Fragment } from "@/types";
 import type { RankEvidence, RankedCandidate } from "@/types/audiotool";
@@ -30,6 +30,8 @@ export function CandidateCard({
   fragment,
   ranked,
   insertDisabled,
+  previewState = "idle",
+  onStopPreview,
   onPreview,
   onInsert,
   onSkip,
@@ -37,12 +39,21 @@ export function CandidateCard({
   fragment: Fragment;
   ranked: RankedCandidate;
   insertDisabled?: boolean;
+  previewState?: "loading" | "playing" | "idle";
+  onStopPreview?: () => void;
   onPreview: () => Promise<void> | void;
   onInsert: () => Promise<void> | void;
   onSkip: () => void;
 }) {
   const [inserting, setInserting] = useState(false);
   const [insertError, setInsertError] = useState<string | null>(null);
+  const duration = fragment.audio_features?.duration_sec ?? fragment.upload?.duration_sec;
+  const tempo = fragment.bpm ?? fragment.audio_features?.tempo_bpm;
+  const details = [
+    duration ? `${duration.toFixed(1)} s` : null,
+    tempo ? `${Math.round(tempo)} BPM` : null,
+    fragment.key,
+  ].filter(Boolean);
   const evidence = ranked.evidence.slice(0, 3);
 
   async function handleInsert() {
@@ -61,12 +72,17 @@ export function CandidateCard({
   }
 
   return (
-    <article className="rounded-xl border border-chalk bg-powder p-4 space-y-3">
+    <article className={`min-w-0 rounded-xl border bg-powder p-4 space-y-3 ${
+      previewState === "idle" ? "border-chalk" : "border-obsidian"
+    }`}>
       <header className="flex items-baseline justify-between gap-2">
         <h3 className="truncate text-obsidian">
           {fragment.title ?? "Untitled fragment"}
         </h3>
       </header>
+      {details.length > 0 && (
+        <p className="font-mono text-xs text-gravel">{details.join(" · ")}</p>
+      )}
       {evidence.length > 0 && (
         <div>
           <p className="mb-1 text-xs uppercase tracking-wide text-slate">
@@ -87,10 +103,17 @@ export function CandidateCard({
       <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
-          onClick={() => void onPreview()}
+          disabled={insertDisabled && previewState === "idle"}
+          onClick={() => previewState === "idle" ? void onPreview() : onStopPreview?.()}
           className="inline-flex items-center gap-1.5 rounded-lg border border-chalk px-3 py-1.5 text-sm text-gravel hover:bg-powder"
         >
-          <Play className="h-3.5 w-3.5" /> Preview
+          {previewState === "loading" ? (
+            <><Loader2 className="h-3.5 w-3.5 animate-spin" /> Cancel preview</>
+          ) : previewState === "playing" ? (
+            <><Square className="h-3.5 w-3.5" /> Stop preview</>
+          ) : (
+            <><Play className="h-3.5 w-3.5" /> Preview</>
+          )}
         </button>
         <button
           type="button"
@@ -103,10 +126,11 @@ export function CandidateCard({
           ) : (
             <Plus className="h-3.5 w-3.5" />
           )}
-          Insert into Audiotool
+          {inserting ? "Inserting…" : "Insert into Audiotool"}
         </button>
         <button
           type="button"
+          disabled={insertDisabled || inserting}
           onClick={onSkip}
           className="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm text-slate hover:text-gravel"
         >

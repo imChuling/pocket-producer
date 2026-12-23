@@ -1,6 +1,7 @@
 """Pocket Producer agent pipeline.
 
-- Producer is the root agent and calls Memory as an AgentTool.
+- Producer calls Memory as an AgentTool in the full workflow. Eligible new
+  recordings can run one structured turn per agent with preloaded evidence.
 - Tagging is not an agent: the capture flow calls Gemini directly
   (api/pipeline/tagging.py) to keep ingest latency down.
 """

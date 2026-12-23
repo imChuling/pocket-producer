@@ -5,6 +5,7 @@ import hashlib
 import logging
 import os
 import re
+import threading
 import weakref
 
 from bson import ObjectId
@@ -185,17 +186,20 @@ def consume_daily_quota(db, user_id: str, bucket: str, limit: int = DAILY_LLM_QU
 
 
 _mongo = None
+_mongo_lock = threading.Lock()
 
 
 def get_db():
     global _mongo
     if _mongo is None:
-        _mongo = MongoClient(
-            os.environ["MONGODB_CONNECTION_STRING"],
-            maxPoolSize=10,
-            serverSelectionTimeoutMS=5000,
-            socketTimeoutMS=10000,
-        )
+        with _mongo_lock:
+            if _mongo is None:
+                _mongo = MongoClient(
+                    os.environ["MONGODB_CONNECTION_STRING"],
+                    maxPoolSize=10,
+                    serverSelectionTimeoutMS=5000,
+                    socketTimeoutMS=10000,
+                )
     return _mongo["pocketproducer"]
 
 

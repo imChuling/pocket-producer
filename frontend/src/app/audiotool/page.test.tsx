@@ -6,6 +6,9 @@ import type { Fragment } from "@/types";
 import AudiotoolPage from "./page";
 
 const env = vi.hoisted(() => ({
+  query: "",
+  connect: vi.fn(),
+  open: vi.fn(),
   project: "A",
   user: { uid: "musician" },
   library: [] as Fragment[],
@@ -28,9 +31,9 @@ const sketch = {
   upload: { duration_sec: 2 }, created_at: "2026-01-01T00:00:00Z",
 } satisfies Fragment;
 
-vi.mock("next/navigation", () => ({ useRouter: () => ({ replace: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useSearchParams: () => new URLSearchParams(env.query), useRouter: () => ({ replace: vi.fn() }) }));
 vi.mock("@/hooks/use-auth", () => ({ useAuth: () => ({ user: env.user, loading: false }) }));
-vi.mock("@/lib/firebase", () => ({ getIdToken: async () => "test-token" }));
+vi.mock("@/lib/firebase", () => ({ auth: { currentUser: env.user }, getIdToken: async () => "test-token" }));
 vi.mock("@/hooks/use-audiotool", () => {
   const document = {
     queryEntities: {
@@ -45,16 +48,21 @@ vi.mock("@/hooks/use-audiotool", () => {
   };
   const documents = { A: { ...document }, B: { ...document } };
   return { useAudiotool: () => ({
-    status: env.project ? "project-open" : "connected",
+    status: env.project === "login" ? "idle" : env.project ? "project-open" : "connected",
+    connect: env.connect,
     openProjectName: env.project || null,
-    projects: [],
+    openProject: env.open,
+    projects: [
+      { name: "A", displayName: "Day" },
+      { name: "B", displayName: "Night" },
+    ],
     document: () => documents[env.project as keyof typeof documents] ?? null,
     samples: () => ({ download: env.download }),
   }) };
 });
 vi.mock("@/lib/api", () => ({
   apiFetch: async (path: string) => path.includes("model-card")
-    ? { models: [{ id: "rules-v1" }, { id: "text-only-v1" }] } : env.fetchList(path),
+    ? { models: [{ id: "rules-v1" }, { id: "text-only-v1" }, { id: "fusion-5sig-v1" }] } : env.fetchList(path),
   apiPost: async (path: string, body: unknown) => {
     if (path === "/ranking/rank") return env.rank(body);
     if (path === "/ranking/intent") return env.parse(body);
@@ -74,6 +82,7 @@ function suggest() {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  env.query = "";
   env.project = "A";
   env.link.mockResolvedValue({});
   env.unlink.mockResolvedValue({});
@@ -101,6 +110,70 @@ beforeEach(() => {
   });
 });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.restoreAllMocks(); });
+
+it.each(["project_id", "fragment_id"])("only ranks the selected %s after confirmation", async key => {
+  env.query = key + "=abc";
+  env.fetchList.mockImplementation((path: string) => path.includes(env.query)
+    ? { fragments: [sketch], [key]: "abc", source_title: "Rain take" }
+    : { fragments: [sketch, { ...sketch, _id: "unrelated" }] });
+  render(<AudiotoolPage />);
+  const button = await suggest();
+  expect(env.rank).not.toHaveBeenCalled();
+  fireEvent.click(button);
+  await waitFor(() => expect(env.rank).toHaveBeenCalledOnce());
+  expect(env.rank.mock.calls[0][0].candidates.map((c: {fragment_id: string}) => c.fragment_id))
+    .toEqual(["f"]);
+  expect(screen.getByText(/Rain take/)).toBeInTheDocument();
+  expect(env.insert).not.toHaveBeenCalled();
+});
+
+it("never silently ranks the full library when a selection was ignored", async () => {
+  env.query = "project_id=abc";
+  render(<AudiotoolPage />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(/could not load/i);
+  expect(screen.queryByRole("button", { name: /suggest 3/i })).toBeNull();
+  expect(screen.getByText(/use full library/i)).toBeInTheDocument();
+});
+
+it("links a confirmed insert back to Projects while keeping Undo available", async () => {
+  env.link.mockResolvedValueOnce({ project_id: "rain", title: "Rain" });
+  render(<AudiotoolPage />);
+  fireEvent.click(await suggest());
+  fireEvent.click(await screen.findByRole("button", { name: /insert into/i }));
+  expect(await screen.findByRole("link", { name: /view project/i })).toHaveAttribute("href", "/projects/rain");
+  fireEvent.click(screen.getByRole("button", { name: /undo/i }));
+  await waitFor(() => expect(screen.queryByRole("link", { name: /view project/i })).toBeNull());
+});
+
+it("puts the linked session first but still waits for the musician to open it", async () => {
+  env.query = "session=B";
+  env.project = "";
+  env.open.mockResolvedValue(undefined);
+  render(<AudiotoolPage />);
+  const [first] = screen.getAllByRole("button");
+  expect(first).toHaveTextContent("Night");
+  expect(env.open).not.toHaveBeenCalled();
+  fireEvent.click(first);
+  await waitFor(() => expect(env.open).toHaveBeenCalledWith("B"));
+});
+
+it("restores the selection once after an Audiotool consent redirect", async () => {
+  env.query = "project_id=abc";
+  env.project = "login";
+  const ui = render(<AudiotoolPage />);
+  fireEvent.click(screen.getByRole("button", { name: "Connect Audiotool" }));
+  ui.unmount();
+  env.query = "code=test";
+  env.project = "A";
+  env.fetchList.mockResolvedValue({ fragments: [sketch], project_id: "abc" });
+  const returned = render(<AudiotoolPage />);
+  await suggest();
+  expect(env.fetchList.mock.calls[0][0]).toContain("project_id=abc");
+  returned.unmount();
+  render(<AudiotoolPage />);
+  await suggest();
+  expect(env.fetchList.mock.calls[1][0]).not.toContain("project_id");
+});
 
 it("ranks the first imported sample without leaving the session", async () => {
   env.library = [];
@@ -135,6 +208,35 @@ it("keeps undo and ranking context inside the project where the insert happened"
   await waitFor(() => expect(env.rank).toHaveBeenLastCalledWith(expect.objectContaining({
     session: expect.objectContaining({ project_id: "B", context_tags: [] }),
   })));
+});
+
+it("shows sample progress and abandons audio analysis when changing projects", async () => {
+  let finish!: (blob: Blob) => void;
+  env.download.mockReturnValueOnce(new Promise<Blob>(resolve => { finish = resolve; }));
+  const ui = render(<AudiotoolPage />);
+  await screen.findByRole("option", { name: "Fusion" });
+  fireEvent.change(screen.getByRole("combobox"), { target: { value: "fusion-5sig-v1" } });
+  fireEvent.click(await suggest());
+  await waitFor(() => expect(env.download).toHaveBeenCalledOnce());
+  const progress = screen.queryByText(/loading session samples.*0.*1/i);
+  env.project = "B";
+  ui.rerender(<AudiotoolPage />);
+  await act(async () => { finish(new Blob(["old session"])); });
+  expect(fetch).not.toHaveBeenCalled();
+  expect(env.rank).not.toHaveBeenCalled();
+  expect(progress).not.toBeNull();
+});
+
+it("inserts the exact audio just previewed without downloading it again", async () => {
+  render(<AudiotoolPage />);
+  fireEvent.click(await suggest());
+  const urls = vi.spyOn(URL, "createObjectURL");
+  fireEvent.click(await screen.findByRole("button", { name: /preview/i }));
+  await waitFor(() => expect(env.play).toHaveBeenCalledOnce());
+  fireEvent.click(await screen.findByRole("button", { name: /insert into/i }));
+  await waitFor(() => expect(env.insert).toHaveBeenCalledOnce());
+  expect(fetch).toHaveBeenCalledOnce();
+  expect(env.insert.mock.calls[0].at(-1).audioBlob).toBe(urls.mock.calls[0][0]);
 });
 
 it("plays previews after Strict Mode replays the mount effect", async () => {
@@ -245,6 +347,41 @@ it("clears the old interpretation as soon as different text is entered", async (
   fireEvent.change(screen.getByRole("textbox"), { target: { value: "something else" } });
   fireEvent.click(await suggest());
   expect(env.rank.mock.lastCall?.[0].session).toMatchObject({ text_intent: "something else", parsed_intent: null });
+});
+
+it("undoes two inserts in reverse order and keeps the first receipt after a failed undo", async () => {
+  env.library.push({ ...sketch, _id: "b", title: "Drums", tags: ["drums"] });
+  render(<AudiotoolPage />);
+  fireEvent.click(await suggest());
+  const buttons = await screen.findAllByRole("button", { name: /insert into/i });
+  fireEvent.click(buttons[0]);
+  await screen.findByText(/Inserted “Sketch”/);
+  fireEvent.click(buttons[1]);
+  await screen.findByText(/Inserted “Drums”/);
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByText(/Inserted “Sketch”/);
+  env.undo.mockRejectedValueOnce(new Error("Busy"));
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await screen.findByText("Busy");
+  fireEvent.click(screen.getByRole("button", { name: "Undo" }));
+  await waitFor(() => expect(screen.queryByRole("button", { name: "Undo" })).toBeNull());
+  expect(env.unlink.mock.calls.map(([entry]) => entry.insertion_id)).toEqual(["region-b", "region-f"]);
+  fireEvent.click(await suggest());
+  await waitFor(() => expect(env.rank.mock.lastCall?.[0].session.context_tags).toEqual([]));
+});
+
+it("stops an audition without another preview event and stops sound on skip", async () => {
+  render(<AudiotoolPage />);
+  fireEvent.click(await suggest());
+  fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Stop preview" }));
+  expect(env.pause).toHaveBeenCalledOnce();
+  expect(env.events.mock.calls.map(([e]) => e.event)).toEqual(["preview"]);
+  fireEvent.click(screen.getByRole("button", { name: "Preview" }));
+  await screen.findByRole("button", { name: "Stop preview" });
+  fireEvent.click(screen.getByRole("button", { name: "Skip" }));
+  expect(env.pause).toHaveBeenCalledTimes(2);
+  expect(fetch).toHaveBeenCalledOnce();
 });
 
 it("locks insertions during undo and keeps the next receipt and its tags", async () => {
@@ -393,12 +530,13 @@ it("ignores a superseded playback rejection and releases the current URL when pl
   });
   vi.spyOn(URL, "createObjectURL").mockReturnValueOnce("blob:first").mockReturnValueOnce("blob:second");
   const revoke = vi.spyOn(URL, "revokeObjectURL");
+  env.library.push({ ...sketch, _id: "b", title: "Second take" });
   const ui = render(<AudiotoolPage />);
   fireEvent.click(await suggest());
-  const preview = await screen.findByRole("button", { name: "Preview" });
-  fireEvent.click(preview);
+  const [first, second] = await screen.findAllByRole("button", { name: "Preview" });
+  fireEvent.click(first);
   await waitFor(() => expect(env.play).toHaveBeenCalledOnce());
-  fireEvent.click(preview);
+  fireEvent.click(second);
   await waitFor(() => expect(env.play).toHaveBeenCalledTimes(2));
   await act(async () => { rejectFirst(new Error("Playback interrupted")); });
   expect(screen.queryByRole("alert")).toBeNull();
@@ -431,4 +569,20 @@ it("reconsiders skipped fragments after the musician removes an intent chip", as
   const request = env.rank.mock.lastCall?.[0];
   expect(request.session.parsed_intent).toBeNull();
   expect(request.candidates.map((c: { fragment_id: string }) => c.fragment_id)).toEqual(["f", "b"]);
+});
+
+it("keeps previewing when a late interpretation becomes available for the next ranking", async () => {
+  let finish!: (value: { parsed: typeof parsed }) => void;
+  env.parse.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
+  render(<AudiotoolPage />);
+  await suggest();
+  fireEvent.change(screen.getByRole("textbox"), { target: { value: "in E minor" } });
+  await waitFor(() => expect(env.parse).toHaveBeenCalledOnce(), { timeout: 3000 });
+  fireEvent.click(await suggest());
+  fireEvent.click(await screen.findByRole("button", { name: "Preview" }));
+  await screen.findByRole("button", { name: "Stop preview" });
+  await act(async () => finish({ parsed }));
+  expect(env.pause).not.toHaveBeenCalled();
+  fireEvent.click(await screen.findByRole("button", { name: "Remove e minor" }));
+  expect(env.pause).toHaveBeenCalledOnce();
 });

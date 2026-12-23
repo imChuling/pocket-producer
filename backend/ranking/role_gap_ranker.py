@@ -38,6 +38,15 @@ class RoleGapRanker:
         self._probe = probe
         self._adapter = adapter
 
+    def ready_role(self, vector):
+        """No cold text inference on the capture path."""
+        if self._probe is None:
+            return None
+        from ranking.role_probe import CONFIDENCE_THRESHOLD
+
+        label, confidence = self._probe.classify(vector)
+        return label if confidence >= CONFIDENCE_THRESHOLD else None
+
     def _ensure_probe(self):
         if self._probe is None and self._adapter is not None:
             from ranking.role_probe import build_probe_from_adapter

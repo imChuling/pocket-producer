@@ -19,15 +19,20 @@ def _list_notifications_sync(db, user_id: str) -> dict:
         .sort("created_at", -1)
         .limit(20)
     )
+    missing = {
+        ObjectId(n["sleeping_project_id"]) for n in notifications
+        if not n.get("sleeping_project_title") and ObjectId.is_valid(n.get("sleeping_project_id"))
+    }
+    titles = {}
+    if missing:
+        titles = {str(p["_id"]): p.get("title", "") for p in db["projects"].find(
+            {"_id": {"$in": list(missing)}, "user_id": user_id}, {"title": 1},
+        )}
     for n in notifications:
         n["_id"] = str(n["_id"])
-        if not n.get("sleeping_project_title") and n.get("sleeping_project_id"):
-            proj = db["projects"].find_one(
-                {"_id": ObjectId(n["sleeping_project_id"]), "user_id": user_id},
-                {"title": 1},
-            )
-            if proj:
-                n["sleeping_project_title"] = proj.get("title", "")
+        key = str(n.get("sleeping_project_id"))
+        if not n.get("sleeping_project_title") and key in titles:
+            n["sleeping_project_title"] = titles[key]
     unread = sum(1 for n in notifications if not n.get("read"))
     return {"notifications": notifications, "unread_count": unread}
 

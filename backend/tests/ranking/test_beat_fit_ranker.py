@@ -144,6 +144,7 @@ class _StubFragments:
         self.docs = docs
 
     def find(self, query, projection=None):
+        self.projection = projection
         wanted = set(query["_id"]["$in"])
         return [d for d in self.docs if d["_id"] in wanted and d["user_id"] == query["user_id"]]
 
@@ -156,6 +157,7 @@ def test_enrichment_attaches_stored_beat_frames(records):
     }])}
     request = _request([_candidate(str(oid))])
     attach_audio_embeddings(db, "u", request)
+    assert db["fragments"].projection == {"representations.beat_frames": 1}
     assert request.candidates[0].beat_frames["revision"] == beat_sync.BEAT_FRAMES_REVISION
 
 

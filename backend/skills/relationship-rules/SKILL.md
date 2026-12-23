@@ -191,6 +191,17 @@ ambiguity or when all computed scores are 0.0.
 4. Temporal pattern (use `temporal_proximity`, `recency`,
    `structure_complement`)
 
+For a voice and accompaniment, check `voice_and_backing` before comparing
+their melodic intervals. When `coordinated_changes` is true, attacks and
+changing pitch classes coincide. With `repeated_alignment`, varied attacks
+line up in both halves at a consistent offset. This supports a musical link
+without establishing a repeated melody or shared song. A positive `shared_rhythm_seconds` measures
+a continuous sequence of matched accents with varied spacing. Describe
+that musical phrase as a possible shared theme even without words. Consider
+`related_theme` when the specific phrase or creator context supports it.
+Keep the stronger same-song criteria below. Roles or a regular click alone
+are insufficient. Missing timing evidence leaves this question open.
+
 ### Step 3: Classify relationship type
 
 Using the signal evaluations and the rules in "The four relationship
@@ -261,6 +272,9 @@ The two fragments share thematic territory but probably belong to **different
 songs**. Useful for the Producer Agent to surface "you've explored this
 subject before" without claiming the fragments are part of one project.
 
+For complementary musical parts a specific shared phrase can support
+strong thematic alignment. Name that phrase and a second independent link.
+
 Required signals (at least 2 of):
 - `thematic_alignment` is `strong`
 - `similarity` between 0.75 and 0.85
@@ -292,8 +306,8 @@ Conditions:
 - At least one signal is `conflicting`, OR
 - All signals are `weak`/`unknown`
 
-Filter these out before returning to Producer Agent. Don't surface
-unrelated matches to the user; they are noise.
+Omit unrelated matches from full-workflow recommendations. Keep every
+index in compact classification so Producer can verify coverage.
 
 ## The four signals
 

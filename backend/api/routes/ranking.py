@@ -2,6 +2,8 @@ import asyncio
 import io
 import logging
 import math
+import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 
@@ -22,12 +24,13 @@ logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/ranking", tags=["ranking"])
 
 RANK_TIMEOUT_SECONDS = 2.0
-INTENT_TIMEOUT_SECONDS = 8.0
+INTENT_TIMEOUT_SECONDS = 4.5
 
 _service = default_service()
 
 # Ranking has its own small pool, so a slow ranker that outlives its timeout
 # cannot occupy the default executor that DB and encoding calls use.
+_rules_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="rules")
 _rank_executor = ThreadPoolExecutor(max_workers=2, thread_name_prefix="rank")
 
 
@@ -45,12 +48,17 @@ async def rank(
     user_id: str = Depends(verify_firebase_token),
 ) -> RankResponse:
     db = get_db()
-    try:
-        rank_request = await asyncio.to_thread(attach_audio_embeddings, db, user_id, rank_request)
-    except Exception:
-        # Without stored vectors the audio rankers refuse, and the service
-        # falls back to rules as it does for any other ranker failure.
-        logger.warning("attaching audio embeddings failed for user=%s", user_id, exc_info=True)
+    started = time.monotonic()
+    # Rules scores only the supplied metadata, even for a full library page.
+    if rank_request.model_id != "rules-v1":
+        try:
+            rank_request = await asyncio.to_thread(
+                attach_audio_embeddings, db, user_id, rank_request,
+            )
+        except Exception:
+            # Without stored vectors the audio rankers refuse, and the service
+            # falls back to rules as it does for any other ranker failure.
+            logger.warning("attaching audio embeddings failed for user=%s", user_id, exc_info=True)
     try:
         rank_request = apply_parsed_intent(rank_request)
     except Exception:
@@ -58,7 +66,10 @@ async def rank(
     loop = asyncio.get_running_loop()
     try:
         response = await asyncio.wait_for(
-            loop.run_in_executor(_rank_executor, _service.rank, rank_request),
+            loop.run_in_executor(
+                _rules_executor if rank_request.model_id == "rules-v1" else _rank_executor,
+                _service.rank, rank_request,
+            ),
             timeout=RANK_TIMEOUT_SECONDS,
         )
     except TimeoutError:
@@ -75,7 +86,10 @@ async def rank(
             response.model_id,
             response.request_id,
         )
-    await asyncio.to_thread(_log_exposure, db, user_id, rank_request, response)
+    scored = time.monotonic()
+    await loop.run_in_executor(_rules_executor, _log_exposure, db, user_id, rank_request, response)
+    logger.info("Rank served=%s score=%.3fs exposure=%.3fs",
+                response.model_id, scored - started, time.monotonic() - scored)
     return response
 
 
@@ -135,22 +149,33 @@ async def parse_intent_endpoint(
       the client should fall back to raw-text matching. It is never an error
       the user has to see.
     """
+    async def interpret():
+        await asyncio.to_thread(lambda: consume_daily_quota(get_db(), user_id, "intent"))
+        return await asyncio.to_thread(parse_intent, body.text)
+
     try:
-        await asyncio.to_thread(consume_daily_quota, get_db(), user_id, "intent")
+        parsed = await asyncio.wait_for(interpret(), timeout=INTENT_TIMEOUT_SECONDS)
     except HTTPException as quota:
-        # Over the daily LLM allowance: fall back to raw-text matching, as a
-        # timeout does. An optional feature should not surface an error.
         logger.info("intent parsing skipped for %s: %s", user_id, quota.detail)
         return {"parsed": None, "quota_exhausted": True}
-    try:
-        parsed = await asyncio.wait_for(
-            asyncio.to_thread(parse_intent, body.text),
-            timeout=INTENT_TIMEOUT_SECONDS,
-        )
     except TimeoutError:
         logger.warning("intent parsing timed out after %.1fs", INTENT_TIMEOUT_SECONDS)
         parsed = None
-    return {"parsed": parsed.model_dump() if parsed is not None else None}
+    if parsed is not None:
+        return {"parsed": parsed.model_dump(), "source": "gemini"}
+    # When Gemini is unavailable, keep a single explicit, unqualified tempo.
+    # The original words still reach ranking. Live project values always win.
+    text = body.text.strip().lower()
+    bpm = re.search(r"(?<![\d.])(\d{2,3}(?:\.\d+)?)\s*bpm\b", text)
+    qualified = re.search(
+        r"\b(?:no|not|avoid|except|under|over|above|below|without|less|more|than)\b"
+        r"|[<>±~-]|不要|不是|低于|高于|超过|别", text,
+    )
+    if (bpm and not qualified and len(re.findall(r"\d+(?:\.\d+)?", text)) == 1
+            and 40 <= float(bpm[1]) <= 220):
+        from ranking.schemas import ParsedIntent
+        return {"parsed": ParsedIntent(bpm=float(bpm[1])).model_dump(), "source": "explicit"}
+    return {"parsed": None}
 
 
 # --- Session audio CLAP encoding ------------------------------------------
@@ -265,9 +290,15 @@ async def session_embed(
     files: list[UploadFile] = File(...),
     bpm: float | None = Form(None, ge=20, le=360, allow_inf_nan=False),
     placements: str | None = Form(None),
+    beats_only: bool = Form(False),
     user_id: str = Depends(verify_firebase_token),
 ):
-    if clap.get_msclap() is None:
+    if not beats_only and clap.warming:
+        raise HTTPException(
+            status_code=503, detail="Audio model is warming up. Try again shortly.",
+            headers={"Retry-After": "5"},
+        )
+    if not beats_only and not clap.enabled():
         raise HTTPException(
             status_code=503,
             detail="CLAP encoding is not enabled on this server",
@@ -279,6 +310,10 @@ async def session_embed(
         )
 
     region_positions = _parse_placements(placements, len(files))
+    if beats_only and (bpm is None or not region_positions or not all(region_positions)):
+        raise HTTPException(
+            status_code=400, detail="Beat Fit requires tempo and placements for each file",
+        )
     # Filled incrementally so a timeout still returns what was encoded.
     frames_by_file: dict[int, object] = {}
     embeddings: list[list[float]] = []
@@ -287,9 +322,26 @@ async def session_embed(
     abandoned = {"value": False}
     inflight: asyncio.Future | None = None
 
-    async def _encode_all():
-        nonlocal inflight
+    def process_file(raw, need_beats):
+        import soundfile
+
         from ranking.adapters.msclap import to_mono
+
+        waveform, sample_rate = soundfile.read(io.BytesIO(raw), dtype="float32")
+        mono = to_mono(waveform)
+        del waveform, raw
+        if abandoned["value"]:
+            return None
+        if beats_only:
+            from ranking import beat_sync
+
+            return beat_sync.frames(mono, sample_rate)
+        return _encode_region(mono, sample_rate, abandoned, need_beats=need_beats)
+
+    async def _encode_all():
+        nonlocal inflight, acquired
+        await _embed_slots.acquire()
+        acquired = True
 
         for index, upload in enumerate(files):
             name = upload.filename or "sample"
@@ -298,12 +350,6 @@ async def session_embed(
                 failed.append({"file": name, "reason": "file larger than 20 MB"})
                 continue
             try:
-                import soundfile
-
-                waveform, sample_rate = soundfile.read(io.BytesIO(raw), dtype="float32")
-                del raw
-                mono = to_mono(waveform)
-                del waveform
                 # Shielded so a timeout cancels this coroutine and leaves the
                 # thread's future alone: that future signals when the thread is done.
                 need_beats = (
@@ -311,12 +357,15 @@ async def session_embed(
                     and region_positions is not None
                     and bool(region_positions[index])
                 )
-                inflight = asyncio.ensure_future(
-                    asyncio.to_thread(
-                        _encode_region, mono, sample_rate, abandoned, need_beats=need_beats,
-                    )
-                )
+                inflight = asyncio.create_task(asyncio.to_thread(process_file, raw, need_beats))
+                del raw
                 outcome = await asyncio.shield(inflight)
+                if beats_only:
+                    if outcome is None:
+                        failed.append({"file": name, "reason": "no audible frames"})
+                    else:
+                        frames_by_file[index] = outcome
+                    continue
                 if outcome is None:
                     continue
                 vector, chroma, beat_frames = outcome
@@ -328,38 +377,34 @@ async def session_embed(
             embeddings.append(vector.tolist())
             chromas.append(chroma)
 
-    timed_out = False
-    await _embed_slots.acquire()
-    slot_follows_thread = False
+    timed_out = acquired = False
     try:
         await asyncio.wait_for(_encode_all(), timeout=EMBED_TIMEOUT_SECONDS)
     except TimeoutError:
         timed_out = True
+        logger.warning(
+            "session-embed timed out after %.0fs with %d/%d encoded",
+            EMBED_TIMEOUT_SECONDS, len(frames_by_file), len(files),
+        )
+    finally:
         abandoned["value"] = True
+        # Cancellation or a timeout must not free a slot while its worker
+        # still owns audio. A caller cancelled in the queue owns no slot.
         if inflight is not None and not inflight.done():
-            # The encode thread keeps running. It keeps the slot until it
-            # returns, so abandoned work cannot stack up behind the CLAP lock.
-            slot_follows_thread = True
-
             def _release(done: asyncio.Future) -> None:
                 if not done.cancelled():
-                    done.exception()  # retrieved, so the loop does not log it
+                    done.exception()
                 _embed_slots.release()
 
             inflight.add_done_callback(_release)
-        logger.warning(
-            "session-embed timed out after %.0fs with %d/%d encoded",
-            EMBED_TIMEOUT_SECONDS, len(embeddings), len(files),
-        )
-    finally:
-        if not slot_follows_thread:
+        elif acquired:
             _embed_slots.release()
     return {
         "embeddings": embeddings,
         "chroma": chromas,
         "session_beats": _session_beats(bpm, region_positions, frames_by_file),
         "total": len(files),
-        "encoded": len(embeddings),
+        "encoded": len(frames_by_file),
         "failed": failed,
         "timed_out": timed_out,
     }
