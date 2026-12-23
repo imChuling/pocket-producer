@@ -219,8 +219,19 @@ python research/run_heldout_correction.py \
   --mode msclap
 ```
 
-Both scripts compute their intervals from 10,000 resamples of the mean over
-5 seeds.
+The split reserves 121 packs. [Query construction](../backend/ranking/weak_pairs.py)
+requires at least two context loops and one positive from the same pack.
+Only 54 packs supplied queries, giving 323 queries and one `hard_similar`
+comparison per query. Smaller packs can still supply negatives. The 95%
+intervals use 10,000 pack-level bootstrap draws, shared across the five seeds.
+
+A post hoc check kept the trained weights and candidate pairs fixed and
+filtered by the query pack's uploader. Removing queries whose uploader also
+had a training pack left 25 packs and 135 queries for both
+[MS-CLAP](../artifacts/uploader-overlap-check/msclap.json) and
+[LAION-CLAP](../artifacts/uploader-overlap-check/laion.json). These counts
+apply to this retrieval comparison. The grouping-threshold experiment has
+its own evaluation protocol.
 
 The held-out differences between fusion and cosine change with the
 configuration (embedding model, training weights, which uploaders are
@@ -275,11 +286,12 @@ Each protocol was frozen before its study was scored on MUSDB18-HQ.
 it came from among 50 contexts that are missing the same stem type. It
 measures whether a part fits a musical context, which is the question the
 session rankers answer (`beat-fit-v1`). Grouping in the product is a
-different question (emotional and thematic kinship). The README reports the
-headline same-role Recall@1 figures; fusion plus onset reaches 0.604
-[0.559, 0.649]. Six of seven predictions held; prediction A1 (similarity at
-most 0.10) was not supported. The study reuses the recordings of the other
-two, so it is not independent of them.
+different question (emotional and thematic kinship). In the
+[assignment results](results-assignment-v1.md), the post hoc combination
+of Fusion, beat-aligned chroma and onset pattern reached a same-role
+Recall@1 of 0.604 [0.559, 0.649]. Six of seven predictions held. Prediction
+A1 (similarity at most 0.10) was not supported. The study reuses the
+recordings from the other two studies.
 
 ### Data
 

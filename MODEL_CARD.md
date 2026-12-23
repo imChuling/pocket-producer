@@ -106,14 +106,15 @@ weights have been deployed.
 
 ## Evaluation
 
-**Held-out pack co-membership.** The README's held-out figures come from
-[`artifacts/msclap-sensitivity-correction/sensitivity.json`](artifacts/msclap-sensitivity-correction/sensitivity.json)
-and, for the queries whose uploader has no pack on the training side,
-[`artifacts/uploader-overlap-check/msclap.json`](artifacts/uploader-overlap-check/msclap.json).
-Their protocol correction is explained in
-[research/README.md](research/README.md#held-out-uncertainty-table-1). The
-135 uploader-disjoint `hard_similar` queries are too few to say whether the
-larger all-query gain depends on recognizing uploaders.
+**Held-out pack co-membership.** Of 121 held-out packs, 54 supplied 323 queries.
+The [LAION-CLAP](artifacts/heldout-eval-correction/sensitivity.json) and
+[MS-CLAP](artifacts/msclap-sensitivity-correction/sensitivity.json) results
+use the [corrected protocol](research/README.md#held-out-uncertainty-table-1).
+A [post hoc check](artifacts/uploader-overlap-check/msclap.json) restricted
+queries to uploaders absent from training. On those 135 queries from 25 packs,
+the MS-CLAP `hard_similar` gain fell from +9.9 pp [+4.4, +15.4] to
++3.9 pp [−1.9, +10.3]. The subset estimate is too imprecise to establish a
+gain or explain how much of the full result depends on uploader overlap.
 
 **Behavioral tests** (MUSDB18-HQ stems with controlled changes such as
 transposition or a shift of a few beats;

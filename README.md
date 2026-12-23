@@ -97,9 +97,9 @@ The [corrected held-out comparison](research/README.md#held-out-uncertainty-tabl
 | hard_similar | +2.1 pp [-1.0, +5.3] | +9.9 pp [+4.4, +15.4] |
 | overall | +0.6 pp [-0.4, +1.6] | +2.6 pp [+1.0, +4.2] |
 
-The gain varies with the embedding and training setup. The default session ranker is `rules-v1`.
+Of 121 held-out packs, 54 contributed the 323 queries in this comparison. Restricting queries to uploaders absent from training leaves 135 queries from 25 packs. The [MS-CLAP gain on hard_similar](artifacts/uploader-overlap-check/msclap.json) falls to +3.9 pp [−1.9, +10.3]. This interval includes zero. The two columns also differ in training setup and mined negatives. The default session ranker is `rules-v1`.
 
-A [separate timing test](research/results-behavioral-v1.md) compared an aligned stem with a copy delayed by four beats. Across 402 MUSDB18-HQ pairs, beat-aligned chroma preferred the original 74% of the time. Clip-averaged chroma did so 45% of the time. This test measures sensitivity to a controlled delay.
+In [five controlled tests on MUSDB18-HQ](research/results-behavioral-v1.md), the deployed Fusion ranker passed only the tape-speed test. Across 402 pairs, Fusion preferred the original stem over a copy delayed by four beats 49% of the time. Beat-aligned chroma preferred the original 74% of the time, compared with 45% for clip-averaged chroma. These figures measure sensitivity to a controlled delay.
 
 ## Limitations
 
