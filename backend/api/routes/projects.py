@@ -5,7 +5,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Literal
 
-from bson import ObjectId
+from bson import BSON, ObjectId
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field, field_validator
 from pymongo.errors import DuplicateKeyError
@@ -267,6 +267,67 @@ async def save_mix(request: Request, project_id: str, body: MixSettings,
     return mix
 
 
+class RemoveFragmentRequest(BaseModel):
+    fragment_id: str
+    removal_token: str = Field(min_length=64, max_length=64)
+
+
+def _removal_token(project):
+    # Compare the exact work the confirmation covers, even at the action history limit.
+    snapshot = {key: project.get(key) for key in (
+        "_id", "title", "fragment_ids", "mix", "completed_actions", "skipped_actions",
+    )}
+    return hashlib.sha256(BSON.encode(snapshot)).hexdigest()
+
+
+@router.post("/{project_id}/remove-fragment")
+@limiter.limit("30/minute")
+async def remove_fragment(request: Request, project_id: str, body: RemoveFragmentRequest,
+                          user_id: str = Depends(verify_firebase_token)):
+    """Remove membership only. Never delete Library items or change a DAW session."""
+    from api.pipeline.grouping import UNLINK_PROJECT
+    from tools.project_store import release_member
+
+    db = get_db()
+    pid = parse_object_id(project_id, "project_id")
+    oid = parse_object_id(body.fragment_id, "fragment_id")
+    fid = str(oid)
+
+    def commit(session):
+        project = db["projects"].find_one({
+            "_id": pid, "user_id": user_id, "audiotool_project_id": {"$exists": False},
+        }, session=session)
+        if not project or fid not in project.get("fragment_ids", []):
+            raise HTTPException(404, "Project member not found")
+        ids = project["fragment_ids"]
+        members = {"user_id": user_id, "project_id": str(pid), "_id": {"$in": [ObjectId(i) for i in ids]}}
+        if (_removal_token(project) != body.removal_token
+                or db["fragments"].count_documents(members, session=session) != len(ids)):
+            raise HTTPException(409, "Project changed. Review the project and try again.")
+
+        dissolved = release_member(db, project, fid, session)
+        source = {"_id": oid, "user_id": user_id, "project_id": str(pid)}
+        change = {**UNLINK_PROJECT}
+        if not dissolved:
+            change["$addToSet"] = {"removed_project_ids": str(pid)}
+        elif len(ids) == 2:
+            # Remember the pair on both sides. A rescan may start from either end.
+            other = next(item for item in ids if item != fid)
+            change["$addToSet"] = {"separated_from": other}
+            db["fragments"].update_one(
+                {"_id": ObjectId(other), "user_id": user_id},
+                {"$addToSet": {"separated_from": fid}}, session=session)
+        if not db["fragments"].update_one(source, change, session=session).matched_count:
+            raise HTTPException(409, "Project changed. Review the project and try again.")
+        return {"dissolved": dissolved}
+
+    def remove():
+        with db.client.start_session() as session:
+            return session.with_transaction(commit)
+
+    return await asyncio.to_thread(remove)
+
+
 @router.get("/{project_id}")
 @limiter.limit("30/minute")
 async def get_project(request: Request, project_id: str, user_id: str = Depends(verify_firebase_token)):
@@ -277,6 +338,7 @@ async def get_project(request: Request, project_id: str, user_id: str = Depends(
         project = db["projects"].find_one({"_id": oid, "user_id": user_id})
         if not project:
             raise HTTPException(status_code=404, detail="Project not found")
+        project["removal_token"] = _removal_token(project)
         project["_id"] = str(project["_id"])
 
         fragment_ids = project.get("fragment_ids", [])

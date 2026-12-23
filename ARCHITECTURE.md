@@ -212,8 +212,9 @@ fragment's title, text, creator notes, timestamped comments, tags, emotions,
 themes, key and BPM, plus a hint for the user's match mode (strict,
 balanced or loose).
 
-The pipeline respects `no_group`: a fragment may stay ungrouped and is
-considered again later (see [Regrouping](#regrouping-and-reanalysis)).
+A `no_group` reply leaves an unassigned fragment available for later
+consideration. It does not undo a tool write or remove an existing member
+(see [Regrouping](#regrouping-and-reanalysis)).
 
 ### Producer Agent (`backend/agents/producer.py`)
 
@@ -245,11 +246,10 @@ Output, returned as JSON:
 }
 ```
 
-`needs_user_confirmation` is treated as `new_project`. When a fragment is
-close to fragments in two different projects, the Producer can return
-`bridge_projects` ("you may have written two halves of the same song"); the
-pipeline then merges both projects and the new fragment into one new
-project (`backend/api/pipeline/grouping.py`).
+The fallback in `backend/api/pipeline/grouping.py` can create a project
+or join one. It returns without writing for `needs_user_confirmation`
+and `bridge_projects`. Neither reply opens a confirmation prompt or
+merges projects. A tool call that already committed remains in effect.
 
 ### Memory Agent (`backend/agents/memory.py`)
 
@@ -317,7 +317,7 @@ the deployment configuration (`backend/deploy/cloudrun.env.yaml`) sets
 | Stage | `llm` (default when unset) | `fusion` | `hybrid` (deployed) |
 |---|---|---|---|
 | Candidates considered | Voyage text-vector neighbors at or above the similarity threshold | Up to 500 of the user's most recent fragments with an MS-CLAP audio vector | Voyage neighbors as in `llm`, plus the highest fusion scores over up to 500 recent fragments |
-| Creator note | Read by the agents as one input among others | Read only for an explicit instruction: "stands alone" is followed in code (no group); naming a place hands the fragment to the agent path | As in `llm`; explicit notes win |
+| Creator note | Read by the agents as one input among others | Read only for an explicit instruction: "stands alone" is followed in code (no group); naming a place hands the fragment to the agent path | The prompt gives explicit notes priority. Membership changes still require a valid placement |
 | Grouping decision | Memory and Producer agents | Code: `decide_grouping` in `backend/ranking/grouping.py`, fusion score against a fixed threshold | Memory and Producer agents, shown each neighbor's fusion score ("no score" without an audio vector) and what `decide_grouping` would choose |
 | Fragments without an audio vector | Agent path | Agent path, recorded as `llm_fallback` (the pipeline first waits up to 90 s for the upload's audio encoding) | Agent path, shown "no score" |
 | Narrative, project title, next action | Gemini | Gemini, given the decision; nothing it returns is read as a decision | Gemini; asked to name in the narrative any connection it groups on that the tags do not capture |
@@ -376,9 +376,8 @@ exactly the prompts they would get with the flag off.
 The routes record these edits whatever the flag: the tags route stores what
 was added and removed (`tag_edits`, last 20 per fragment), the title route
 stores the replaced title (`title_history`, last 10), and skipping a next
-action stores it (`skipped_actions`, last 20 per project). There is no route
-for moving a fragment between projects or rejecting a grouping, so grouping
-corrections are not part of the summary.
+action stores it (`skipped_actions`, last 20 per project). The edit summary does
+not include explicit removals from a project.
 
 This is prompt conditioning only. Model weights stay fixed, no ranking
 weight changes, and the behavioral guardrail described under
@@ -394,20 +393,29 @@ current thinking.
 ### Regrouping and reanalysis
 
 Saving a nonempty note or comment, or editing text, can trigger grouping
-again. During review, only the edited fragment's link fields are temporarily
-cleared. Its original project stays visible, and its partners remain assigned.
-If there is no new placement, the fragment returns to the same project. This
-covers a timeout, cancellation, an unusable decision, a proposal to recreate
-the same pair and an agent `no_group` reply. A new, unassigned fragment can
-still remain independent. In Fusion mode an explicit creator instruction
-to keep a take separate can still remove it from a project without a saved mix.
+again. Projects with a saved mix, completed actions or skipped actions keep
+their existing members. A new fragment can still join. Both create and
+attach check the previous project inside the membership transaction, even
+when a tool selects a neighbour or the musician saves during inference.
 
-After an actual move, the previous project drops the departing member. A
-mix that used that member is cleared. A project with fewer than two members
-dissolves. Reconciliation checks the current member list and mix before
-writing, so a failed proposal does not replace a newer saved mix with an
-older copy. The temporary link snapshot lives in memory. An abrupt process
-exit can still leave the project and the fragment out of sync.
+For an unprotected project, only the edited fragment's link fields are
+temporarily cleared. The project retains its ordered member list. A timeout,
+cancellation, unusable decision or agent abstention restores the link if
+no move committed. A successful move can dissolve a project left with fewer
+than two members. In Fusion mode only, an explicit standalone instruction
+can also separate a take from an unprotected project. An abrupt process
+exit can interrupt temporary link repair.
+
+**Remove from project** is the explicit control on ordinary project cards.
+The client reads the current project and confirms the consequences before
+`POST /api/projects/{id}/remove-fragment`. The transaction checks ownership,
+membership and a snapshot token covering the mix and action history. A stale
+confirmation cannot discard newer work. Removing a member clears a mix only
+if it used that member. With fewer than two members left, the project and
+its history are deleted. All fragments and their notes remain in the Library.
+Automatic grouping respects the excluded project on a removed fragment or
+the separated pair if the project dissolved. Audiotool mirrors use their
+own insertion and undo routes.
 
 `POST /api/fragments/{id}/reanalyze` (the refresh button) re-runs tagging
 and embedding, then grouping, and streams progress as newline-delimited

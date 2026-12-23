@@ -12,6 +12,7 @@ import os
 from bson import ObjectId
 
 from tools.model_mode import model_first
+from tools.project_store import has_saved_work
 
 logger = logging.getLogger(__name__)
 
@@ -51,17 +52,19 @@ def _finish_regroup(db, user_id: str, fragment_id: str, previous: dict) -> None:
     standalone = (decision.get("decided_by") == "creator_note"
                   and decision.get("note_reading") == "stands_alone")
     for _ in range(3):
-        project = projects.find_one(owner, {"fragment_ids": 1, "mix": 1})
+        project = projects.find_one(owner, {"fragment_ids": 1, "mix": 1, "completed_actions": 1, "skipped_actions": 1})
         if not project or fragment_id not in project.get("fragment_ids", []):
             return  # Another writer removed this member or project.
         # A completed agent write, concurrent move or deletion takes precedence.
-        separate = standalone and not project.get("mix")
+        separate = standalone and not has_saved_work(project)
         if not separate:
             restore = {"$set": {k: previous[k] for k in PROJECT_LINK_FIELDS if k in previous}}
             missing = {k: "" for k in PROJECT_LINK_FIELDS if k not in previous}
             if missing:
                 restore["$unset"] = missing
             fragments.update_one({**source, "project_id": {"$exists": False}}, restore)
+        if has_saved_work(project):
+            return
         # Another instance may be regrouping a sibling. Its temporarily
         # absent link is not evidence that the sibling left the project.
         ids = project["fragment_ids"]
@@ -81,6 +84,8 @@ def _finish_regroup(db, user_id: str, fragment_id: str, previous: dict) -> None:
 
         # Retry if another writer saved a different mix or changed membership.
         match = {**owner, "fragment_ids": ids, "mix": project.get("mix", {"$exists": False})}
+        for key in ("completed_actions", "skipped_actions"):
+            match[key] = project.get(key, {"$exists": False})
         if len(remaining) < 2:
             deleted = projects.delete_one(match)
             if deleted.deleted_count:
@@ -88,9 +93,6 @@ def _finish_regroup(db, user_id: str, fragment_id: str, previous: dict) -> None:
                 return
         else:
             change = {"$set": {"fragment_ids": remaining}}
-            mix = project.get("mix") or {}
-            if mix and not {mix.get("left"), mix.get("right")} <= retained:
-                change["$unset"] = {"mix": ""}
             if projects.update_one(match, change).matched_count:
                 return
     raise RuntimeError("Project changed repeatedly during regrouping")
@@ -145,6 +147,13 @@ async def _memory_and_project_locked(
     if not old_project_id:
         await _group_after_detach(db, user_id, fragment_id, t0, None, automatic=skip_if_grouped)
         return
+
+    # Do not even temporarily detach an arrangement the musician has worked on.
+    # A save during inference is checked again inside each membership transaction.
+    if ObjectId.is_valid(old_project_id):
+        project = db["projects"].find_one({"_id": ObjectId(old_project_id), "user_id": user_id})
+        if project and has_saved_work(project):
+            return
 
     # Keep the project visible and its other members assigned. This also
     # makes creating the same pair hit the normal already-grouped guard.

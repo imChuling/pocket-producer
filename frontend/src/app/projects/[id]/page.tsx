@@ -6,13 +6,13 @@ import { useRouter } from "next/navigation";
 import { ArrowLeft, Check, SkipForward } from "lucide-react";
 import { useAuth } from "@/hooks/use-auth";
 import { useProjectDetail } from "@/hooks/use-projects";
-import { apiPost } from "@/lib/api";
+import { apiFetch, apiPost } from "@/lib/api";
 import { RescueScore } from "@/components/rescue-score";
 import { ProjectIntelligence } from "@/components/project-intelligence";
 import { GuidedTour } from "@/components/guided-tour";
 import { ProjectMix } from "@/components/project-mix";
 import { FragmentCard } from "@/components/fragment-card";
-import type { NextAction } from "@/types";
+import type { NextAction, ProjectDetail } from "@/types";
 
 function NextActionCard({
   projectId,
@@ -100,6 +100,38 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
   const { user, loading: authLoading } = useAuth();
   const router = useRouter();
   const { project, loading, error, refresh } = useProjectDetail(id);
+  const [removing, setRemoving] = useState(false);
+  const [removalError, setRemovalError] = useState<string | null>(null);
+
+  async function removeFragment(fid: string) {
+    setRemoving(true);
+    setRemovalError(null);
+    try {
+      // The player may have saved a different mix since the page loaded.
+      const latest = await apiFetch<ProjectDetail & { removal_token: string }>(`/projects/${id}`);
+      const item = latest.fragments.find((f) => f._id === fid);
+      if (!item || !latest.removal_token) throw new Error("Project changed");
+      const dissolves = latest.fragment_ids.length <= 2;
+      const usesMix = latest.mix && (dissolves || [latest.mix.left, latest.mix.right].includes(fid));
+      const message = [
+        `Remove “${item.title || "this fragment"}” from “${latest.title}”?`,
+        dissolves && "This will dissolve the project and remove its action history.",
+        usesMix && "The saved mix will be lost.",
+        "All fragments and their notes will stay in your Library.",
+      ].filter(Boolean).join("\n");
+      if (!window.confirm(message)) return;
+      const result = await apiPost<{ dissolved: boolean }>(`/projects/${id}/remove-fragment`, {
+        fragment_id: fid, removal_token: latest.removal_token,
+      });
+      if (result.dissolved) router.replace("/projects");
+      else refresh();
+    } catch {
+      setRemovalError("Could not confirm removal. Check the latest project before trying again.");
+      refresh();
+    } finally {
+      setRemoving(false);
+    }
+  }
 
   useEffect(() => {
     if (!authLoading && !user) router.replace("/login");
@@ -201,7 +233,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
             <div className="space-y-5">
               {pair.length >= 2 && (
                 <ProjectMix
-                  key={project._id}
+                  key={project._id + ":" + pair.map((take) => take._id).join(",")}
                   id={project._id}
                   recordings={pair}
                   saved={project.mix}
@@ -280,9 +312,20 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
                 </span>
                 <div className="flex-1 h-px bg-gradient-to-r from-chalk to-transparent" />
               </div>
+              {removalError && <p role="alert" className="text-sm text-amber-700">{removalError}</p>}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {project.fragments.map((f) => (
-                  <FragmentCard key={f._id} fragment={f} onDeleted={refresh} onUpdated={refresh} />
+                  <FragmentCard
+                    key={f._id}
+                    fragment={f}
+                    onDeleted={refresh}
+                    onUpdated={refresh}
+                    removing={removing}
+                    onRemoveFromProject={
+                      project.audiotool_project_id || project.connection_types?.includes("audiotool_session")
+                        ? undefined : () => removeFragment(f._id)
+                    }
+                  />
                 ))}
               </div>
             </div>

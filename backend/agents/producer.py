@@ -115,8 +115,6 @@ async def attach_fragment_to_project(
         return _to_json({"error": f"'{project_id}' " + _INVALID_ID_HINT})
 
     def commit(session):
-        from api.pipeline.grouping import UNLINK_PROJECT
-
         options = {"session": session} if session is not None else {}
         projects, fragments = db["projects"], db["fragments"]
         target = {"_id": project_oid, "user_id": user_id}
@@ -124,7 +122,7 @@ async def attach_fragment_to_project(
         project = projects.find_one(target, **options)
         if not project or project.get("audiotool_project_id"):
             return {"error": "project_not_found"}
-        fragment = fragments.find_one(source, {"project_id": 1}, **options)
+        fragment = fragments.find_one(source, {"project_id": 1, "removed_project_ids": 1, "separated_from": 1}, **options)
         if not fragment:
             return {"error": "fragment_not_found"}
 
@@ -133,21 +131,22 @@ async def attach_fragment_to_project(
         if previous == project_id and fragment_id in project.get("fragment_ids", []):
             return success
         stale = dict.fromkeys(("next_action", "score_breakdown", "rescue_score", "sections"), "")
-        if previous and previous != project_id and ObjectId.is_valid(previous):
-            old = {"_id": ObjectId(previous), "user_id": user_id}
-            prior = projects.find_one(old, **options)
-            if prior and not prior.get("audiotool_project_id"):
-                others = {"user_id": user_id, "project_id": previous, "_id": {"$ne": fragment_oid}}
-                if fragments.count_documents(others, **options) < 2:
-                    projects.delete_one(old, **options)
-                    fragments.update_many(others, UNLINK_PROJECT, **options)
-                else:
-                    invalid = {**stale, "connection_reasons": "", "connection_types": ""}
-                    mix = prior.get("mix") or {}
-                    if fragment_id in (mix.get("left"), mix.get("right")):
-                        invalid["mix"] = ""
-                    projects.update_one(old, {"$pull": {"fragment_ids": fragment_id},
-                                              "$unset": invalid}, **options)
+        members = project.get("fragment_ids", [])
+        if (project_id in fragment.get("removed_project_ids", [])
+                or set(fragment.get("separated_from", [])) & set(members)):
+            return {"error": "separated_by_creator"}
+
+        if previous and ObjectId.is_valid(previous):
+            prior = projects.find_one({"_id": ObjectId(previous), "user_id": user_id}, **options)
+        else:
+            reserved = project_store.previous_projects(db, user_id, [fragment_id], session)
+            if len(reserved) > 1:
+                return {"error": "project_reserved"}
+            prior = reserved[0] if reserved else None
+        if prior and prior["_id"] != project_oid:
+            if prior.get("audiotool_project_id") or project_store.has_saved_work(prior):
+                return {"error": "project_reserved"}
+            project_store.release_member(db, prior, fragment_id, session)
 
         reasons = list(project.get("connection_reasons") or [])
         if connection_reason and connection_reason not in reasons:

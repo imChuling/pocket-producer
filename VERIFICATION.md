@@ -269,17 +269,18 @@ HF_HUB_OFFLINE=1 POCKET_RESEARCH_MODELS=1 python -m pytest -q tests/ranking/test
 
 ## Known limitations left open
 
-- **Regrouping.** Tests in `backend/tests/test_regroup_restore.py` and
-  `e2e/test_library_projects.py` cover failed proposals, an unchanged pair,
-  project visibility during note edits and a concurrent mix save. A
-  `bridge_projects` proposal alone leaves existing projects intact. The
-  per-user lock is local to one process. A crash during re-evaluation can
-  interrupt the link repair. These tests do not simulate a multi-instance
-  deployment or recovery after process death.
-- **Actual moves.** A committed move can dissolve a two-member project
-  or invalidate a mix in a larger one. Later agent failures do not roll
-  back an already committed placement. This also applies when a tool moves
-  a neighbour.
+- **Regrouping.** `backend/tests/test_regroup_restore.py` and
+  `e2e/test_library_projects.py` cover abstention, direct tool calls, new and
+  existing targets, and saves during inference. A mix or action history
+  protects existing members. Agent replies alone cannot merge projects.
+  A committed move from an unprotected project can still dissolve it.
+  The per-user lock is process-local. Mock transactions do not exercise
+  Atlas write-conflict retries, multiple instances or crash recovery.
+- **Explicit removal.** `e2e/library_project_browser.py` checks cancellation,
+  retention of an unrelated mix, a note edit and confirmed dissolution on
+  mobile and desktop. The API tests check ownership, stale confirmation
+  and automatic reattachment. The project and its history cannot be
+  restored through the UI after confirmed dissolution.
 
 - **Daily LLM allowance.** Only `/ingest` and `/intent` count against it.
   Reanalysis, text edits, notes, comments and the grouping endpoints also

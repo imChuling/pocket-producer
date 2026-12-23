@@ -22,10 +22,12 @@ import { timeAgo } from "@/lib/format";
 interface FragmentCardProps {
   fragment: Fragment;
   onDeleted?: () => void;
+  onRemoveFromProject?: () => void;
+  removing?: boolean;
   onUpdated?: () => void;
 }
 
-export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardProps) {
+export function FragmentCard({ fragment, onDeleted, onUpdated, onRemoveFromProject, removing }: FragmentCardProps) {
   const [deleting, setDeleting] = useState(false);
   const [reanalyzing, setReanalyzing] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -406,6 +408,16 @@ export function FragmentCard({ fragment, onDeleted, onUpdated }: FragmentCardPro
           </Link>
         )}
       </div>
+      {onRemoveFromProject && (
+        <button
+          type="button"
+          disabled={removing}
+          onClick={onRemoveFromProject}
+          className="text-xs text-gravel underline underline-offset-4 hover:text-obsidian disabled:opacity-40 cursor-pointer"
+        >
+          Remove from project
+        </button>
+      )}
     </motion.div>
   );
 }

@@ -11,6 +11,49 @@ from tools.library_review import grounded_action
 from tools.rescue_score import compute_rescue_score
 
 
+def has_saved_work(project):
+    return any(project.get(key) for key in ("mix", "completed_actions", "skipped_actions"))
+
+
+def previous_projects(db, user_id, ids, session):
+    # During inference the edited fragment may be temporarily unlinked. The
+    # project still owns it. Never mistake an Audiotool mirror for its owner.
+    return list(db["projects"].find({
+        "user_id": user_id, "fragment_ids": {"$in": ids},
+        "audiotool_project_id": {"$exists": False},
+    }, session=session))
+
+
+def release_member(db, project, fid, session):
+    """Update the old project inside the same transaction as the new link.
+
+    Callers must first check saved work or an explicit removal confirmation.
+    Count the project's members, including any sibling being reconsidered.
+    """
+    from api.pipeline.grouping import UNLINK_PROJECT
+
+    options = {"session": session} if session is not None else {}
+    owner = {"_id": project["_id"], "user_id": project["user_id"]}
+    remaining = [item for item in project["fragment_ids"] if item != fid]
+    if len(remaining) < 2:
+        db["projects"].delete_one(owner, **options)
+        db["fragments"].update_many(
+            {"user_id": project["user_id"], "project_id": str(project["_id"]),
+             "_id": {"$ne": ObjectId(fid)}}, UNLINK_PROJECT, **options)
+        return True
+
+    stale = dict.fromkeys(("next_action", "score_breakdown", "rescue_score", "sections",
+                           "connection_reasons", "connection_types"), "")
+    mix = project.get("mix") or {}
+    if fid in (mix.get("left"), mix.get("right")):
+        stale["mix"] = ""
+    db["projects"].update_one(owner, {
+        "$set": {"fragment_ids": remaining, "last_activity_at": datetime.now(UTC)},
+        "$unset": stale,
+    }, **options)
+    return False
+
+
 async def create(
     db, user_id, oids, title, connection_reason, connection_types, *,
     ready_audio_only=False, initial_mix=None
@@ -25,13 +68,9 @@ async def create(
         fragments = db["fragments"]
         if not oids or fragments.count_documents(owned, session=session) != len(oids):
             return {"error": "one_or_more_fragments_not_found"}
-        already = list(
-            fragments.find(
-                {**owned, "project_id": {"$exists": True}},
-                {"project_id": 1},
-                session=session,
-            )
-        )
+        fields = {"project_id": 1, "separated_from": 1}
+        members = list(fragments.find(owned, fields, session=session))
+        already = [m for m in members if m.get("project_id")]
         if already:
             return {
                 "project_id": str(already[0]["project_id"]),
@@ -40,11 +79,24 @@ async def create(
                 "attach_fragment_to_project for the remaining ones instead.",
             }
 
+        ids = [str(oid) for oid in oids]
+        if not ready_audio_only and any(
+            set(m.get("separated_from", [])) & set(ids) for m in members
+        ):
+            return {"error": "separated_by_creator"}
+        previous = previous_projects(db, user_id, ids, session)
+        for prior in previous:
+            if has_saved_work(prior) or len(set(prior["fragment_ids"]) & set(ids)) != 1:
+                return {"error": "project_reserved"}
+        for prior in previous:
+            fid = next(item for item in ids if item in prior["fragment_ids"])
+            release_member(db, prior, fid, session)
+
         now = datetime.now(UTC)
         project = {
             "user_id": user_id,
             "title": title.strip()[:80] or "Untitled Project",
-            "fragment_ids": [str(oid) for oid in oids],
+            "fragment_ids": ids,
             "connection_reasons": [connection_reason],
             "connection_types": sorted(set(connection_types)),
             "sections": [],

@@ -76,7 +76,7 @@ def library():
     db = {
         "projects": Collection([{
             "_id": pid, "user_id": "u1", "title": "Rain Song",
-            "fragment_ids": [str(a), str(b)], "completed_actions": [{"action": "Write a bridge"}],
+            "fragment_ids": [str(a), str(b)], "connection_reasons": ["same key"],
         }]),
         "fragments": Collection([
             {"_id": a, "user_id": "u1", **link},
@@ -112,7 +112,7 @@ def test_a_failed_regroup_restores_the_project_and_its_history(monkeypatch, libr
 
     (project,) = db["projects"].docs
     assert project["_id"] == pid
-    assert project["completed_actions"] == [{"action": "Write a bridge"}]
+    assert project["connection_reasons"] == ["same key"]
     assert sorted(project["fragment_ids"]) == sorted([a, b])
     for fid in (a, b):
         fragment = db["fragments"].find_one({"_id": ObjectId(fid)})
@@ -161,6 +161,11 @@ def test_attaching_to_another_project_leaves_the_previous_one(library):
             producer._current_db.reset(db_token)
             producer._current_user_id.reset(user_token)
 
+    db["projects"].docs[0]["completed_actions"] = [{"action": "Write a bridge"}]
+    assert json.loads(asyncio.run(attach()))["error"] == "project_reserved"
+    protected = db["projects"].find_one({"_id": pid})
+    assert protected["completed_actions"] == [{"action": "Write a bridge"}]
+    del db["projects"].docs[0]["completed_actions"]
     assert json.loads(asyncio.run(attach()))["attached"] is True
     assert json.loads(asyncio.run(attach()))["attached"] is True
     assert db["projects"].find_one({"_id": other})["connection_reasons"] == ["same groove"]
@@ -310,9 +315,10 @@ def test_regroup_preserves_saved_arrangement_without_a_new_placement(monkeypatch
 
     db, pid, a, b = library
     project = db["projects"].docs[0]
-    project.update(fragment_ids=[b, a], skipped_actions=["Try a new beat"],
-                   mix={"left": b, "right": a, "revision": 3, "offset_ms": -325})
+    project.update(fragment_ids=[b, a])
     original = deepcopy(project)
+    original.update(skipped_actions=["Try a new beat"],
+                    mix={"left": b, "right": a, "revision": 3, "offset_ms": -325})
     create = AsyncMock(return_value='{"error":"unexpected_creation"}')
     title = AsyncMock(return_value={"title": "Other"})
     monkeypatch.setattr(producer, "generate_project_title", title)
@@ -321,6 +327,7 @@ def test_regroup_preserves_saved_arrangement_without_a_new_placement(monkeypatch
                         AsyncMock(return_value={"error": "project_not_found"}))
 
     async def agent(*args):
+        project.update(original)
         if reply == "timeout":
             return None
         if reply == "missing_target":
@@ -338,7 +345,7 @@ def test_regroup_preserves_saved_arrangement_without_a_new_placement(monkeypatch
 
 
 @pytest.mark.parametrize("in_mix", [True, False])
-def test_successful_move_only_invalidates_a_mix_that_used_the_departing_take(
+def test_note_never_moves_members_of_a_saved_arrangement(
     monkeypatch, library, in_mix,
 ):
     db, pid, a, b = library
@@ -346,24 +353,21 @@ def test_successful_move_only_invalidates_a_mix_that_used_the_departing_take(
     db["fragments"].insert_one({"_id": ObjectId(c), "user_id": "u1", "project_id": str(pid)})
     mix = {"left": b, "right": a if in_mix else c, "revision": 5}
     db["projects"].docs[0].update(fragment_ids=[c, a, b], mix=mix)
-    target = str(ObjectId())
-
     async def agent(*args):
-        db["fragments"].update_one({"_id": ObjectId(a)}, {"$set": {"project_id": target}})
-        return None
+        pytest.fail("note edits should not start a regroup for a saved arrangement")
 
     _run(monkeypatch, db, a, agent)
     project = db["projects"].find_one({"_id": pid})
-    assert project["fragment_ids"] == [c, b]
-    assert project.get("mix") == (None if in_mix else mix)
-    assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == target
+    assert project["fragment_ids"] == [c, a, b]
+    assert project["mix"] == mix
+    assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == str(pid)
 
 
 def test_overlapping_regroups_do_not_dissolve_a_saved_pair(monkeypatch, library):
     db, pid, a, b = library
-    db["projects"].docs[0]["mix"] = {"left": a, "right": b, "revision": 7}
 
     async def agent(*args):
+        db["projects"].docs[0]["mix"] = {"left": a, "right": b, "revision": 7}
         # Another instance is re-evaluating b and its link is temporarily absent.
         db["fragments"].update_one({"_id": ObjectId(b)}, {"$unset": {"project_id": ""}})
         return {"decision": "no_group"}

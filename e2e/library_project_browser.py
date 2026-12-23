@@ -40,7 +40,7 @@ def setup(origin):
     from agents import producer
     from api import _clients
     from api.pipeline import processing
-    from api.routes import admin
+    from api.routes import admin, fragments
     from tools import embedding
 
     storage = _clients.get_gcs_client()
@@ -70,6 +70,7 @@ def setup(origin):
         return_value={"tags": ["gentle"], "themes": [], "style": [], "emotions": []}
     )
     admin.debounced_dna_update = AsyncMock()
+    fragments.debounced_dna_update = AsyncMock()
     return app, db, storage
 
 
@@ -174,9 +175,51 @@ def verify(page, origin, db, bucket, mobile):
         and db.projects.find_one()["fragment_ids"] == doc["fragment_ids"]
     )
     assert not db.fragments.find_one({"_id": ObjectId(ids[-1])}).get("project_id")
+    # Try cancellation, removal with an unaffected mix, then explicit dissolution.
+    saved = db.projects.find_one()["mix"]
+    remove = button("Remove from project")
+    expect(remove).to_have_count(4)
+    warnings = []
+
+    def respond(dialog):
+        warnings.append(dialog.message)
+        if len(warnings) == 1:
+            dialog.dismiss()
+        else:
+            dialog.accept()
+
+    page.on("dialog", respond)
+    remove.first.click()
+    expect(remove.first).to_be_enabled()
+    assert len(warnings) == 1 and len(db.projects.find_one()["fragment_ids"]) == 4
+    for count in [4, 3]:
+        members = db.projects.find_one()["fragment_ids"]
+        index = next(i for i, fid in enumerate(members) if fid not in (saved["left"], saved["right"]))
+        remove.nth(index).click()
+        expect(remove).to_have_count(count - 1)
+        assert "mix will be lost" not in warnings[-1]
+        assert db.projects.find_one()["mix"] == saved
+        expect(timing).to_have_value("340")
+
+    page.reload()
+    expect(remove).to_have_count(2)
+    button("Add note").first.click()
+    page.get_by_placeholder("Add context for the AI", exact=False).first.fill("Keep the timing")
+    with page.expect_response(lambda r: r.url.endswith("/notes") and r.request.method == "POST") as note:
+        button("Save").first.click()
+    assert note.value.ok
+    page.reload()
+    expect(button("Keep the timing").first).to_be_visible()
+    expect(timing).to_have_value("340")
+    remove.first.click()
+    page.wait_for_url(origin + "/projects")
+    assert "dissolve" in warnings[-1] and "mix will be lost" in warnings[-1]
+    assert db.projects.count_documents({}) == 0
+    assert db.fragments.count_documents({"project_id": {"$exists": False}}) == 5
+    assert db.fragments.count_documents({"notes": "Keep the timing"}) == 1
     assert not errors, errors
     print(
-        "PASS: five fragments, hybrid create/join/abstain, rescan, three audio choices and lyric, WAV intervals within 3ms",
+        "PASS: five fragments, hybrid create/join/abstain, rescan, three audio choices and lyric, WAV intervals within 3ms, protected note, cancel and remove",
         mobile,
     )
 
