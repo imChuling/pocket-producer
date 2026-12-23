@@ -393,25 +393,30 @@ current thinking.
 
 ### Regrouping and reanalysis
 
-Saving a note or comment, or editing a fragment's text, runs grouping
-again. The fragment first leaves its project (a project left with fewer
-than two fragments is dissolved), then the agents decide afresh. If the run
-returns no decision, raises at any point (including while executing the
-decision) or is cancelled, the project is restored with its history and with
-the members that still point to it; a placement the agents' tools already
-made stands. A server crash during the run is not covered, because the
-snapshot is held in memory.
+Saving a nonempty note or comment, or editing text, can trigger grouping
+again. During review, only the edited fragment's link fields are temporarily
+cleared. Its original project stays visible, and its partners remain assigned.
+If there is no new placement, the fragment returns to the same project. This
+covers a timeout, cancellation, an unusable decision, a proposal to recreate
+the same pair and an agent `no_group` reply. A new, unassigned fragment can
+still remain independent. In Fusion mode an explicit creator instruction
+to keep a take separate can still remove it from a project without a saved mix.
+
+After an actual move, the previous project drops the departing member. A
+mix that used that member is cleared. A project with fewer than two members
+dissolves. Reconciliation checks the current member list and mix before
+writing, so a failed proposal does not replace a newer saved mix with an
+older copy. The temporary link snapshot lives in memory. An abrupt process
+exit can still leave the project and the fragment out of sync.
 
 `POST /api/fragments/{id}/reanalyze` (the refresh button) re-runs tagging
 and embedding, then grouping, and streams progress as newline-delimited
 JSON with a heartbeat every 10 s. For a text fragment whose text the creator
-edited, it takes the text-edit path above. Otherwise the fragment leaves its
-project the same way and the agents decide afresh, unless tagging fell back to
-the librosa tags: then the model is likely unavailable, and the fragment keeps
-its project rather than risk dissolving it with nothing to rebuild. A failed
-attempt is retried, and the retry regroups again unless the failed attempt
-had already placed the fragment in a different project. A newly
-ingested fragment that a parallel run has already grouped keeps its project.
+edited, it takes the text-edit path above. Otherwise the same regrouping
+rules apply unless tagging fell back to the librosa tags. In that case the
+fragment keeps its project. A retry skips regrouping if the preceding run
+already placed the fragment in a different project. A newly ingested
+fragment that a parallel run already grouped keeps its project.
 
 `POST /api/reprocess-projects` runs grouping for every ready, ungrouped
 fragment that has an embedding. `POST /api/reset-projects` deletes the

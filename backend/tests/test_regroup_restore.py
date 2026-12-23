@@ -12,6 +12,9 @@ def _matches(doc, flt):
         if isinstance(want, dict) and "$exists" in want:
             if (key in doc) != want["$exists"]:
                 return False
+        elif isinstance(want, dict) and "$in" in want:
+            if doc.get(key) not in want["$in"]:
+                return False
         elif isinstance(want, dict) and "$ne" in want:
             if doc.get(key) == want["$ne"]:
                 return False
@@ -37,7 +40,9 @@ class Collection:
         self.docs.append(dict(doc))
 
     def delete_one(self, flt):
-        self.docs = [d for d in self.docs if not _matches(d, flt)][:]
+        before = len(self.docs)
+        self.docs = [d for d in self.docs if not _matches(d, flt)]
+        return SimpleNamespace(deleted_count=before - len(self.docs))
 
     def update_one(self, flt, update):
         for doc in self.docs:
@@ -171,16 +176,18 @@ def test_attaching_to_another_project_leaves_the_previous_one(library):
     assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == str(other)
 
 
-@pytest.mark.parametrize("table,method", [("projects", "update_one"), ("fragments", "update_many")])
-def test_partial_detach_restores_links_and_project(monkeypatch, library, table, method):
+@pytest.mark.parametrize("after_write", [False, True])
+def test_partial_detach_restores_links_and_project(monkeypatch, library, after_write):
     db, pid, a, b = library
-    original = getattr(db[table], method)
+    original = db["fragments"].update_one
 
     def fail_once(*args, **kwargs):
-        monkeypatch.setattr(db[table], method, original)
+        monkeypatch.setattr(db["fragments"], "update_one", original)
+        if after_write:
+            original(*args, **kwargs)
         raise RuntimeError("interrupted detach")
 
-    monkeypatch.setattr(db[table], method, fail_once)
+    monkeypatch.setattr(db["fragments"], "update_one", fail_once)
     with pytest.raises(RuntimeError, match="interrupted detach"):
         _run(monkeypatch, db, a, None)
     _assert_restored(db, pid, a, b)
@@ -289,3 +296,106 @@ def test_restored_project_keeps_musician_order(monkeypatch, library):
 
     _run(monkeypatch, db, a, abstain)
     assert db["projects"].find_one({"_id": pid})["fragment_ids"] == [b, a]
+
+
+@pytest.mark.parametrize("reply", [
+    "timeout", "bridge_projects", "no_group", "missing_target", "missing_partner",
+    "same_pair", "unknown",
+])
+def test_regroup_preserves_saved_arrangement_without_a_new_placement(monkeypatch, library, reply):
+    from copy import deepcopy
+    from unittest.mock import AsyncMock
+
+    from agents import producer
+
+    db, pid, a, b = library
+    project = db["projects"].docs[0]
+    project.update(fragment_ids=[b, a], skipped_actions=["Try a new beat"],
+                   mix={"left": b, "right": a, "revision": 3, "offset_ms": -325})
+    original = deepcopy(project)
+    create = AsyncMock(return_value='{"error":"unexpected_creation"}')
+    title = AsyncMock(return_value={"title": "Other"})
+    monkeypatch.setattr(producer, "generate_project_title", title)
+    monkeypatch.setattr(producer, "create_project_from_fragments", create)
+    monkeypatch.setattr(producer, "attach_fragment_to_project",
+                        AsyncMock(return_value={"error": "project_not_found"}))
+
+    async def agent(*args):
+        if reply == "timeout":
+            return None
+        if reply == "missing_target":
+            return {"decision": "join_project", "project_id": str(ObjectId())}
+        if reply == "missing_partner":
+            return {"decision": "new_project"}
+        if reply == "same_pair":
+            return {"decision": "new_project", "match_id": b}
+        return {"decision": reply}
+
+    _run(monkeypatch, db, a, agent)
+    _assert_restored(db, pid, a, b)
+    assert db["projects"].docs == [original]
+    create.assert_not_awaited()
+
+
+@pytest.mark.parametrize("in_mix", [True, False])
+def test_successful_move_only_invalidates_a_mix_that_used_the_departing_take(
+    monkeypatch, library, in_mix,
+):
+    db, pid, a, b = library
+    c = str(ObjectId())
+    db["fragments"].insert_one({"_id": ObjectId(c), "user_id": "u1", "project_id": str(pid)})
+    mix = {"left": b, "right": a if in_mix else c, "revision": 5}
+    db["projects"].docs[0].update(fragment_ids=[c, a, b], mix=mix)
+    target = str(ObjectId())
+
+    async def agent(*args):
+        db["fragments"].update_one({"_id": ObjectId(a)}, {"$set": {"project_id": target}})
+        return None
+
+    _run(monkeypatch, db, a, agent)
+    project = db["projects"].find_one({"_id": pid})
+    assert project["fragment_ids"] == [c, b]
+    assert project.get("mix") == (None if in_mix else mix)
+    assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == target
+
+
+def test_overlapping_regroups_do_not_dissolve_a_saved_pair(monkeypatch, library):
+    db, pid, a, b = library
+    db["projects"].docs[0]["mix"] = {"left": a, "right": b, "revision": 7}
+
+    async def agent(*args):
+        # Another instance is re-evaluating b and its link is temporarily absent.
+        db["fragments"].update_one({"_id": ObjectId(b)}, {"$unset": {"project_id": ""}})
+        return {"decision": "no_group"}
+
+    _run(monkeypatch, db, a, agent)
+    assert db["projects"].find_one({"_id": pid})["mix"]["revision"] == 7
+    assert db["fragments"].find_one({"_id": ObjectId(a)})["project_id"] == str(pid)
+
+
+def test_rejected_regroup_does_not_describe_a_saved_pair_as_standalone(monkeypatch, library):
+    db, pid, a, b = library
+    db["projects"].docs[0]["mix"] = {"left": a, "right": b, "revision": 1}
+
+    async def agent(*args):
+        return {"decision": "no_group", "narrative": "This one stands on its own."}
+
+    _run(monkeypatch, db, a, agent)
+    _assert_restored(db, pid, a, b)
+    assert "agent_narrative" not in db["fragments"].find_one({"_id": ObjectId(a)})
+
+
+def test_explicit_standalone_instruction_in_fusion_mode_without_a_mix(monkeypatch, library):
+    from api.pipeline import fusion_grouping, grouping
+
+    db, pid, a, b = library
+
+    async def standalone(_):
+        return "stands_alone"
+
+    monkeypatch.setenv("POCKET_GROUPING_MODE", "fusion")
+    monkeypatch.setattr(fusion_grouping, "read_creator_instruction", standalone)
+    asyncio.run(grouping._memory_and_project_locked(db, "u1", a, 0.0))
+    assert not db["projects"].docs
+    for fid in (a, b):
+        assert not db["fragments"].find_one({"_id": ObjectId(fid)}).get("project_id")

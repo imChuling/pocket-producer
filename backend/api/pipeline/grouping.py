@@ -31,91 +31,69 @@ def _set_step(db, fragment_id: str, user_id: str, step: str):
     )
 
 
-def _snapshot_for_regroup(db, user_id: str, old_project_id: str) -> dict:
-    """Save the project and all links before the first write can fail."""
-    project_oid = ObjectId(old_project_id) if ObjectId.is_valid(old_project_id) else None
-    project = (
-        db["projects"].find_one({"_id": project_oid, "user_id": user_id}) if project_oid else None
-    )
-    links = {}
-    for doc in db["fragments"].find(
-        {"user_id": user_id, "project_id": old_project_id}, dict.fromkeys(PROJECT_LINK_FIELDS, 1),
-    ):
-        links[str(doc["_id"])] = {k: doc[k] for k in PROJECT_LINK_FIELDS if k in doc}
+def _finish_regroup(db, user_id: str, fragment_id: str, previous: dict) -> None:
+    """Resolve the temporary unlink against the actual placement, not an agent reply.
 
-    return {"project": project, "links": links}
-
-
-def _detach_for_regroup(db, user_id: str, fragment_id: str, old_project_id: str) -> bool:
-    project_oid = ObjectId(old_project_id) if ObjectId.is_valid(old_project_id) else None
-    result = db["fragments"].update_one(
-        {"_id": ObjectId(fragment_id), "user_id": user_id, "project_id": old_project_id},
-        UNLINK_PROJECT,
-    )
-    if not result.matched_count:
-        # A concurrent move or deletion supersedes this regroup.
-        return False
-    if project_oid:
-        db["projects"].update_one(
-            {"_id": project_oid, "user_id": user_id}, {"$pull": {"fragment_ids": fragment_id}},
-        )
-    remaining = db["fragments"].count_documents({"user_id": user_id, "project_id": old_project_id})
-    if remaining < 2:
-        if project_oid:
-            db["projects"].delete_one({"_id": project_oid, "user_id": user_id})
-        if remaining == 1:
-            db["fragments"].update_many({"user_id": user_id, "project_id": old_project_id}, UNLINK_PROJECT)
-        logger.info("Dissolved project %s (only %d fragments left)", old_project_id, remaining)
-    return True
-
-
-def _restore_if_ungrouped(db, user_id: str, fragment_id: str, snapshot: dict | None) -> bool:
-    """Undo _detach_for_regroup when the agents produced no decision.
-
-    A failed or timed-out run must not cost the user a project. If the agents'
-    tools already placed the fragment somewhere, that placement stands.
+    The project and the other members stay in place throughout inference. Only
+    the edited fragment's link fields may need restoring. In particular, never
+    replace a concurrent mix save or a completed action with an old snapshot.
     """
-    if snapshot is None:
-        return False
-    current = db["fragments"].find_one(
-        {"_id": ObjectId(fragment_id), "user_id": user_id}, {"project_id": 1},
-    )
-    if current is None or current.get("project_id"):
-        return False
-    project = snapshot["project"]
-    if project is not None:
-        existing = db["projects"].find_one({"_id": project["_id"], "user_id": user_id}, {"_id": 1})
-        if not existing:
-            db["projects"].insert_one(project)
-    for fid, fields in snapshot["links"].items():
-        if fields and ObjectId.is_valid(fid):
-            db["fragments"].update_one(
-                {"_id": ObjectId(fid), "user_id": user_id, "project_id": {"$exists": False}},
-                {"$set": fields},
+    pid = previous["project_id"]
+    if not ObjectId.is_valid(pid):
+        return
+    projects, fragments = db["projects"], db["fragments"]
+    owner = {"_id": ObjectId(pid), "user_id": user_id}
+    source = {"_id": ObjectId(fragment_id), "user_id": user_id}
+    # An explicit creator instruction in Fusion mode can still separate an
+    # unsaved pair. An ordinary abstention does not request a membership edit.
+    current = fragments.find_one(source, {"grouping_decision": 1})
+    decision = (current or {}).get("grouping_decision") or {}
+    standalone = (decision.get("decided_by") == "creator_note"
+                  and decision.get("note_reading") == "stands_alone")
+    for _ in range(3):
+        project = projects.find_one(owner, {"fragment_ids": 1, "mix": 1})
+        if not project or fragment_id not in project.get("fragment_ids", []):
+            return  # Another writer removed this member or project.
+        # A completed agent write, concurrent move or deletion takes precedence.
+        separate = standalone and not project.get("mix")
+        if not separate:
+            restore = {"$set": {k: previous[k] for k in PROJECT_LINK_FIELDS if k in previous}}
+            missing = {k: "" for k in PROJECT_LINK_FIELDS if k not in previous}
+            if missing:
+                restore["$unset"] = missing
+            fragments.update_one({**source, "project_id": {"$exists": False}}, restore)
+        # Another instance may be regrouping a sibling. Its temporarily
+        # absent link is not evidence that the sibling left the project.
+        ids = project["fragment_ids"]
+        members = fragments.find(
+            {"user_id": user_id, "_id": {"$in": [ObjectId(i) for i in ids if ObjectId.is_valid(i)]}},
+            {"project_id": 1},
+        )
+        retained = {
+            str(m["_id"]) for m in members
+            if m.get("project_id") == pid or (
+                not m.get("project_id") and not (separate and str(m["_id"]) == fragment_id)
             )
-    if project is None:
-        return True
-    # The run may have moved or deleted a sibling meanwhile: list only the
-    # fragments that point here, and dissolve if fewer than two are left.
-    project_id = str(project["_id"])
-    members = [
-        str(doc["_id"])
-        for doc in db["fragments"].find({"user_id": user_id, "project_id": project_id}, {"_id": 1})
-    ]
-    # Database collection order is not the order of takes in the arrangement.
-    current_ids = set(members)
-    ordered = [fid for fid in project.get("fragment_ids", []) if fid in current_ids]
-    members = list(dict.fromkeys(ordered + members))
-    if len(members) < 2:
-        db["projects"].delete_one({"_id": project["_id"], "user_id": user_id})
-        db["fragments"].update_many({"user_id": user_id, "project_id": project_id}, UNLINK_PROJECT)
-        logger.info("No grouping decision for %s; its project could not be kept", fragment_id)
-        return False
-    db["projects"].update_one(
-        {"_id": project["_id"], "user_id": user_id}, {"$set": {"fragment_ids": members}},
-    )
-    logger.info("No grouping decision for %s; restored its project", fragment_id)
-    return True
+        }
+        remaining = [fid for fid in ids if fid in retained]
+        if len(remaining) >= 2 and remaining == ids:
+            return
+
+        # Retry if another writer saved a different mix or changed membership.
+        match = {**owner, "fragment_ids": ids, "mix": project.get("mix", {"$exists": False})}
+        if len(remaining) < 2:
+            deleted = projects.delete_one(match)
+            if deleted.deleted_count:
+                fragments.update_many({"user_id": user_id, "project_id": pid}, UNLINK_PROJECT)
+                return
+        else:
+            change = {"$set": {"fragment_ids": remaining}}
+            mix = project.get("mix") or {}
+            if mix and not {mix.get("left"), mix.get("right")} <= retained:
+                change["$unset"] = {"mix": ""}
+            if projects.update_one(match, change).matched_count:
+                return
+    raise RuntimeError("Project changed repeatedly during regrouping")
 
 
 async def memory_and_project(
@@ -157,38 +135,38 @@ async def _memory_and_project_locked(
     existing = await asyncio.to_thread(
         db["fragments"].find_one,
         {"_id": ObjectId(fragment_id), "user_id": user_id},
-        {"_id": 1, "project_id": 1},
+        dict.fromkeys(PROJECT_LINK_FIELDS, 1),
     )
     old_project_id = existing.get("project_id") if existing else None
     if old_project_id and skip_if_grouped:
         _set_step(db, fragment_id, user_id, "Grouped into a project")
         logger.info("Fragment %s already grouped into %s by a sibling run, skipping", fragment_id, old_project_id)
         return
-    snapshot = None
-    if old_project_id:
-        logger.info("Fragment %s removing from project %s for re-evaluation", fragment_id, old_project_id)
-        snapshot = await asyncio.to_thread(_snapshot_for_regroup, db, user_id, old_project_id)
+    if not old_project_id:
+        await _group_after_detach(db, user_id, fragment_id, t0, None, automatic=skip_if_grouped)
+        return
 
+    # Keep the project visible and its other members assigned. This also
+    # makes creating the same pair hit the normal already-grouped guard.
     try:
-        if old_project_id and not _detach_for_regroup(db, user_id, fragment_id, old_project_id):
-            return
-        await _group_after_detach(
-            db, user_id, fragment_id, t0, snapshot,
-            automatic=skip_if_grouped and old_project_id is None,
+        unlinked = db["fragments"].update_one(
+            {"_id": ObjectId(fragment_id), "user_id": user_id, "project_id": old_project_id},
+            UNLINK_PROJECT,
         )
+        if not unlinked.matched_count:
+            return
+        await _group_after_detach(db, user_id, fragment_id, t0, old_project_id)
     except BaseException:
-        # Any failure during or after detach, including cancellation, gives the
-        # fragment its project back unless something already placed it. A
-        # failing restore is logged so it does not hide the original error.
         try:
-            _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+            _finish_regroup(db, user_id, fragment_id, existing)
         except Exception:
             logger.exception("Restoring the project of %s failed", fragment_id)
         raise
+    _finish_regroup(db, user_id, fragment_id, existing)
 
 
 async def _group_after_detach(
-    db, user_id: str, fragment_id: str, t0: float, snapshot: dict | None, *, automatic=False,
+    db, user_id: str, fragment_id: str, t0: float, old_project_id: str | None, *, automatic=False,
 ):
     import importlib
     import time
@@ -239,8 +217,6 @@ async def _group_after_detach(
         # A timeout or an empty reply is not a decision: record nothing about
         # agreement with the fusion rule, and give back a detached project.
         HYBRID.set(None)
-        if _restore_if_ungrouped(db, user_id, fragment_id, snapshot):
-            return
     logger.info(
         "Grouping finished for %s after %.1fs, decision=%s",
         fragment_id, time.monotonic() - t0, (result or {}).get("decision"),
@@ -299,7 +275,9 @@ async def _group_after_detach(
 
     # An ambiguous bridge is not permission to delete existing projects.
     if action in ("bridge_projects", "needs_user_confirmation"):
-        _restore_if_ungrouped(db, user_id, fragment_id, snapshot)
+        return
+    if action == "join_project" and old_project_id and target_project_id == old_project_id:
+        # The original membership is still reserved. Preserve its history.
         return
     if action == "new_project" and not group_ids and result.get("match_id"):
         group_ids = [result["match_id"]]

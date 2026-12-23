@@ -113,6 +113,8 @@ class Collection:
         self.sets.append(update.get("$set", {}))
         doc = self.docs.get(flt.get("_id"))
         if doc is not None:
+            for key in update.get("$unset", {}):
+                doc.pop(key, None)
             doc.update(update.get("$set", {}))
         return SimpleNamespace(matched_count=int(doc is not None))
 
@@ -339,33 +341,36 @@ def test_temporal_proximity_mixes_naive_and_aware_datetimes():
     assert _temporal_proximity(naive, "2026-11-17T20:00:00Z") == 1.0
 
 
-def test_regrouping_takes_the_fragment_out_of_its_old_project(monkeypatch):
+def test_regrouping_keeps_the_old_project_until_a_move_is_committed(monkeypatch):
+    from unittest.mock import Mock
+
     import agents
     from api.pipeline import grouping
 
     monkeypatch.delenv("POCKET_GROUPING_MODE", raising=False)
+    pid = ObjectId()
+    source = fragment_doc(project=str(pid))
+    sibling = fragment_doc(project=str(pid))
+    members = [source, sibling]
+    ids = [str(m["_id"]) for m in members]
+    projects = Mock()
+    projects.find_one.return_value = {"fragment_ids": ids}
+    fragments = Collection(members)
+    fragments.find = lambda flt, projection=None: members
+    seen = []
 
     async def agent_path(db, user_id, fragment_id):
+        seen.append(fragment_id)
+        assert "project_id" not in source
+        assert sibling["project_id"] == str(pid)
+        projects.update_one.assert_not_called()
+        projects.delete_one.assert_not_called()
         return None
 
     monkeypatch.setattr(agents, "group_fragment_with_agents", agent_path)
-    project_id = str(ObjectId())
-    source = fragment_doc(project=project_id)
-    fragments = Collection([source])
-    fragments.count_documents = lambda flt: 2
-    fragments.find = lambda flt, projection=None: []
-
-    class Projects:
-        updates = []
-
-        def update_one(self, flt, update):
-            self.updates.append((flt, update))
-
-        def find_one(self, flt, projection=None):
-            return {"rescue_score": 50}
-
-    projects = Projects()
     db = {"fragments": fragments, "projects": projects}
-    asyncio.run(grouping._memory_and_project_locked(db, "u1", str(source["_id"]), 0.0))
-    pull = {"$pull": {"fragment_ids": str(source["_id"])}}
-    assert projects.updates == [({"_id": ObjectId(project_id), "user_id": "u1"}, pull)]
+    asyncio.run(grouping._memory_and_project_locked(db, "u1", ids[0], 0.0))
+    assert seen == [ids[0]]
+    assert source["project_id"] == str(pid)
+    projects.update_one.assert_not_called()
+    projects.delete_one.assert_not_called()

@@ -269,18 +269,18 @@ HF_HUB_OFFLINE=1 POCKET_RESEARCH_MODELS=1 python -m pytest -q tests/ranking/test
 
 ## Known limitations left open
 
-Found in a code review on 2026-11-30 and not fixed in this version.
+- **Regrouping.** Tests in `backend/tests/test_regroup_restore.py` and
+  `e2e/test_library_projects.py` cover failed proposals, an unchanged pair,
+  project visibility during note edits and a concurrent mix save. A
+  `bridge_projects` proposal alone leaves existing projects intact. The
+  per-user lock is local to one process. A crash during re-evaluation can
+  interrupt the link repair. These tests do not simulate a multi-instance
+  deployment or recovery after process death.
+- **Actual moves.** A committed move can dissolve a two-member project
+  or invalidate a mix in a larger one. Later agent failures do not roll
+  back an already committed placement. This also applies when a tool moves
+  a neighbour.
 
-- **Regrouping a two-fragment project replaces it.** When a fragment of a
-  two-fragment project is regrouped, the project is dissolved before the
-  agents decide, so a successful decision creates a new project: a new id
-  and title, without the old completed and skipped actions.
-- **Moving a neighbour.** When the agents attach a fragment that sits in a
-  two-fragment project, that project is dissolved, as in regrouping. If the
-  same run then fails, only the regrouped fragment's own project is restored.
-- **Bridging projects.** The off-contract `bridge_projects` path deletes the
-  bridged projects before it names the merged one; a failure in between
-  loses them, and the restore does not cover them.
 - **Daily LLM allowance.** Only `/ingest` and `/intent` count against it.
   Reanalysis, text edits, notes, comments and the grouping endpoints also
   call the model. Rate limits are keyed on a hash of the bearer token, so a

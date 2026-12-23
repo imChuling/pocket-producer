@@ -166,3 +166,80 @@ def test_recheck_walks_multiple_pages_and_recovers_abandoned_grouping(
     result = asyncio.run(admin.reprocess_projects.__wrapped__(None, "me"))
     assert [call.args[2] for call in group.await_args_list] == expected
     assert pending not in expected and result["processed"] == 102
+
+
+def test_note_keeps_project_visible_and_preserves_a_concurrent_mix_edit(library, monkeypatch):
+    import agents
+    from api.pipeline import fusion_grouping
+    from api.routes import fragments
+
+    db = library
+    pid = ObjectId()
+    a, b = [add(db, project_id=str(pid)) for _ in range(2)]
+    db.projects.insert_one(dict(_id=pid, user_id="me", fragment_ids=[b, a], title="Duet",
+                                completed_actions=["Track piano"]))
+    monkeypatch.setattr(fragments, "get_db", lambda: db)
+    monkeypatch.setattr(fragments, "debounced_dna_update", AsyncMock())
+    monkeypatch.setattr(fusion_grouping, "prepare_hybrid", AsyncMock(return_value=None))
+    seen = []
+
+    async def save(revision):
+        body = projects.MixSettings(left=b, right=a, balance=36, loop=False,
+                                    offset_ms=100 * revision, revision=revision)
+        return await projects.save_mix.__wrapped__(None, str(pid), body, "me")
+
+    async def agent(*args):
+        seen.append(db.projects.find_one({"_id": pid}))
+        await save(1)
+        return {"decision": "no_group"}
+
+    async def edit():
+        await save(0)
+        body = fragments.NotesUpdateRequest(notes="Keep the guitar quiet")
+        await fragments.update_fragment_notes.__wrapped__(None, a, body, "me")
+        await asyncio.gather(*list(fragments._background_tasks))
+
+    monkeypatch.setattr(agents, "group_fragment_with_agents", agent)
+    asyncio.run(edit())
+    assert len(seen) == 1 and seen[0] and seen[0]["fragment_ids"] == [b, a]
+    project = db.projects.find_one({"_id": pid})
+    assert project["mix"]["revision"] == 2 and project["mix"]["offset_ms"] == 100
+    assert project["completed_actions"] == ["Track piano"]
+    assert db.fragments.count_documents({"project_id": str(pid)}) == 2
+    assert db.fragments.find_one({"_id": ObjectId(a)})["notes"] == "Keep the guitar quiet"
+
+
+def test_direct_producer_cannot_recreate_the_same_pair(library, monkeypatch):
+    from contextlib import nullcontext
+    from types import SimpleNamespace
+    import json
+
+    import agents
+    from agents import producer
+
+    db = library
+    pid = ObjectId()
+    a, b = [add(db, project_id=str(pid)) for _ in range(2)]
+    original = dict(_id=pid, user_id="me", fragment_ids=[b, a], title="Duet",
+                    completed_actions=["Intro"], mix={"left": b, "right": a, "revision": 4})
+    db.projects.insert_one(original)
+    monkeypatch.setenv("POCKET_GROUPING_MODE", "llm")
+    monkeypatch.setattr(db.client, "start_session", lambda: nullcontext(
+        SimpleNamespace(with_transaction=lambda fn: fn(None))))
+
+    async def agent(db, user_id, fragment_id):
+        db_token = producer._current_db.set(db)
+        user_token = producer._current_user_id.set(user_id)
+        try:
+            reply = json.loads(await producer.create_project_from_fragments(
+                "Replacement", [a, b], "same key", ["same_song_candidate"]))
+            assert reply["already_grouped"] and reply["project_id"] == str(pid)
+        finally:
+            producer._current_user_id.reset(user_token)
+            producer._current_db.reset(db_token)
+        return {"decision": "join_project", "project_id": str(pid)}
+
+    monkeypatch.setattr(agents, "group_fragment_with_agents", agent)
+    asyncio.run(grouping._memory_and_project_locked(db, "me", a, 0))
+    assert list(db.projects.find()) == [original]
+    assert db.fragments.count_documents({"project_id": str(pid)}) == 2
