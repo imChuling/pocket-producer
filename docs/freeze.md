@@ -1,17 +1,26 @@
-# Library-first release
+# Library-first release candidate
 
-The local tag `library-first-v1.0.0` freezes the existing capture, library, project and optional Audiotool workflows. See [Library and Projects](library-first.md) for behavior and [R25](release-r25.md) for the earlier research configuration.
+The tested code revision is `79c5d283f183`. It includes the project membership safeguards and the confirmation for permanent deletion. See [Library and Projects](library-first.md) for the workflow and [R25](release-r25.md) for the earlier research configuration.
 
-The default grouping decision stays with Memory and Producer. Hybrid mode uses Fusion as supporting evidence. Project Fit and its cross-section calibration are optional local experiments. No new model is activated by this release. Session ranking, source audio, timing and UI behavior are unchanged by the packaging work.
+**Remove from project** keeps the fragment and its original recording in the Library. The app has no control to add the fragment back to that project. Check the confirmation for effects on the saved mix and project history. **Delete fragment** permanently deletes the Library item and requests deletion of its recording. The trash button is visible on touchscreens and requires confirmation.
+
+Memory and Producer still decide grouping in the default workflow. Hybrid mode uses Fusion as supporting evidence. Project Fit and its cross-section calibration remain optional local experiments. This candidate does not change the ranking models or published research results.
 
 ## Restore and check
 
-1. For the original freeze, use the tag if available or commit `7ea536e` in the original repository. A source archive can be extracted without Git. Current documentation includes later setup corrections.
+1. In a clone containing the tested code, use `git worktree add --detach ../pocket-producer-check 79c5d283f183`. The older local tag `library-first-v1.0.0` at `7ea536e` predates these safeguards.
 2. Follow the [clean checkout instructions](../README.md#verify-a-clean-checkout) and [production build check](../VERIFICATION.md#frontend-production-build). The public tests use local substitutes. A connected app requires your own service configuration.
 3. For extended acceptance tests, install the [additional dependencies](release-r25.md) and follow the [offline verification steps](library-first.md#offline-verification). The optional COCOLA tests require a sibling checkout and checkpoint. Paper text checks require a separately held copy of the manuscript.
 
 ## Source distribution
 
-From a clone containing the original freeze, export tracked files with `git archive --format=tar.gz --prefix=pocket-producer/ -o ../source.tar.gz 7ea536e`. Use `HEAD` instead to include subsequent documentation fixes. Inspect the file list before sharing. Keep personal recordings, owner exports, local checkpoints, licensed research inputs, credentials, manuscript sources, private logs and full-history bundles outside the distribution.
+To include this updated guide, run the following from the repository root at the candidate checkout. The first command verifies that only this guide may differ from the tested revision.
 
-The tag records local verification. It makes no change to a hosted application or to published results.
+```sh
+git diff --exit-code 79c5d283f183 HEAD -- . ':(exclude)docs/freeze.md' &&
+  git archive --format=tar.gz --prefix=pocket-producer/ -o ../source.tar.gz HEAD
+```
+
+Inspect the file list before sharing. Keep personal recordings, owner exports, local checkpoints, licensed research inputs, credentials, manuscript sources, private logs and full-history bundles outside the distribution.
+
+Local verification does not establish which version is running on the hosted application.
