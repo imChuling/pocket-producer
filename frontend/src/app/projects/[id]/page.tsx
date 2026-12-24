@@ -118,6 +118,7 @@ export default function ProjectDetailPage({ params }: { params: Promise<{ id: st
         dissolves && "This will dissolve the project and remove its action history.",
         usesMix && "The saved mix will be lost.",
         "All fragments and their notes will stay in your Library.",
+        !dissolves && "You cannot add this fragment back to this project in the app.",
       ].filter(Boolean).join("\n");
       if (!window.confirm(message)) return;
       const result = await apiPost<{ dissolved: boolean }>(`/projects/${id}/remove-fragment`, {

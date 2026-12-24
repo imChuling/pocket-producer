@@ -175,6 +175,16 @@ def verify(page, origin, db, bucket, mobile):
         and db.projects.find_one()["fragment_ids"] == doc["fragment_ids"]
     )
     assert not db.fragments.find_one({"_id": ObjectId(ids[-1])}).get("project_id")
+    # The startup probe creates a handle without uploading a file.
+    def stored_audio():
+        return {key: blob.data for key, blob in bucket.files.items() if hasattr(blob, "data")}
+
+    original_audio = stored_audio()
+    recordings = {
+        str(f["_id"]): f["audio_url"].removeprefix("gs://offline/")
+        for f in db.fragments.find({"type": "audio"})
+    }
+    assert len(original_audio) == 4 and set(original_audio) == set(recordings.values())
     # Try cancellation, removal with an unaffected mix, then explicit dissolution.
     saved = db.projects.find_one()["mix"]
     remove = button("Remove from project")
@@ -192,6 +202,7 @@ def verify(page, origin, db, bucket, mobile):
     remove.first.click()
     expect(remove.first).to_be_enabled()
     assert len(warnings) == 1 and len(db.projects.find_one()["fragment_ids"]) == 4
+    assert "cannot add" in warnings[0] and "back to this project" in warnings[0]
     for count in [4, 3]:
         members = db.projects.find_one()["fragment_ids"]
         index = next(i for i, fid in enumerate(members) if fid not in (saved["left"], saved["right"]))
@@ -203,6 +214,28 @@ def verify(page, origin, db, bucket, mobile):
 
     page.reload()
     expect(remove).to_have_count(2)
+    # Playwright's visibility check alone accepts a fully transparent button.
+    delete = button("Delete fragment").first
+    delete.scroll_into_view_if_needed()
+    expect(delete.locator("..")).to_have_css("opacity", "1")
+    expect(delete).to_have_css("opacity", "1")
+    deletes = []
+    page.on("request", lambda r: deletes.append(r.url) if r.url.endswith("/delete") else None)
+    page.remove_listener("dialog", respond)
+
+    def cancel_delete(dialog):
+        warnings.append(dialog.message)
+        dialog.dismiss()
+
+    page.once("dialog", cancel_delete)
+    activate_delete = delete.tap if mobile else delete.click
+    activate_delete()
+    assert "Permanently delete" in warnings[-1] and "cannot be undone" in warnings[-1]
+    page.on("dialog", respond)
+    expect(remove).to_have_count(2)
+    assert not deletes and db.fragments.count_documents({}) == 5
+    assert stored_audio() == original_audio
+    assert db.projects.find_one()["mix"] == saved
     button("Add note").first.click()
     page.get_by_placeholder("Add context for the AI", exact=False).first.fill("Keep the timing")
     with page.expect_response(lambda r: r.url.endswith("/notes") and r.request.method == "POST") as note:
@@ -217,9 +250,21 @@ def verify(page, origin, db, bucket, mobile):
     assert db.projects.count_documents({}) == 0
     assert db.fragments.count_documents({"project_id": {"$exists": False}}) == 5
     assert db.fragments.count_documents({"notes": "Keep the timing"}) == 1
+    assert stored_audio() == original_audio
+    # Explicitly confirm deletion on a Library card using the isolated fixture.
+    page.goto(origin + "/capture#library")
+    expect(button("Delete fragment")).to_have_count(5)
+    with page.expect_response(lambda r: r.url.endswith("/delete") and r.request.method == "POST") as deleted:
+        activate_delete()
+    assert "Permanently delete" in warnings[-1] and deleted.value.ok
+    expect(button("Delete fragment")).to_have_count(4)
+    assert len(deletes) == 1 and db.fragments.count_documents({}) == 4
+    deleted_id = deletes[0].split("/")[-2]
+    assert not db.fragments.find_one({"_id": ObjectId(deleted_id)})
+    assert stored_audio() == {k: data for k, data in original_audio.items() if k != recordings[deleted_id]}
     assert not errors, errors
     print(
-        "PASS: five fragments, hybrid create/join/abstain, rescan, three audio choices and lyric, WAV intervals within 3ms, protected note, cancel and remove",
+        "PASS: five fragments, hybrid create/join/abstain, rescan, three audio choices and lyric, WAV intervals within 3ms, protected note, cancel and remove, visible delete, cancel and confirm",
         mobile,
     )
 

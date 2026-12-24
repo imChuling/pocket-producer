@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
-  Loader2, FileText, X, Lightbulb, RefreshCw, GitMerge,
+  Loader2, FileText, Trash2, Lightbulb, RefreshCw, GitMerge,
 } from "lucide-react";
 import { motion, AnimatePresence } from "motion/react";
 import { apiPost } from "@/lib/api";
@@ -103,6 +103,14 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, onRemoveFromProje
   const [deleteError, setDeleteError] = useState<string | null>(null);
 
   async function handleDelete() {
+    const name = fragment.title || (isAudio ? "this recording" : "this fragment");
+    const warning = [
+      `Permanently delete “${name}” from your Library and all projects?`,
+      isAudio && "The original recording will be deleted.",
+      "This cannot be undone.",
+    ].filter(Boolean).join("\n");
+    if (!window.confirm(warning)) return;
+
     setDeleting(true);
     setDeleteError(null);
     try {
@@ -193,7 +201,7 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, onRemoveFromProje
       }}
     >
       {/* Action buttons */}
-      <div className="absolute top-3 right-3 flex items-center gap-1 opacity-0 group-hover:opacity-100 transition-all">
+      <div className="absolute top-3 right-3 flex items-center gap-1">
         <button
           onClick={handleReanalyze}
           disabled={reanalyzing}
@@ -203,11 +211,13 @@ export function FragmentCard({ fragment, onDeleted, onUpdated, onRemoveFromProje
           <RefreshCw size={13} className={`text-slate ${reanalyzing ? "animate-spin" : ""}`} />
         </button>
         <button
+          type="button"
+          title="Permanently delete from Library"
           onClick={handleDelete}
-          className="p-1.5 rounded-full hover:bg-powder transition-colors cursor-pointer btn-press"
+          className="p-2 rounded-full hover:bg-powder transition-colors cursor-pointer btn-press"
           aria-label="Delete fragment"
         >
-          <X size={13} className="text-slate" />
+          <Trash2 size={16} className="text-gravel" />
         </button>
       </div>
 

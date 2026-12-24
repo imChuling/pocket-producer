@@ -42,6 +42,13 @@ def wait_until(condition, timeout=30):
 
 
 class LocalBlob:
+    def __init__(self, files, key):
+        self.files = files
+        self.key = key
+
+    def delete(self):
+        del self.files[self.key]
+
     def upload_from_file(self, stream, **_):
         self.data = stream.read()
         self.size = len(self.data)
@@ -64,7 +71,7 @@ class LocalBucket:
         return self
 
     def blob(self, key):
-        return self.files.setdefault(key, LocalBlob())
+        return self.files.setdefault(key, LocalBlob(self.files, key))
 
 
 def api_fixture(origin):

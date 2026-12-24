@@ -93,7 +93,41 @@ it("gives the next audition or recording exclusive use of playback", async () =>
 });
 
 describe("FragmentCard delete", () => {
+  it("keeps the recording and sends no request if deletion is cancelled", async () => {
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal("confirm", confirm);
+    const onDeleted = vi.fn();
+    render(<FragmentCard fragment={{ ...textFragment, type: "audio", audio_url: "/take" }} onDeleted={onDeleted} />);
+    const button = screen.getByRole("button", { name: /delete fragment/i });
+
+    await userEvent.click(button);
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/permanently delete.*Rain line.*Library/i));
+    expect(confirm).toHaveBeenCalledWith(expect.stringMatching(/original recording will be deleted/i));
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("cannot be undone"));
+    expect(apiPost).not.toHaveBeenCalled();
+    expect(onDeleted).not.toHaveBeenCalled();
+    expect(button).toBeVisible();
+  });
+
+  it("deletes only the confirmed fragment, including when activated by keyboard", async () => {
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal("confirm", confirm);
+    apiPost.mockResolvedValueOnce({});
+    const onDeleted = vi.fn();
+    render(<FragmentCard fragment={textFragment} onDeleted={onDeleted} />);
+
+    screen.getByRole("button", { name: /delete fragment/i }).focus();
+    await userEvent.keyboard("{Enter}");
+
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(apiPost).toHaveBeenCalledExactlyOnceWith("/fragments/f1/delete", {});
+    expect(onDeleted).toHaveBeenCalledOnce();
+  });
+
   it("says so when a delete fails", async () => {
+    vi.stubGlobal("confirm", () => true);
     apiPost.mockRejectedValueOnce(new Error("network"));
     const onDeleted = vi.fn();
     render(<FragmentCard fragment={textFragment} onDeleted={onDeleted} />);
