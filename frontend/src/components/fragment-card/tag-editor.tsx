@@ -174,7 +174,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
           {tag}
           <button
             onClick={() => removeTag(tag, "emotions")}
-            className="opacity-0 group-hover/tag:opacity-100 hover:text-obsidian transition-opacity cursor-pointer -mr-1 flex-shrink-0"
+            className="opacity-0 group-hover/tag:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:text-obsidian transition-opacity cursor-pointer -mr-1 flex-shrink-0"
             aria-label={`Remove ${tag}`}
           >
             <X size={10} />
@@ -195,7 +195,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
           {tag}
           <button
             onClick={() => removeTag(tag, "tags")}
-            className="opacity-0 group-hover/tag:opacity-100 hover:text-obsidian transition-opacity cursor-pointer -mr-1 flex-shrink-0"
+            className="opacity-0 group-hover/tag:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:text-obsidian transition-opacity cursor-pointer -mr-1 flex-shrink-0"
             aria-label={`Remove ${tag}`}
           >
             <X size={10} />
@@ -216,7 +216,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
           {s}
           <button
             onClick={() => removeTag(s, "style")}
-            className="opacity-0 group-hover/tag:opacity-100 hover:text-obsidian transition-opacity cursor-pointer -mr-1 flex-shrink-0"
+            className="opacity-0 group-hover/tag:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:text-obsidian transition-opacity cursor-pointer -mr-1 flex-shrink-0"
             aria-label={`Remove ${s}`}
           >
             <X size={10} />
@@ -249,7 +249,7 @@ export function TagEditor({ fragment, onUpdated }: TagEditorProps) {
             setAddingTag(true);
             setTimeout(() => newTagRef.current?.focus(), 0);
           }}
-          className="text-[11px] px-2 py-1 rounded-full bg-powder text-slate hover:text-obsidian hover:bg-chalk transition-all cursor-pointer opacity-0 group-hover:opacity-100 flex items-center gap-0.5"
+          className="text-[11px] px-2 py-1 rounded-full bg-powder text-slate hover:text-obsidian hover:bg-chalk transition-all cursor-pointer opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 flex items-center gap-0.5"
           aria-label="Add tag"
         >
           <Plus size={10} />

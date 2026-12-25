@@ -48,7 +48,8 @@ export function CommentsEditor({ fragmentId, comments, onUpdated }: CommentsEdit
     }
   }
 
-  async function remove(commentId: string) {
+  async function remove({ id: commentId, text }: FragmentComment) {
+    if (!window.confirm(`Delete this comment?\n“${text}”\nThis cannot be undone.`)) return;
     setDeletingId(commentId);
     try {
       await apiPost(`/fragments/${fragmentId}/comments/${commentId}/delete`, {});
@@ -63,20 +64,20 @@ export function CommentsEditor({ fragmentId, comments, onUpdated }: CommentsEdit
   return (
     <div className="space-y-1.5">
       {list.map((c) => (
-        <div key={c.id} className="flex items-start gap-2 group/comment">
+        <div key={c.id} className="flex items-start gap-2">
           <span className="text-[10px] text-slate flex-shrink-0 mt-0.5 tabular-nums">
             {shortDate(c.created_at)}
           </span>
           <p className="text-xs text-gravel leading-relaxed flex-1 min-w-0">{c.text}</p>
           <button
-            onClick={() => remove(c.id)}
+            onClick={() => remove(c)}
             disabled={deletingId === c.id}
-            className="opacity-0 group-hover/comment:opacity-100 p-0.5 rounded-full hover:bg-powder transition-all cursor-pointer flex-shrink-0"
+            className="p-1.5 -my-1 rounded-full hover:bg-powder transition-all cursor-pointer flex-shrink-0"
             aria-label="Delete comment"
           >
             {deletingId === c.id
               ? <Loader2 size={10} className="animate-spin text-slate" />
-              : <X size={10} className="text-slate" />}
+              : <X size={12} className="text-slate" />}
           </button>
         </div>
       ))}

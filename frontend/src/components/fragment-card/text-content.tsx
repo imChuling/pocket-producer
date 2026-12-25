@@ -66,7 +66,8 @@ export function TextContent({ fragment, onUpdated }: TextContentProps) {
     }
   }
 
-  async function deleteHistoryEntry(entryId: string) {
+  async function deleteHistoryEntry({ id: entryId, text }: EditHistoryEntry) {
+    if (!window.confirm(`Delete this earlier version?\n“${text}”\nThis cannot be undone.`)) return;
     try {
       await apiPost(`/fragments/${fragment._id}/edit-history/${entryId}/delete`, {});
       setEditHistory((prev) => prev.filter((e) => e.id !== entryId));
@@ -113,7 +114,7 @@ export function TextContent({ fragment, onUpdated }: TextContentProps) {
           </p>
           <button
             onClick={startEditingText}
-            className="flex items-center gap-1 mt-1.5 text-[10px] text-slate hover:text-obsidian opacity-0 group-hover/text:opacity-100 transition-all cursor-pointer"
+            className="flex items-center gap-1 mt-1.5 text-[10px] text-slate hover:text-obsidian opacity-0 group-hover/text:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 transition-all cursor-pointer"
             aria-label="Edit text"
           >
             <Pencil size={9} />
@@ -144,7 +145,7 @@ export function TextContent({ fragment, onUpdated }: TextContentProps) {
                 <p className="text-[10px] text-slate py-2">No edit history</p>
               )}
               {editHistory.slice().reverse().map((entry) => (
-                <div key={entry.id} className="group/hist flex items-start gap-2 py-1.5">
+                <div key={entry.id} className="flex items-start gap-2 py-1.5">
                   <p className="text-[11px] text-slate italic leading-relaxed flex-1 line-clamp-2">
                     &ldquo;{entry.text}&rdquo;
                   </p>
@@ -152,11 +153,11 @@ export function TextContent({ fragment, onUpdated }: TextContentProps) {
                     {timeAgo(entry.edited_at)}
                   </span>
                   <button
-                    onClick={() => deleteHistoryEntry(entry.id)}
-                    className="p-0.5 rounded opacity-0 group-hover/hist:opacity-100 hover:bg-powder transition-all cursor-pointer flex-shrink-0 mt-0.5"
+                    onClick={() => deleteHistoryEntry(entry)}
+                    className="p-1.5 -my-1 rounded hover:bg-powder transition-all cursor-pointer flex-shrink-0"
                     aria-label="Delete history entry"
                   >
-                    <Trash2 size={10} className="text-slate hover:text-red-500" />
+                    <Trash2 size={12} className="text-slate hover:text-red-500" />
                   </button>
                 </div>
               ))}

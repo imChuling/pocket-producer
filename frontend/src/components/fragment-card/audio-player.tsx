@@ -229,7 +229,7 @@ export function AudioPlayer({
               </span>
               <button
                 onClick={onStartEditing}
-                className="p-0.5 rounded opacity-0 group-hover/title:opacity-100 hover:bg-powder transition-all cursor-pointer"
+                className="p-0.5 rounded opacity-0 group-hover/title:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 hover:bg-powder transition-all cursor-pointer"
                 aria-label="Edit title"
               >
                 <Pencil size={11} className="text-slate" />
