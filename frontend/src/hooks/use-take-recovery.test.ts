@@ -4,12 +4,18 @@ import * as store from "@/lib/take-store";
 import { apiPost } from "@/lib/api";
 import { useTakeRecovery } from "./use-take-recovery";
 
-vi.mock("@/lib/firebase", () => ({ auth: { currentUser: { uid: "original" } } }));
+const auth = vi.hoisted(() => ({ currentUser: { uid: "original" } }));
+vi.mock("@/lib/firebase", () => ({ auth }));
 vi.mock("@/lib/api", () => ({
   apiFetch: vi.fn().mockResolvedValue({ state: "missing" }),
   apiPost: vi.fn().mockResolvedValue({ fragment_id: "saved" }),
 }));
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.clearAllMocks(); });
+afterEach(() => {
+  cleanup();
+  vi.restoreAllMocks();
+  vi.clearAllMocks();
+  auth.currentUser.uid = "original";
+});
 
 const saved = vi.fn();
 const notify = vi.fn();
@@ -54,4 +60,105 @@ it("keeps an interrupted take in the tab if local storage fails, until discarded
   await waitFor(() => expect(again.result.current.restoring).toBe(false));
   expect(again.result.current.draft).toBeUndefined();
   expect(apiPost).not.toHaveBeenCalled();
+});
+
+function denyStorage() {
+  vi.spyOn(store, "recoverTakes").mockRejectedValue(new Error("blocked"));
+  vi.spyOn(store, "keepTake").mockRejectedValue(new Error("quota"));
+}
+
+async function reopen(owner: string) {
+  const view = openCapture(owner);
+  await waitFor(() => expect(view.result.current.restoring).toBe(false));
+  return view;
+}
+
+const take = () => new Blob(["take"], { type: "audio/webm" });
+
+it("recovers a failed normal save in this tab for the original account only", async () => {
+  denyStorage();
+  vi.mocked(apiPost).mockRejectedValueOnce(new Error("offline"));
+  const first = await reopen("original");
+  await act(async () => first.result.current.record(take()));
+  const failed = first.result.current.draft;
+  expect(failed.local).toBe(false);
+  first.unmount();
+
+  auth.currentUser.uid = "other";
+  const other = await reopen("other");
+  expect(other.result.current.draft).toBeUndefined();
+  other.unmount();
+  auth.currentUser.uid = "original";
+  const back = await reopen("original");
+  expect(back.result.current.draft?.file).toBe(failed.file);
+  expect(apiPost).toHaveBeenCalledOnce();
+  await act(async () => back.result.current.retry());
+  const form = vi.mocked(apiPost).mock.calls[1][1] as FormData;
+  expect(form.get("take_id")).toBe(failed.id);
+  expect(form.get("file")).toBe(failed.file);
+  expect(apiPost).toHaveBeenCalledTimes(2);
+  back.unmount();
+  expect((await reopen("original")).result.current.draft).toBeUndefined();
+});
+
+it.each(["failure", "success"])("handles a late %s after Capture reopens", async outcome => {
+  denyStorage();
+  auth.currentUser.uid = outcome;
+  let settle!: () => void;
+  vi.mocked(apiPost).mockImplementationOnce(() => new Promise((resolve, reject) => {
+    settle = () => outcome === "failure" ? reject(new Error("offline")) : resolve({ fragment_id: "stored" });
+  }));
+  const first = await reopen(outcome);
+  let saving!: Promise<void>;
+  await act(async () => { saving = first.result.current.record(take()); });
+  first.unmount();
+  const back = await reopen(outcome);
+  expect(back.result.current.draft).toBeUndefined();
+  await act(async () => { settle(); await saving; });
+  if (outcome === "failure") {
+    expect(back.result.current.draft?.file.size).toBe(4);
+    await act(async () => back.result.current.discard());
+  }
+  expect(back.result.current.draft).toBeUndefined();
+  expect(apiPost).toHaveBeenCalledOnce();
+  back.unmount();
+  expect((await reopen(outcome)).result.current.draft).toBeUndefined();
+});
+
+it("retains a take if the account changes during a failed local write", async () => {
+  auth.currentUser.uid = "before";
+  denyStorage();
+  vi.mocked(store.keepTake).mockImplementationOnce(async () => {
+    auth.currentUser.uid = "after";
+    throw new Error("quota");
+  });
+  const first = await reopen("before");
+  await act(async () => first.result.current.record(take()));
+  first.unmount();
+  expect((await reopen("after")).result.current.draft).toBeUndefined();
+  expect(apiPost).not.toHaveBeenCalled();
+  auth.currentUser.uid = "before";
+  const back = await reopen("before");
+  expect(back.result.current.draft?.file.size).toBe(4);
+  await act(async () => back.result.current.discard());
+});
+
+it("does not offer an in-flight retry again after navigation", async () => {
+  auth.currentUser.uid = "retrying";
+  denyStorage();
+  let complete!: () => void;
+  vi.mocked(apiPost).mockRejectedValueOnce(new Error("offline"))
+    .mockImplementationOnce(() => new Promise(resolve => {
+      complete = () => resolve({ fragment_id: "stored" });
+    }));
+  const first = await reopen("retrying");
+  await act(async () => first.result.current.record(take()));
+  let retry!: Promise<void>;
+  await act(async () => { retry = first.result.current.retry(); });
+  first.unmount();
+  const back = await reopen("retrying");
+  expect(back.result.current.draft).toBeUndefined();
+  await act(async () => { complete(); await retry; });
+  expect(back.result.current.draft).toBeUndefined();
+  expect(apiPost).toHaveBeenCalledTimes(2);
 });

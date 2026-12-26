@@ -7,9 +7,31 @@ dist/
 node_modules/
 .next/
 .DS_Store
-*.m4a
-*.wav
-*.webm
+
+# Recordings stay outside Git, even on case-sensitive filesystems.
+*.[aA][aA][cC]
+*.[aA][iI][fF]
+*.[aA][iI][fF][cC]
+*.[aA][iI][fF][fF]
+*.[aA][mM][rR]
+*.[cC][aA][fF]
+*.[fF][lL][aA][cC]
+*.[mM]4[aA]
+*.[mM]4[bB]
+*.[mM][kK][aA]
+*.[mM][oO][vV]
+*.[mM][pP]3
+*.[mM][pP]4
+*.[oO][gG][aA]
+*.[oO][gG][gG]
+*.[oO][pP][uU][sS]
+*.[wW][aA][vV]
+*.[wW][aA][vV][eE]
+*.[wW][eE][bB][aA]
+*.[wW][eE][bB][mM]
+*.[wW][mM][aA]
+*.3[gG][pP]
+
 frontend/test-results/
 tmp/
 landing-redesign/
@@ -68,22 +90,6 @@ projects.json
 *.bson
 *.sqlite
 *.sqlite3
-*.mp3
-*.flac
-*.aif
-*.aiff
-*.ogg
-*.opus
-*.aac
-*.caf
-*.WAV
-*.M4A
-*.MP3
-*.WEBM
-*.mp4
-*.mov
-*.MP4
-*.MOV
 
 # Local authoring and release workspaces
 .claude/

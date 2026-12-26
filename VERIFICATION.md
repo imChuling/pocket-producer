@@ -93,6 +93,10 @@ python e2e/musician_flow.py --interrupt-take
 python e2e/musician_flow.py --interrupt-take --mobile
 python e2e/musician_flow.py --mobile
 python e2e/musician_flow.py --lost-receipt
+python e2e/take_recovery_browser.py
+python e2e/take_recovery_browser.py --late
+python e2e/take_recovery_browser.py --mobile
+python e2e/take_recovery_browser.py --mobile --late
 ```
 
 | Scenario | Expected behavior |
@@ -101,10 +105,18 @@ python e2e/musician_flow.py --lost-receipt
 | `--mobile` alone | Stop normally and block the first upload. After reload the musician can retry the same take. |
 | `--lost-receipt` alone | Allow the server to save the recording and drop the response. The client finds the saved fragment by its receipt. |
 
-Each run checks for one fragment, one receipt and one audio object, then
-exercises playback, ranking, preview, insert and undo. Mobile runs use Chrome
-emulation. These checks do not cover browser termination or physical devices.
-The two interruption checks run separately from [the archived browser suite](e2e/rc-browser.sh).
+[The same-tab tests](e2e/take_recovery_browser.py) block IndexedDB and fail the
+first upload before navigation or, with `--late`, after Capture reopens. The
+draft must remain downloadable in the original tab. Only an explicit retry
+can upload it. The test compares the downloaded bytes with the stored file
+and checks playback. The synthetic recording lives in a temporary directory.
+Never commit recorded audio or browser downloads.
+
+Each run checks for one fragment, one receipt and one audio object.
+The musician flow also exercises ranking, preview, insert and undo.
+Mobile runs use Chrome emulation. These checks do not cover browser termination
+or physical devices. Run the same-tab and interruption checks separately from
+[the archived browser suite](e2e/rc-browser.sh).
 
 ### Frontend production build
 

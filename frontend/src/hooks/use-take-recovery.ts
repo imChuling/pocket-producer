@@ -14,6 +14,13 @@ type Receipt = { state: "saved"; fragment_id: string } | { state: "deleted" | "r
 const tabOnly = new Map<string, Draft>();
 const listeners = new Set<(draft: Draft) => void>();
 
+// Capture can reopen before the original save settles. Notify the current
+// owner's view and keep a tab-only copy if IndexedDB could not store the file.
+function offerDraft(take: Draft) {
+  if (!take.local) tabOnly.set(take.id, take);
+  listeners.forEach(receive => receive(take));
+}
+
 function makeDraft(owner: string, blob: Blob): Draft {
   // Allocate once. A retry must reuse both the UUID and the original bytes.
   const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
@@ -38,7 +45,13 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
     let active = true;
     function receive(take: Draft) {
       if (take.owner !== owner) return;
-      setDrafts(list => list.some(item => item.id === take.id) ? list : [...list, take]);
+      setDrafts(list => {
+        const existing = list.find(item => item.id === take.id);
+        if (!existing) return [...list, take];
+        // A retry may have persisted a previously memory-only draft.
+        if (!existing.local && take.local) return list.map(item => item === existing ? take : item);
+        return list;
+      });
     }
     // Subscribe before reading. The same take may arrive through both paths.
     listeners.add(receive);
@@ -102,16 +115,21 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
     notify("Saving recording…");
     try {
       if (!take.local) {
+        // The pending save holds the file. Reopening Capture must not offer
+        // another retry unless this attempt also fails.
+        tabOnly.delete(take.id);
         try {
           await keepTake(take);
-          tabOnly.delete(take.id);
           take = { ...take, local: true };
         } catch {
           notify("Saving… Keep this tab open. Local recovery unavailable.");
         }
       }
       // The signed-in account can change while the local write is pending.
-      if (auth.currentUser?.uid !== take.owner) return;
+      if (auth.currentUser?.uid !== take.owner) {
+        offerDraft(take);
+        return;
+      }
       const form = new FormData();
       form.append("file", take.file);
       form.append("take_id", take.id);
@@ -120,8 +138,7 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
       );
       await finish(take, result.fragment_id);
     } catch (e) {
-      const failed = take;
-      setDrafts(list => [failed, ...list.filter(item => item.id !== failed.id)]);
+      offerDraft(take);
       notify(e instanceof Error ? e.message : "Could not confirm save");
     } finally {
       setSaving(false);
@@ -136,9 +153,9 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
       await keepTake(take);
       take.local = true;
     } catch {
-      tabOnly.set(take.id, take);
+      // offerDraft retains this take in the tab.
     }
-    listeners.forEach(receive => receive(take));
+    offerDraft(take);
   }, [owner]);
 
   const record = useCallback((blob: Blob) => save(makeDraft(owner, blob)), [owner, save]);
