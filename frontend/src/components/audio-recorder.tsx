@@ -22,7 +22,9 @@ function getSupportedMimeType(): string {
 }
 
 interface AudioRecorderProps {
+  /** A normal stop, including the recording time limit, starts a save. */
   onRecorded: (blob: Blob) => void;
+  /** A stop after cleanup can still deliver audio for local recovery. */
   onInterrupted: (blob: Blob) => void;
   disabled?: boolean;
 }
@@ -181,6 +183,7 @@ export function AudioRecorder({ onRecorded, onInterrupted, disabled }: AudioReco
     if (timerRef.current) clearInterval(timerRef.current);
     timerRef.current = null;
     const recorder = mediaRecorder.current;
+    // Clear ownership before stop() so a late event cannot close a newer mic.
     mediaRecorder.current = null;
     if (recorder) {
       // stop() queues the last dataavailable event before stop. Keep both

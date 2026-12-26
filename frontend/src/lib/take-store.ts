@@ -1,5 +1,5 @@
-// A take is scoped to a Firebase user and one stop-recording event. Wait
-// for transaction completion, not just request success, before uploading.
+// The account and take ID also identify the server receipt. The file stays
+// in IndexedDB until the save is confirmed, deleted or explicitly discarded.
 export type Take = { owner: string; id: string; file: File; created: number };
 
 async function transaction<T>(
@@ -19,6 +19,7 @@ async function transaction<T>(
     return await new Promise<T>((resolve, reject) => {
       const tx = db.transaction("takes", mode);
       const request = run(tx.objectStore("takes"));
+      // A successful put can still roll back if its transaction aborts.
       tx.oncomplete = () => resolve(request.result);
       tx.onabort = () => reject(tx.error);
     });

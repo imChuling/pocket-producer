@@ -8,7 +8,7 @@ A vocal memo you recorded today might belong with a piano take from last month. 
 
 [Watch the demo](https://youtu.be/MaJJVM_RI6Q) · [Try the hosted app](https://pocketproducer.vercel.app) · [Read the ISMIR 2026 Late-Breaking Demo paper](https://ismir2026program.ismir.net/lbd_609.html)
 
-The demo and paper focus on retrieval inside Audiotool. This checkout also supports working directly in the Library and Projects. The hosted app may differ from this [frozen version](docs/freeze.md).
+The demo and paper focus on retrieval inside Audiotool. This checkout also supports working directly in the Library and Projects. The hosted app and the [v1.0.0 snapshot](docs/freeze.md) may differ from this checkout.
 
 ## Working with fragments
 
@@ -17,7 +17,7 @@ The demo and paper focus on retrieval inside Audiotool. This checkout also suppo
 3. **Listen in Projects.** Pick any two playable takes in a project. Try **Together** to hear the overlap or **In turns** to hear one phrase answer another. Adjusting the entrance alone preserves each take’s internal timing. Save one mix per project or export a stereo WAV. The original recordings stay intact.
 4. **Continue in Audiotool** if you want to work against an open session. Review the evidence behind a suggestion, preview it, insert it or skip it. Undo removes the timeline placement. Uploaded samples can remain in Audiotool.
 
-[Library and Projects](docs/library-first.md) covers timing, saved mixes, retries and the limits of the local experiments.
+**Left Capture while recording?** Return to Capture in the same browser and account. If a draft appears, choose **Download take** to keep a copy or **Retry save** to send it to the Library. See [Recover a recording](docs/library-first.md#recover-a-recording) for storage limits and lost connections.
 
 ## System overview
 
@@ -112,7 +112,9 @@ In [five controlled tests on MUSDB18-HQ](research/results-behavioral-v1.md), the
 
 | Start here | Contents |
 |---|---|
+| [Library and Projects](docs/library-first.md) | Recover a recording, revisit ungrouped ideas and listen to a pair |
 | [Architecture](ARCHITECTURE.md) · [Model card](MODEL_CARD.md) | Data flow, rankers, grouping and evaluation limits |
+| [Recording recovery](ARCHITECTURE.md#microphone-recordings) · [Regression checks](VERIFICATION.md#recording-recovery) | Trace a take from the microphone to a saved fragment and reproduce interrupted saves |
 | [Capture and processing](backend/api/pipeline/) · [Agents](backend/agents/) · [Skills](SKILLS.md) | Background analysis, search and grouping |
 | [Frontend](frontend/src/app/) · [Pair player](frontend/src/components/fragment-card/pair-player.tsx) | Next.js pages, listening and mix controls |
 | [Rankers](backend/ranking/) · [Audiotool insertion](frontend/src/lib/audiotool/insert-fragment.ts) | Session scoring, insert and undo |

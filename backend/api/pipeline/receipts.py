@@ -22,6 +22,8 @@ def _key(user_id, take_id):
 
 
 def _state(db, receipt):
+    # A worker can exit between inserting the fragment and marking the receipt
+    # saved. Check for the fragment first, even if its analysis is incomplete.
     if not receipt:
         return {"state": "missing"}
     oid = receipt["fragment_id"]
@@ -42,6 +44,8 @@ def _claim(db, user_id, take_id, digest, suffix):
     receipts = db["capture_receipts"]
     key = _key(user_id, take_id)
     oid = ObjectId()
+    # The lease owner identifies one write attempt. A retry keeps the take ID
+    # and fragment ID but replaces this token to fence out the old writer.
     owner = uuid.uuid4().hex
     lease = {"owner": owner, "until": time.time() + 90}
     record = {

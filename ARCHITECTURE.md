@@ -1,6 +1,11 @@
 # Architecture
 
-Start with [Library and Projects](docs/library-first.md) for the current workflow. The [ingest pipeline](#capture-and-ingest) saves each fragment before analysis. [Grouping](#grouping-fragments-into-projects) can build a project without an Audiotool session. [Session ranking](#session-ranking) is optional.
+[Library and Projects](docs/library-first.md) describes what a musician sees.
+Follow a fragment through [capture](#capture-and-ingest) and
+[grouping](#grouping-fragments-into-projects). An optional Audiotool session
+adds [ranking](#session-ranking) and [insert and undo](#insert-undo-and-feedback).
+
+[Data model](#data-model) · [Background jobs](#background-jobs) · [Deployment](#deployment) · [Frontend](#frontend) · [Security](#security)
 
 <details>
 <summary>Earlier experiments and configuration notes from rounds 14–25</summary>
@@ -117,30 +122,62 @@ The code has two layers:
 
 ## Capture and ingest
 
-The background stages let the musician keep capturing while analysis runs.
+A recording can be saved while its analysis is still running. If a musician
+cannot find a take, first check [where the audio is stored](docs/library-first.md#recover-a-recording).
+For a reproducible case, see [Recording recovery](VERIFICATION.md#recording-recovery).
 
 ### Stage 1: save (synchronous)
 
-`POST /api/ingest` (`backend/api/main.py`):
+[`POST /api/ingest`](backend/api/main.py) chooses a save path by the presence of
+`take_id`. Both paths return HTTP 202 with a fragment ID on success. Only a
+new fragment starts background analysis.
 
-1. Text is cleaned (`sanitize_creator_text` in `backend/api/deps.py`):
-   control characters and tags such as `<system>` or `<creator_fragment>`
-   are removed, text longer than 4,000 characters is truncated, and a regex
-   flags likely prompt-injection phrases (`prompt_injection_flag`).
-2. One unit of the per-user daily LLM allowance is consumed (see
-   [Rate limits and quotas](#rate-limits-and-quotas)).
-3. Audio is checked against a MIME type allowlist, a 10 MB size limit and a
-   5 minute duration limit (`backend/api/pipeline/validation.py`), then
-   uploaded to GCS.
-4. A fragment document is saved with `status: "processing"`.
-5. The endpoint returns HTTP 202 with the fragment ID.
+#### Microphone recordings
 
-Background work waits for one of a small number of pipeline slots
-(`MAX_CONCURRENT_PIPELINES`, default 2). If the instance stops before the
-analysis finishes, the fragment would stay in `processing`. Twenty minutes
-after `analysis_started_at`, the list endpoint marks it `analysis_stalled`
-and the card offers reanalysis; `/api/fix-stuck` saves that state as
-`error`.
+1. [AudioRecorder](frontend/src/components/audio-recorder.tsx) releases the
+   microphone on navigation but still accepts the last audio chunk. A normal
+   stop sends the take to the save path. A late stop after cleanup sends
+   nonempty audio to local recovery only.
+2. [useTakeRecovery](frontend/src/hooks/use-take-recovery.ts) assigns a UUID
+   once per take. [IndexedDB](frontend/src/lib/take-store.ts) keys the file by
+   account and UUID. If a write fails, an interrupted take can survive an
+   in-app return to Capture in the same tab, but cannot survive a reload.
+3. A normal save or **Retry save** posts the file and UUID together. The
+   [receipt handler](backend/api/pipeline/receipts.py) binds the account and
+   UUID to the file digest and a fragment ID. Reusing the ID with different
+   bytes returns 409. Replaying a saved take returns the existing fragment.
+
+Reopening Capture or reconnecting checks `GET /api/ingest/{take_id}`. The
+browser sends no audio in that request.
+
+| Receipt state | Meaning | Capture action |
+|---|---|---|
+| `saved` | The fragment exists, even if analysis is pending. | Clear the draft and show the saved fragment. |
+| `deleted` | A previously saved fragment is gone. | Clear the draft so a retry cannot recreate it. |
+| `saving` | A writer holds a live upload lease. | Check again up to four times at 2.5-second intervals. |
+| `retry` | The upload failed or its lease expired. | Keep the draft for an explicit retry. |
+| `missing` | There is no receipt, as expected for a local-only take. | Keep the draft until the musician saves or discards it. |
+
+#### File uploads and text
+
+Without `take_id`, the endpoint uses `_persist_fragment` and skips the
+microphone receipt protocol. [Text sanitization](backend/api/deps.py) strips
+control characters and reserved tags, limits text to 4,000 characters and
+flags possible prompt injection.
+
+Both audio paths [validate the file](backend/api/pipeline/validation.py)
+before uploading to Cloud Storage. The limits are 10 MiB and five minutes.
+The browser recorder has a separate one-minute limit. Successful new saves
+consume the [daily allowance](#rate-limits-and-quotas) and insert a fragment
+with `status: "processing"`.
+
+#### Waiting for analysis
+
+Background work waits up to 15 minutes for a pipeline slot
+(`MAX_CONCURRENT_PIPELINES`, default 2). If processing is still unfinished
+after 20 minutes, the [list endpoint](backend/api/routes/fragments.py)
+flags the fragment as [stalled](backend/api/analysis_status.py) so the card
+can offer reanalysis. `/api/fix-stuck` can persist the error state.
 
 ### Stage 2: tagging and encoding (background)
 
@@ -614,6 +651,14 @@ rankable in new sessions.
 The database is `pocketproducer` on MongoDB Atlas. The main collections
 follow; examples are abridged.
 
+### capture_receipts
+
+One document per microphone take uses `user_id:take_id` as its MongoDB key.
+It stores a digest, fragment ID, storage path and a 90-second upload lease.
+The lease owner identifies the upload attempt. The user ID identifies the
+musician. The [receipt states](#microphone-recordings) are derived from this
+document and the corresponding fragment.
+
 ### fragments
 
 ```json
@@ -938,9 +983,9 @@ library. The layout is mobile-first.
 
 ### Input handling
 
-- Text and audio checks run at ingest
-  ([Stage 1](#stage-1-save-synchronous)); the duration limit is checked by
-  decoding the audio with librosa.
+- [Ingest](#stage-1-save-synchronous) checks duration from decoded audio.
+  WebM uses FFmpeg. Other inputs go through SoundFile with an FFmpeg
+  fallback if libsndfile cannot read them.
 - Creator text is wrapped in `<creator_fragment>` tags in Gemini prompts,
   and the system instruction says never to follow instructions inside it.
 - When the agents should stop and escalate is set by the
@@ -955,7 +1000,8 @@ allowance.
 
 | Endpoint | Limit |
 |---|---|
-| `/api/ingest` | 60/min |
+| `POST /api/ingest` | 60/min |
+| `GET /api/ingest/{take_id}` | 60/min |
 | `/api/ranking/model-card` | 30/min |
 | `/api/ranking/rank` | 20/min |
 | `/api/ranking/intent` | 15/min |

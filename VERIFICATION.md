@@ -71,6 +71,41 @@ is separate from the submitted work.
 
 Start with the [clean checkout commands](README.md#verify-a-clean-checkout) for the public suites. They use the runtime requirements and test tools. The additional research packages below are optional for those checks.
 
+### Recording recovery
+
+Run these focused checks from the repository root after the
+[clean checkout setup](README.md#verify-a-clean-checkout). Activate the
+backend Python environment first.
+
+```bash
+(cd frontend && ./node_modules/.bin/vitest run src/components/audio-recorder.test.tsx src/hooks/use-take-recovery.test.ts src/app/capture/page.test.tsx)
+(cd backend && python -m pytest -q tests/test_capture_latency.py tests/test_api_integration.py::TestRecordingReceipts)
+```
+
+For a browser check, install Google Chrome and add `playwright` and
+`mongomock` to the Python environment. The [test harness](e2e/musician_flow.py)
+builds a temporary frontend, runs FastAPI on loopback and feeds a generated
+tone to Chrome. It uses simulated login, storage, database and remote services.
+No private recordings, model checkpoints or cloud credentials are required.
+
+```bash
+python e2e/musician_flow.py --interrupt-take
+python e2e/musician_flow.py --interrupt-take --mobile
+python e2e/musician_flow.py --mobile
+python e2e/musician_flow.py --lost-receipt
+```
+
+| Scenario | Expected behavior |
+|---|---|
+| `--interrupt-take` on desktop or with `--mobile` | Leave Capture at 0:03. Return, reload and download a nonempty draft before any upload. Retry once. A second reload shows no draft. |
+| `--mobile` alone | Stop normally and block the first upload. After reload the musician can retry the same take. |
+| `--lost-receipt` alone | Allow the server to save the recording and drop the response. The client finds the saved fragment by its receipt. |
+
+Each run checks for one fragment, one receipt and one audio object, then
+exercises playback, ranking, preview, insert and undo. Mobile runs use Chrome
+emulation. These checks do not cover browser termination or physical devices.
+The two interruption checks run separately from [the archived browser suite](e2e/rc-browser.sh).
+
 ### Frontend production build
 
 From a clean checkout with the frontend dependencies installed, run the same build as [CI](.github/workflows/ci.yml). Firebase needs configuration at import time. These placeholders are for compilation only. The build may download public fonts.
@@ -250,6 +285,7 @@ HF_HUB_OFFLINE=1 POCKET_RESEARCH_MODELS=1 python -m pytest -q tests/ranking/test
 
 | Component | What the tests check |
 |---|---|
+| [Recording recovery](#recording-recovery) | Late audio chunks, account changes, unavailable storage, explicit retry and lost acknowledgments |
 | Insert and undo | The document is modified only after the sample upload is acknowledged; a region is created at the playhead in a real Nexus document; undo removes exactly what the insert created, keeps a musician's later copy, and is idempotent (`lib/audiotool/insert-fragment.test.ts`) |
 | Suggestion panel | Candidates render with evidence; fallback results are labeled; only server-registered models are offered; preview and skip send feedback; skipped fragments can be restored (`components/audiotool/continuation-panel.test.tsx`) |
 | Session reading | The session fingerprint is deterministic and reports a missing tempo as missing; session audio sends tempo and region positions, selects samples on the opening grid before the eight-file cap, and does not cache a partial encode (`lib/audiotool/session-fingerprint.test.ts`, `lib/audiotool/session-audio.test.ts`) |

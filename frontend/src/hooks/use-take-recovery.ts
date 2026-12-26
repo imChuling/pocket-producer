@@ -5,15 +5,17 @@ import { apiFetch, apiPost } from "@/lib/api";
 import { auth } from "@/lib/firebase";
 import { forgetTake, keepTake, recoverTakes, type Take } from "@/lib/take-store";
 
+// local means IndexedDB committed the file. A draft can also exist only in memory.
 type Draft = Take & { local: boolean };
 type Receipt = { state: "saved"; fragment_id: string } | { state: "deleted" | "retry" | "missing" | "saving" };
 
-// A recorder may finish after Capture has unmounted or even reopened.
-// Keep audio in memory only if IndexedDB rejects the write.
+// These outlive the Capture component, but only in this tab. A late stop can
+// reach a new mount through listeners even after its IndexedDB read finished.
 const tabOnly = new Map<string, Draft>();
 const listeners = new Set<(draft: Draft) => void>();
 
 function makeDraft(owner: string, blob: Blob): Draft {
+  // Allocate once. A retry must reuse both the UUID and the original bytes.
   const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
   const file = new File([blob], `recording.${ext}`, { type: blob.type });
   return { owner, id: crypto.randomUUID(), file, created: Date.now(), local: false };
@@ -38,6 +40,7 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
       if (take.owner !== owner) return;
       setDrafts(list => list.some(item => item.id === take.id) ? list : [...list, take]);
     }
+    // Subscribe before reading. The same take may arrive through both paths.
     listeners.add(receive);
     recoverTakes(owner).then(takes => {
       if (active) takes.forEach(take => receive({ ...take, local: true }));
@@ -107,6 +110,7 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
           notify("Saving… Keep this tab open. Local recovery unavailable.");
         }
       }
+      // The signed-in account can change while the local write is pending.
       if (auth.currentUser?.uid !== take.owner) return;
       const form = new FormData();
       form.append("file", take.file);
@@ -124,6 +128,8 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
     }
   }, [finish, notify]);
 
+  // Navigation releases the mic without asking to upload. Only Retry save
+  // should send these bytes to the server, even when the network is online.
   const interrupt = useCallback(async (blob: Blob) => {
     const take = makeDraft(owner, blob);
     try {

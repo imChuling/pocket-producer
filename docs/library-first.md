@@ -2,14 +2,64 @@
 
 A fragment is a recording or a piece of text. A project is a collection of fragments that could become a song. The Library keeps fragments that have no match. The application does not require a DAW session to form or hear a project.
 
+## Recover a recording
+
+In this checkout, switching to another page in the app stops the microphone.
+If the browser returns audio, Capture tries to keep it locally. Return to
+**Capture** with the same account in the same browser. An interrupted take
+goes to the Library only when you choose **Retry save**.
+
+| What you see | What to do |
+|---|---|
+| **Save unconfirmed** and a message that the take is stored in this browser | Choose **Download take** for a separate file or **Retry save** to save the original take. If the server already has it, Capture can confirm the save without another upload. |
+| **Keep this tab open** | Download the take now. A copy held only in memory disappears on refresh or when you close the tab. |
+| The recording is in your Library but its analysis stalled | Retry analysis on the fragment. Uploading the file again can create a second fragment. |
+
+**Discard** removes the local draft after confirmation. It cannot undo a save
+that already reached the server. Clearing site data also removes local drafts.
+Closing the browser or reloading during recording can prevent the final audio
+from reaching Capture.
+
 ## What runs
 
-- Capture saves the fragment before background processing. For recordings, measured features and audio embeddings depend on successful decoding and the configured encoder. Text uses the text pipeline. A stored text embedding is required for the grouping pass. Failed or incomplete analysis can be retried.
-- The hybrid configuration in `backend/deploy/cloudrun.env.yaml` uses Memory and Producer for grouping. They see neighbors and supporting Fusion evidence. A decision can create a project, join one or leave a fragment alone. Without the grouping environment setting the default is the agent path without hybrid scores. A note can still trigger explicit regrouping.
-- **Check ungrouped fragments** reuses stored analysis. It scans eligible documents in pages of 100, checks ownership and membership again before each decision and skips work already in progress. It counts missing embeddings separately. This action can call external services on a connected installation. It is not a reset.
-- **Listen together** works on ordinary projects with two or more playable recordings. Lyrics and other takes stay in the project. A project stores one mix. Changing the pair and saving replaces that mix. Concurrent writes use a revision check. Audiotool session mirrors have their own playback path.
-- **Together** previews and exports up to ten seconds. **In turns** plays up to ten seconds from each take with a 350 ms pause. This mode ignores pitch and timing adjustments. A fixed start offset preserves the spacing of events inside a take. The original audio stays intact. This does not infer performer intent, estimate the correct rubato or guarantee harmonic agreement.
-- Audiotool remains an optional path. Undo removes the placement from the timeline. An uploaded sample can remain in the service.
+### From Capture to the Library
+
+Capture saves the fragment before background analysis. Audio features depend on
+successful decoding and audio embeddings require a configured encoder. A text
+embedding is required for grouping. See the [save and analysis stages](../ARCHITECTURE.md#capture-and-ingest).
+
+### From the Library to a Project
+
+Memory retrieves related ideas. Producer can create a project, join one or
+leave a fragment ungrouped. The [Cloud Run configuration](../backend/deploy/cloudrun.env.yaml)
+uses hybrid mode, which also supplies Fusion evidence. With no grouping
+setting the agents work without that score.
+
+A note can trigger [regrouping](../ARCHITECTURE.md#regrouping-and-reanalysis).
+Existing members stay in projects with a saved mix, completed actions or
+skipped actions. New ideas can still join.
+
+**Check ungrouped fragments** reuses stored analysis. It scans eligible
+documents in pages of 100, checks ownership and membership before each
+decision and skips work already in progress. It counts missing embeddings
+separately. On a connected installation, this action can call external services.
+
+### Listen to a pair
+
+Use **Listen together** in an ordinary project with at least two playable
+recordings. Lyrics and other takes stay in the project.
+
+| Mode | What you hear |
+|---|---|
+| **Together** | Preview or export up to ten seconds. Moving an entrance by a fixed amount preserves the spacing of events within the take. |
+| **In turns** | Up to ten seconds per take with a 350 ms pause. This mode ignores pitch and timing adjustments. |
+
+Saving a different pair replaces the project's one saved mix. A revision
+check guards against concurrent writes. The original audio stays intact.
+These controls cannot verify performer intent, rubato or harmonic agreement.
+
+Audiotool is optional. Session mirrors use their own playback path. Undo
+removes a timeline placement. The uploaded sample can remain in Audiotool.
 
 ## Research boundary
 
@@ -19,7 +69,10 @@ Where a harmony comparison is available, listen to Original first. Suggested can
 
 ## Offline verification
 
-Use the dependencies and local inputs in [the R25 reproduction notes](release-r25.md). Run from the repository root with a fresh log directory and the Python environment containing the test dependencies. Ensure `mongomock` and Playwright are available. The Chrome suite also needs the locally cached MS-CLAP model, sample previews and feature directories. Do not point tests at a live backend.
+For microphone recovery alone, follow the [focused checks](../VERIFICATION.md#recording-recovery).
+They use a synthetic microphone and need no research corpus.
+
+For the full suite, use the dependencies and local inputs in [the R25 reproduction notes](release-r25.md). Run from the repository root with a fresh log directory and the Python environment containing the test dependencies. Ensure `mongomock` and Playwright are available. The Chrome suite also needs the locally cached MS-CLAP model, sample previews and feature directories. Do not point tests at a live backend.
 
 ```sh
 export OUT="$(mktemp -d)"
