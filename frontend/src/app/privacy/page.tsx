@@ -88,7 +88,9 @@ export default function PrivacyPage() {
               recording IDs and playback settings with the project.
             </p>
             <p>
-              When you stop recording, Capture tries to keep a recovery copy in this browser.
+              When recording stops, Capture tries to keep a recovery copy in this browser.
+              If you switch to another page in the app while recording, Capture stops recording
+              and only uploads the interrupted take if you choose Retry save.
               It removes the copy when the server confirms the save or you discard it.
               After a refresh, sign in with the same account to retry or download the take.
               Clearing site data deletes local copies, including unsaved recordings.

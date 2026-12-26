@@ -23,10 +23,11 @@ function getSupportedMimeType(): string {
 
 interface AudioRecorderProps {
   onRecorded: (blob: Blob) => void;
+  onInterrupted: (blob: Blob) => void;
   disabled?: boolean;
 }
 
-export function AudioRecorder({ onRecorded, disabled }: AudioRecorderProps) {
+export function AudioRecorder({ onRecorded, onInterrupted, disabled }: AudioRecorderProps) {
   const [recording, setRecording] = useState(false);
   const [starting, setStarting] = useState(false);
   const [seconds, setSeconds] = useState(0);
@@ -182,7 +183,8 @@ export function AudioRecorder({ onRecorded, disabled }: AudioRecorderProps) {
     const recorder = mediaRecorder.current;
     mediaRecorder.current = null;
     if (recorder) {
-      recorder.onstop = null;
+      // stop() queues the last dataavailable event before stop. Keep both
+      // handlers alive even when navigation releases the microphone first.
       recorder.onerror = null;
       if (recorder.state !== "inactive") recorder.stop();
     }
@@ -238,10 +240,16 @@ export function AudioRecorder({ onRecorded, disabled }: AudioRecorderProps) {
         setError("Recording was interrupted. Check your microphone and try again.");
       };
       recorder.onstop = () => {
-        if (mediaRecorder.current !== recorder) return;
+        recorder.onstop = null;
+        recorder.ondataavailable = null;
+        const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
+        if (mediaRecorder.current !== recorder) {
+          // Use the original owner's callback, never a later upload target.
+          if (blob.size) onInterrupted(blob);
+          return;
+        }
         release();
         setRecording(false);
-        const blob = new Blob(chunks, { type: recorder.mimeType || mime || "audio/webm" });
         if (!blob.size) setError("Empty take. Try recording again.");
         else if (blob.size > MAX_FILE_SIZE) {
           setError(`Recording too large (${formatSize(blob.size)}). Max ${formatSize(MAX_FILE_SIZE)}.`);
@@ -274,7 +282,7 @@ export function AudioRecorder({ onRecorded, disabled }: AudioRecorderProps) {
       startingRef.current = false;
       setStarting(false);
     }
-  }, [disabled, release]);
+  }, [disabled, onInterrupted, release]);
 
   function stop() {
     const recorder = mediaRecorder.current;

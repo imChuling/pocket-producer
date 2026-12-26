@@ -2,6 +2,7 @@
 
 The isolated Next.js copy has no live login or cloud credentials. Real MediaRecorder,
 librosa, FastAPI, Rules and the Nexus offline WASM document run on loopback.
+Use --interrupt-take to leave Capture mid-recording and recover after reload.
 """
 import asyncio
 import io
@@ -160,7 +161,16 @@ def perform(page, origin, db, bucket, mobile):
     def button(name):
         return page.get_by_role("button", name=name, exact=True)
 
-    if mobile:
+    interrupted = "--interrupt-take" in sys.argv
+    if interrupted:
+        uploads = []
+
+        def count_upload(request):
+            if request.method == "POST" and request.url.endswith("/api/ingest"):
+                uploads.append(request.url)
+
+        page.on("request", count_upload)
+    elif mobile:
         page.route("**/api/ingest", lambda route: route.abort("internetdisconnected"), times=1)
     elif "--lost-receipt" in sys.argv:
         def lose_ack(route):
@@ -171,17 +181,33 @@ def perform(page, origin, db, bucket, mobile):
     button("Start recording").click()
     expect(button("Stop recording")).to_be_visible()
     page.get_by_text("0:03", exact=True).wait_for()
-    button("Stop recording").click()
-    if mobile:
+    if interrupted:
+        page.locator('a[href="/projects"]:visible').first.click()
+        page.wait_for_url(origin + "/projects")
+        page.locator('a[href="/capture"]:visible').first.click()
+        page.wait_for_url(origin + "/capture")
+    else:
+        button("Stop recording").click()
+    if mobile or interrupted:
         button("Download take").wait_for()
         assert db.fragments.count_documents({}) == 0
         page.reload(wait_until="domcontentloaded")
         button("Download take").wait_for()
         assert db.fragments.count_documents({}) == 0
+        if interrupted:
+            with page.expect_download() as download:
+                button("Download take").click()
+            assert download.value.path().stat().st_size > 0
+            assert not uploads
         button("Retry save").click()
     page.get_by_text("Saved to your library.", exact=False).first.wait_for(timeout=60000)
     assert db.fragments.count_documents({}) == db.capture_receipts.count_documents({}) == 1
     assert len(bucket.files) == 1
+    if interrupted:
+        page.reload(wait_until="domcontentloaded")
+        expect(button("Start recording")).to_be_enabled()
+        expect(button("Download take")).to_have_count(0)
+        assert len(uploads) == 1
     button("Play").wait_for(timeout=60000)
     button("Play").click()
     expect(button("Pause")).to_be_visible()

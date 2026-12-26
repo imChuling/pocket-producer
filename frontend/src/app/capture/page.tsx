@@ -152,7 +152,11 @@ function CaptureDashboard({ owner }: { owner: string }) {
                       filter: "blur(24px)",
                     }}
                   />
-                  <AudioRecorder onRecorded={recovery.record} disabled={submitting || recovery.restoring || !!unsaved} />
+                  <AudioRecorder
+                    onRecorded={recovery.record}
+                    onInterrupted={recovery.interrupt}
+                    disabled={submitting || recovery.restoring || !!unsaved}
+                  />
                 </div>
               </div>
               {unsaved && (

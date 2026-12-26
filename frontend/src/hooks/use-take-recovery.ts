@@ -8,6 +8,17 @@ import { forgetTake, keepTake, recoverTakes, type Take } from "@/lib/take-store"
 type Draft = Take & { local: boolean };
 type Receipt = { state: "saved"; fragment_id: string } | { state: "deleted" | "retry" | "missing" | "saving" };
 
+// A recorder may finish after Capture has unmounted or even reopened.
+// Keep audio in memory only if IndexedDB rejects the write.
+const tabOnly = new Map<string, Draft>();
+const listeners = new Set<(draft: Draft) => void>();
+
+function makeDraft(owner: string, blob: Blob): Draft {
+  const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
+  const file = new File([blob], `recording.${ext}`, { type: blob.type });
+  return { owner, id: crypto.randomUUID(), file, created: Date.now(), local: false };
+}
+
 async function check(take: Take) {
   if (auth.currentUser?.uid !== take.owner) return;
   return apiFetch<Receipt>("/ingest/" + take.id, {
@@ -23,12 +34,21 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
 
   useEffect(() => {
     let active = true;
+    function receive(take: Draft) {
+      if (take.owner !== owner) return;
+      setDrafts(list => list.some(item => item.id === take.id) ? list : [...list, take]);
+    }
+    listeners.add(receive);
     recoverTakes(owner).then(takes => {
-      if (active) setDrafts(takes.map(take => ({ ...take, local: true })));
+      if (active) takes.forEach(take => receive({ ...take, local: true }));
     }).catch(() => {
       if (active) notify("Local recovery unavailable. Keep this tab open until saved.");
-    }).finally(() => { if (active) setRestoring(false); });
-    return () => { active = false; };
+    }).finally(() => {
+      if (!active) return;
+      tabOnly.forEach(receive);
+      setRestoring(false);
+    });
+    return () => { active = false; listeners.delete(receive); };
   }, [owner, notify]);
 
   const finish = useCallback(async (take: Draft, id?: string) => {
@@ -40,6 +60,7 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
         if (!id) return;
       }
     }
+    tabOnly.delete(take.id);
     setDrafts(list => list.filter(item => item.id !== take.id));
     if (id) {
       onSaved(id);
@@ -80,6 +101,7 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
       if (!take.local) {
         try {
           await keepTake(take);
+          tabOnly.delete(take.id);
           take = { ...take, local: true };
         } catch {
           notify("Saving… Keep this tab open. Local recovery unavailable.");
@@ -102,11 +124,18 @@ export function useTakeRecovery(owner: string, onSaved: (id: string) => void, no
     }
   }, [finish, notify]);
 
-  const record = useCallback((blob: Blob) => {
-    const ext = blob.type.includes("mp4") ? "m4a" : blob.type.includes("ogg") ? "ogg" : "webm";
-    const file = new File([blob], `recording.${ext}`, { type: blob.type });
-    return save({ owner, id: crypto.randomUUID(), file, created: Date.now(), local: false });
-  }, [owner, save]);
+  const interrupt = useCallback(async (blob: Blob) => {
+    const take = makeDraft(owner, blob);
+    try {
+      await keepTake(take);
+      take.local = true;
+    } catch {
+      tabOnly.set(take.id, take);
+    }
+    listeners.forEach(receive => receive(take));
+  }, [owner]);
 
-  return { draft, record, restoring, saving, retry: () => save(draft), discard: () => finish(draft) };
+  const record = useCallback((blob: Blob) => save(makeDraft(owner, blob)), [owner, save]);
+
+  return { draft, record, interrupt, restoring, saving, retry: () => save(draft), discard: () => finish(draft) };
 }
