@@ -80,7 +80,7 @@ it("recovers a failed normal save in this tab for the original account only", as
   vi.mocked(apiPost).mockRejectedValueOnce(new Error("offline"));
   const first = await reopen("original");
   await act(async () => first.result.current.record(take()));
-  const failed = first.result.current.draft;
+  const failed = first.result.current.draft!;
   expect(failed.local).toBe(false);
   first.unmount();
 
@@ -161,4 +161,141 @@ it("does not offer an in-flight retry again after navigation", async () => {
   await act(async () => { complete(); await retry; });
   expect(back.result.current.draft).toBeUndefined();
   expect(apiPost).toHaveBeenCalledTimes(2);
+});
+
+it.each(["blocked", "restored"])("keeps the selected take across a failed retry and remount (%s storage)", async mode => {
+  auth.currentUser.uid = mode;
+  denyStorage();
+  const drop = vi.spyOn(store, "forgetTake").mockResolvedValue(undefined);
+  const first = await reopen(mode);
+  let fail!: () => void;
+  vi.mocked(apiPost).mockImplementationOnce(() => new Promise((_, reject) => {
+    fail = () => reject(new Error("late"));
+  })).mockRejectedValueOnce(new Error("second")).mockRejectedValueOnce(new Error("retry"));
+  let pending!: Promise<void>;
+  await act(async () => { pending = first.result.current.record(take()); });
+  first.unmount();
+  const next = await reopen(mode);
+  await act(async () => next.result.current.record(new Blob(["second"])));
+  const selected = next.result.current.draft!;
+  await act(async () => { fail(); await pending; });
+  expect(next.result.current.draft?.id).toBe(selected.id);
+  if (mode === "restored") {
+    vi.mocked(store.keepTake).mockResolvedValueOnce("ok");
+    vi.mocked(store.recoverTakes).mockResolvedValue([selected]);
+  }
+  await act(async () => next.result.current.retry());
+  expect(next.result.current.draft?.id).toBe(selected.id);
+  next.unmount();
+  const back = await reopen(mode);
+  expect(back.result.current.draft).toMatchObject({ id: selected.id, local: mode === "restored" });
+  expect(back.result.current.draft?.file).toBe(selected.file);
+  await act(async () => back.result.current.discard());
+  expect(drop).toHaveBeenCalledTimes(mode === "restored" ? 1 : 0);
+  expect(back.result.current.draft?.file.size).toBe(4);
+  await act(async () => back.result.current.discard());
+  expect(back.result.current.draft).toBeUndefined();
+  expect(apiPost).toHaveBeenCalledTimes(3);
+});
+
+it("keeps the first memory draft ahead of a later persistent draft", async () => {
+  auth.currentUser.uid = "mixed";
+  denyStorage();
+  const drop = vi.spyOn(store, "forgetTake").mockResolvedValue(undefined);
+  const first = await reopen("mixed");
+  await act(async () => first.result.current.interrupt(take()));
+  const selected = first.result.current.draft!;
+  vi.mocked(store.keepTake).mockResolvedValueOnce("ok");
+  await act(async () => first.result.current.interrupt(new Blob(["later"])));
+  const later = vi.mocked(store.keepTake).mock.calls[1][0];
+  vi.mocked(store.recoverTakes).mockResolvedValue([later]);
+  first.unmount();
+  const back = await reopen("mixed");
+  expect(back.result.current.draft?.id).toBe(selected.id);
+  await act(async () => back.result.current.discard());
+  expect(back.result.current.draft?.id).toBe(later.id);
+  await act(async () => back.result.current.discard());
+  expect(drop).toHaveBeenCalledOnce();
+});
+
+it.each(["during", "after"])("delivers confirmation %s a new Capture view's storage read", async timing => {
+  auth.currentUser.uid = timing;
+  vi.spyOn(store, "recoverTakes").mockResolvedValue([]);
+  const keep = vi.spyOn(store, "keepTake").mockResolvedValue("ok");
+  const remove = vi.spyOn(store, "forgetTake").mockResolvedValue(undefined);
+  let confirm!: () => void;
+  vi.mocked(apiPost).mockImplementationOnce(() => new Promise(resolve => {
+    confirm = () => resolve({ fragment_id: "arrived" });
+  }));
+  const first = await reopen(timing);
+  let pending!: Promise<void>;
+  await act(async () => { pending = first.result.current.record(take()); });
+  const stored = keep.mock.calls[0][0];
+  first.unmount();
+  let read!: () => void;
+  vi.mocked(store.recoverTakes).mockImplementationOnce(() => new Promise(resolve => {
+    read = () => resolve([stored]);
+  }));
+  const currentSaved = vi.fn();
+  const current = renderHook(() => useTakeRecovery(timing, currentSaved, notify));
+  const otherSaved = vi.fn();
+  const other = renderHook(() => useTakeRecovery("different", otherSaved, notify));
+  if (timing === "after") await act(async () => read());
+  await act(async () => { confirm(); await pending; });
+  if (timing === "during") await act(async () => read());
+  expect(current.result.current.draft).toBeUndefined();
+  expect(currentSaved).toHaveBeenCalledExactlyOnceWith("arrived");
+  expect(otherSaved).not.toHaveBeenCalled();
+  expect(other.result.current.draft).toBeUndefined();
+  expect(saved).not.toHaveBeenCalled();
+  expect(remove).toHaveBeenCalledOnce();
+  expect(apiPost).toHaveBeenCalledOnce();
+});
+
+it("reserves the selected draft during retry, then restores it ahead of the other draft", async () => {
+  auth.currentUser.uid = "reserved";
+  denyStorage();
+  const first = await reopen("reserved");
+  await act(async () => first.result.current.interrupt(take()));
+  const selected = first.result.current.draft!;
+  await act(async () => first.result.current.interrupt(new Blob(["later"])));
+  let reject!: () => void;
+  vi.mocked(apiPost).mockImplementationOnce(() => new Promise((_, fail) => {
+    reject = () => fail(new Error("offline"));
+  }));
+  let retry!: Promise<void>;
+  await act(async () => { retry = first.result.current.retry(); });
+  first.unmount();
+  const back = await reopen("reserved");
+  expect(back.result.current.draft).toBeUndefined();
+  await act(async () => { reject(); await retry; });
+  expect(back.result.current.draft?.id).toBe(selected.id);
+  await act(async () => back.result.current.discard());
+  expect(back.result.current.draft?.file.size).toBe(5);
+  await act(async () => back.result.current.discard());
+  expect(apiPost).toHaveBeenCalledOnce();
+});
+
+it("a late success refreshes the current view without clearing another unsaved recording", async () => {
+  auth.currentUser.uid = "overlap";
+  denyStorage();
+  let confirm!: () => void;
+  vi.mocked(apiPost).mockImplementationOnce(() => new Promise(resolve => {
+    confirm = () => resolve({ fragment_id: "first" });
+  }));
+  const first = await reopen("overlap");
+  let pending!: Promise<void>;
+  await act(async () => { pending = first.result.current.record(take()); });
+  first.unmount();
+  const back = await reopen("overlap");
+  await act(async () => back.result.current.interrupt(new Blob(["later"])));
+  const later = back.result.current.draft!;
+  await act(async () => { confirm(); await pending; });
+  expect(saved).toHaveBeenCalledExactlyOnceWith("first");
+  expect(back.result.current.draft?.file).toBe(later.file);
+  back.unmount();
+  const again = await reopen("overlap");
+  expect(again.result.current.draft?.id).toBe(later.id);
+  await act(async () => again.result.current.discard());
+  expect(apiPost).toHaveBeenCalledOnce();
 });

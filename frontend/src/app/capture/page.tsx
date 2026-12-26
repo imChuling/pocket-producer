@@ -161,7 +161,7 @@ function CaptureDashboard({ owner }: { owner: string }) {
               </div>
               {unsaved && (
                 <div className="space-y-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
-                  <p role="alert">Save unconfirmed. {recovery.draft.local
+                  <p role="alert">Save unconfirmed. {recovery.draft?.local
                     ? "Your take is stored in this browser until saved or discarded."
                     : "Keep this tab open or download the take before leaving."}</p>
                   <div className="flex flex-wrap gap-4">

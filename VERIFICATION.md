@@ -97,6 +97,12 @@ python e2e/take_recovery_browser.py
 python e2e/take_recovery_browser.py --late
 python e2e/take_recovery_browser.py --mobile
 python e2e/take_recovery_browser.py --mobile --late
+python e2e/take_order_browser.py
+python e2e/take_order_browser.py --mobile
+python e2e/take_order_browser.py --confirm
+python e2e/take_order_browser.py --confirm --mobile
+python e2e/take_order_browser.py --restored
+python e2e/take_order_browser.py --restored --mobile
 ```
 
 | Scenario | Expected behavior |
@@ -112,10 +118,19 @@ can upload it. The test compares the downloaded bytes with the stored file
 and checks playback. The synthetic recording lives in a temporary directory.
 Never commit recorded audio or browser downloads.
 
-Each run checks for one fragment, one receipt and one audio object.
+[The draft order tests](e2e/take_order_browser.py) let the second recording
+fail before the first. After a failed retry and navigation, the download
+must still match the selected recording byte for byte. Cancel keeps it.
+Discard removes only that recording. Neither recording reaches storage.
+
+With `--confirm`, the upload succeeds after Capture reopens. With `--restored`,
+IndexedDB becomes available on retry, and that retry succeeds after navigation.
+The current view must acknowledge the save without a second submission.
+Each successful save leaves one fragment, one receipt and one audio object.
+
 The musician flow also exercises ranking, preview, insert and undo.
 Mobile runs use Chrome emulation. These checks do not cover browser termination
-or physical devices. Run the same-tab and interruption checks separately from
+or physical devices. Run the recovery and interruption checks separately from
 [the archived browser suite](e2e/rc-browser.sh).
 
 ### Frontend production build
